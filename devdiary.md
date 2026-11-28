@@ -1,5 +1,27 @@
 2026.11.28
 
+[Beam Free]: Vercel deployment checklist (added per request).
+
+- [ ] 1. Prerequisites: Supabase project created + migrations pushed; repo on GitHub.
+- [ ] 2. Vercel: https://vercel.com/new → Import Git Repository → `madprogramer/contextswitchtracker`.
+- [ ] 3. Framework Preset: Next.js (auto). Root dir `.`. Build `npm run build`, install `npm install`.
+- [ ] 4. Env vars (Production + Preview):
+  - [ ] NEXT_PUBLIC_SUPABASE_URL
+  - [ ] NEXT_PUBLIC_SUPABASE_ANON_KEY
+  - [ ] Do NOT add service role key.
+- [ ] 5. Deploy → get `*.vercel.app` URL.
+- [ ] 6. Supabase Auth → URL Configuration:
+  - [ ] Site URL = Vercel URL
+  - [ ] Redirect URLs = `https://<app>.vercel.app/**` (+ localhost for dev)
+- [ ] 7. Verify: sign up on prod, test goals/timeline/interruptions; check logs.
+- [ ] 8. Optional: custom domain (update redirect URLs), set `engines.node` if build complains, enable preview env, analytics.
+
+Notes: no code changes needed; build already passes. Secrets stay in Vercel env only.
+
+---
+
+2026.11.28
+
 Ahmet: Demo confirmed working. I think I would like to refactor the repo to be able to save images into the devdiary.
 
 ---
