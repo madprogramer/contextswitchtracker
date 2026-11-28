@@ -1,0 +1,94 @@
+2026.11.28
+
+[Beam Free]: Implemented MVP scaffolding (Phase 0-3).
+
+- Next.js 16 (App Router) + TS + Tailwind scaffolded; Supabase CLI initialized.
+- Schema migration: goals, events, interruptions (shared timeline via occurred_at + event_id anchor); RLS per user; timeline view.
+- Supabase clients (browser/server/proxy) with session refresh via proxy.ts (Next 16 renamed middleware→proxy).
+- Auth: email/password login + signup, callback route, protected (app) layout.
+- Pages: dashboard, goals (checklist CRUD), timeline (marker feed), interruptions (CRUD + resolve).
+- Secrets: .env.local (gitignored), .env.example tracked. Warn: never commit .env*.
+- Build and lint pass.
+- Remaining: real Supabase project (none linked yet), deploy, tests, mobile surfaces.
+
+---
+
+2026.11.28
+
+[Beam Free]: Logged initial plan for contextswitchtracker MVP.
+
+Plan summary:
+- Stack: Next.js (App Router) + TypeScript + Tailwind; Supabase (new project, email/password auth); Vercel deploy.
+- Single-user, Apache 2.0, solo dev.
+- Core entities: daily goals (checklist), events (timestamped markers; start/stop derived later from other events), interruptions (branches along timeline).
+- Phases: 0 scaffolding/hygiene; 1 schema + auth (contexts, goals, events, interruptions; RLS by user_id); 2 app shell (routes + Supabase SSR); 3 features (goals CRUD, timeline markers + derived intervals, interruptions, dashboard); 4 polish + ship.
+- Timing model: events store only occurred_at + label + context; interval pairing is derived in UI (optional pair_id later).
+- Out of MVP scope: mobile, multi-user, analytics, notifications, AI.
+- Open questions: contexts table vs free-text field; interruptions separate table vs kind flag on events; Supabase/Vercel project names.
+- Hygiene: secrets in .env (gitignored) + .env.example; devdiary entries anti-chronological with [agent] tag; frequent commits/pushes.
+
+---
+
+2026.11.28
+
+Ahmet: 
+
+Overwhelmed. That's how I feel, with to many outstanding tasks, stretched among many contexts and often interrupted. One should perhaps learn to be grateful for such abundance. And that's why I am here writing this on a cold Saturday in Copenhagen, Denmark.
+
+I started work on a new app to help me concentrate better. Let's call it contextswitchtracker for now. I have gone throught multiple paradigm shifts when it comes to organization and journaling over the years. contextswitchtracker represents a highly oppinionated and matured approach to time-management and plan-making.
+
+In contextswitchtracker's model of the world we have:
+- daily goals, what one wants to achieve that day.
+- events, that represent tasks and milestones within a given context, often for daily or long-term goals.
+- interruptions, which are requests, external stimuli etc. that require attention and strain the event progression towards completing goals.
+
+Primary success is completing given daily goals. But of course: the picking of correct, falsifiable and actionable goals, strategically responding to interruptions and relating events to broader contexts all influence the ability to do so. 
+
+Do I contextswitchtracker as a digital twin for my person? It would be more accurate to say a digital twin for my reality. I will be at work, and have people calling me on the phone or asking for this and that. contextswitchtracker should be able to document my work hours, tasks, the daily routines and unexpected adventures I might wonder into.
+
+Those are the 3 components we would like to build: goals as a daily checklist, events as a timeline and interuptions as branches along the timeline. That is something that ought fit into a relational database with timestamps, right?
+
+In terms of tech stack, I want contextswitchtracker to be multi-surface so web/cloud is inevitable. At first I considered a PostgreSQL but then decided on interfacing through Supabase with APIs and Sec. rules up to best practices. I am only one person after all.
+
+I will keep the schema basic for now and then scale up later- that's usually a good idea.
+
+Here are some more obstacles and threats that have made my traditional journaling, spreadsheeting and logging fall apart in the previous days:
+
+- AI
+- Phone notifications
+- Me being the sole-consumer, i.e. insufficient delegation.
+- Unshared resources
+- Frequent time conflicts
+- Attention Economy
+- Emotional Issues/Availability
+- Inability of my teams to work async/remotely
+- Context switches"
+
+I started work on a new app to help me concentrate better. Let's call it contextswitchtracker for now. I have gone throught multiple paradigm shifts when it comes to organization and journaling over the years. contextswitchtracker represents a highly oppinionated and matured approach to time-management and plan-making.
+
+In contextswitchtracker's model of the world we have:
+- daily goals, what one wants to achieve that day.
+- events, that represent tasks and milestones within a given context, often for daily or long-term goals.
+- interruptions, which are requests, external stimuli etc. that require attention and strain the event progression towards completing goals.
+
+Primary success is completing given daily goals. But of course: the picking of correct, falsifiable and actionable goals, strategically responding to interruptions and relating events to broader contexts all influence the ability to do so. 
+
+Do I contextswitchtracker as a digital twin for my person? It would be more accurate to say a digital twin for my reality. I will be at work, and have people calling me on the phone or asking for this and that. contextswitchtracker should be able to document my work hours, tasks, the daily routines and unexpected adventures I might wonder into.
+
+Those are the 3 components we would like to build: goals as a daily checklist, events as a timeline and interuptions as branches along the timeline. That is something that ought fit into a relational database with timestamps, right?
+
+In terms of tech stack, I want contextswitchtracker to be multi-surface so web/cloud is inevitable. At first I considered a PostgreSQL but then decided on interfacing through Supabase with APIs and Sec. rules up to best practices. I am only one person after all.
+
+I will keep the schema basic for now and then scale up later- that's usually a good idea.
+
+Here are some more obstacles and threats that have made my traditional journaling, spreadsheeting and logging fall apart in the previous days:
+
+- AI
+- Phone notifications
+- Me being the sole-consumer, i.e. insufficient delegation.
+- Unshared resources
+- Frequent time conflicts
+- Attention Economy
+- Emotional Issues/Availability
+- Inability of my teams to work async/remotely
+- Context switches
