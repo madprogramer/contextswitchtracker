@@ -1,9 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from '@/lib/supabase/server';
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
+import { today, formatDateTime } from '@/lib/utils/date';
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -49,7 +46,7 @@ export default async function DashboardPage() {
         <ul className="mt-2 space-y-1">
           {(events ?? []).map((e: any) => (
             <li key={e.id} className="text-sm">
-              {new Date(e.occurred_at).toLocaleTimeString()} — {e.title}
+              {formatDateTime(e.occurred_at)} — {e.title}
             </li>
           ))}
         </ul>
@@ -60,7 +57,7 @@ export default async function DashboardPage() {
         <ul className="mt-2 space-y-1">
           {(interruptions ?? []).map((i: any) => (
             <li key={i.id} className="text-sm">
-              {new Date(i.occurred_at).toLocaleTimeString()} — {i.title}
+              {formatDateTime(i.occurred_at)} — {i.title}
               {i.resolved_at ? ' (resolved)' : ''}
             </li>
           ))}

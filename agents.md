@@ -5,6 +5,13 @@
 - in the devdiary, to distinguish user and agent comments please specify your agent name with [agentname]:
 - warn about secret(s) that might potentially leak and plan ahead with .env or similar .gitignore'd. Also make it easy to update secrets.
 - don't forget to frequently commit and push.
+
+## Repo layout (for agents)
+- `media/` holds images/screenshots referenced from `devdiary.md` (naming: `YYYY-MM-DD-short-desc.ext`).
+- `src/features/<domain>/` contains components, hooks, and types for each domain (goals, timeline, interruptions).
+- `src/components/ui/` holds shared UI primitives; `src/components/layout/` holds chrome (Nav).
+- `src/lib/utils/date.ts` holds date helpers; reuse instead of redefining `today()`.
+- Devdiary entries are anti-chronological in `devdiary.md`; tag comments with your agent name in brackets.
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { Nav } from '@/components/Nav';
+import { Nav } from '@/components/layout/Nav';
 
 export const dynamic = 'force-dynamic';
 
