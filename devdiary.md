@@ -3,23 +3,23 @@
 [Beam Free]: Expanded "next steps" todo list for manual completion (saved here per request).
 
 Manual todo (Supabase + local run):
-1. Supabase project setup (browser):
-   - https://supabase.com/dashboard → New project; name contextswitchtracker; region near Copenhagen (Frankfurt/Stockholm); set strong DB password → save in password manager.
-   - Auth → Providers → Email: disable "Confirm email" for local dev; re-enable before public deploy.
-   - Project Settings → API: copy Project URL + anon public key.
-2. Local env + backup:
-   - cp .env.example .env.local; fill NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
-   - Backup: keep .env.local gitignored; store copy in password manager / encrypted vault; track only .env.example. DB password + access token are the critical secrets (anon key is public/recoverable).
-3. Link & push migrations:
-   - supabase login (browser OAuth)
-   - supabase link --project-ref <REF> (REF from Project Settings → General → Reference ID); enter DB password
-   - supabase db push (applies supabase/migrations/*.sql)
-   - Verify in dashboard Table Editor: goals, events, interruptions with RLS on.
-   - Going forward: supabase migration new <name> → edit SQL → supabase db push; never hand-edit schema in dashboard; supabase db pull only to sync; supabase db reset is local-only.
-4. Run frontend locally (skip Vercel):
-   - npm install (done), npm run dev → http://localhost:3000
-   - Sign up first user; test goals/timeline/interruptions; use incognito to confirm RLS isolation.
-5. Multi-user accepted (c'est la vie): schema already RLS-scoped by auth.uid(); signup open. To go single-user later, disable email signup in Auth settings or add an allowlist.
+- [ ] 1. Supabase project setup (browser):
+  - [ ] Go to https://supabase.com/dashboard → New project; name contextswitchtracker; region near Copenhagen (Frankfurt/Stockholm); set strong DB password → save in password manager.
+  - [ ] Auth → Providers → Email: disable "Confirm email" for local dev; re-enable before public deploy.
+  - [ ] Project Settings → API: copy Project URL + anon public key.
+- [ ] 2. Local env + backup:
+  - [ ] cp .env.example .env.local; fill NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
+  - [ ] Backup: keep .env.local gitignored; store copy in password manager / encrypted vault; track only .env.example. DB password + access token are the critical secrets (anon key is public/recoverable).
+- [ ] 3. Link & push migrations:
+  - [ ] supabase login (browser OAuth)
+  - [ ] supabase link --project-ref <REF> (REF from Project Settings → General → Reference ID); enter DB password
+  - [ ] supabase db push (applies supabase/migrations/*.sql)
+  - [ ] Verify in dashboard Table Editor: goals, events, interruptions with RLS on.
+  - [ ] Going forward: supabase migration new <name> → edit SQL → supabase db push; never hand-edit schema in dashboard; supabase db pull only to sync; supabase db reset is local-only.
+- [ ] 4. Run frontend locally (skip Vercel):
+  - [ ] npm install (done), npm run dev → http://localhost:3000
+  - [ ] Sign up first user; test goals/timeline/interruptions; use incognito to confirm RLS isolation.
+- [ ] 5. Multi-user accepted (c'est la vie): schema already RLS-scoped by auth.uid(); signup open. To go single-user later, disable email signup in Auth settings or add an allowlist.
 
 Order: 1 → 2 → 3 → 4, then iterate.
 
