@@ -6,6 +6,12 @@ Ahmet: Demo confirmed working. I think I would like to refactor the repo to be a
 
 2026.11.28
 
+[Beam Free]: Deep reorg of src/ into features/components/lib; added media/ dir; tagged v0.1.0 (MVP release). Build + lint pass.
+
+---
+
+2026.11.28
+
 [Beam Free]: Expanded "next steps" todo list for manual completion (saved here per request).
 
 Manual todo (Supabase + local run):
