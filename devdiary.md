@@ -1,3 +1,17 @@
+
+
+2026.11.29
+
+[Beam Free]: Added date-range navigation (Today/Yesterday/This week/Lifetime) to dashboard, goals, timeline, interruptions. Added media/ preview image. Build + lint pass.
+
+--- 
+
+2026-11-29 22:48 CET
+
+[Beam Free]: Merged interruption input onto timeline screen (bigger text entry). Build + lint pass.
+
+---
+
 2026.11.29
 
 Ahmet: I am very content today. I missed working with Supabase and am rediscovering my love for ubiqutuous computing. It's really nice to be able to switch between phone, pc etc. while I use my old laptop to develop CST.
@@ -15,12 +29,6 @@ There is definitely a lot more to do. The first thing to stick out to me are thr
 2026.11.29
 
 [Beam Free]: Triggered Vercel deploy test (no code change).
-
----
-
-2026.11.29
-
-[Beam Free]: Added date-range navigation (Today/Yesterday/This week/Lifetime) to dashboard, goals, timeline, interruptions. Added media/ preview image. Build + lint pass.
 
 ---
 
