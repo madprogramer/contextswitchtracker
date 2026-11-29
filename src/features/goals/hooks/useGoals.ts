@@ -39,7 +39,7 @@ export function useGoals(range: DateRange = 'today') {
     ]);
     setGoals((data ?? []) as Goal[]);
     setYesterdayPending((yData ?? []) as Goal[]);
-    setSelectedCarry(new Set(((yData ?? []) as Goal[]).map((g) => g.id)));
+    setSelectedCarry(new Set());
     setError(null);
     setLoading(false);
   }, [supabase, bounds.from, bounds.to]);
@@ -147,6 +147,27 @@ export function useGoals(range: DateRange = 'today') {
     }
   }
 
+  async function discardGoal(goal: Goal) {
+    const { data, error } = await supabase
+      .from('goals')
+      .update({ status: 'carried' })
+      .eq('id', goal.id)
+      .select()
+      .single();
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    if (data) {
+      setYesterdayPending((prev) => prev.filter((g) => g.id !== goal.id));
+      setSelectedCarry((prev) => {
+        const next = new Set(prev);
+        next.delete(goal.id);
+        return next;
+      });
+    }
+  }
+
   async function remove(id: string) {
     await supabase.from('goals').delete().eq('id', id);
     setGoals((g) => g.filter((x) => x.id !== id));
@@ -168,6 +189,7 @@ export function useGoals(range: DateRange = 'today') {
     setStatus,
     updateGoal,
     carryOver,
+    discardGoal,
     carryOverSelected,
     carryOverYesterday,
     yesterdayPending,

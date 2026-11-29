@@ -29,6 +29,7 @@ export function GoalsView() {
     setStatus,
     updateGoal,
     carryOver,
+    discardGoal,
     carryOverSelected,
     remove,
     yesterdayPending,
@@ -101,6 +102,9 @@ export function GoalsView() {
                   onChange={() => toggleCarry(g.id)}
                 />
                 <span>{g.title}</span>
+                <Button type="button" variant="ghost" className="ml-auto" onClick={() => discardGoal(g)}>
+                  Discard
+                </Button>
               </li>
             ))}
           </ul>

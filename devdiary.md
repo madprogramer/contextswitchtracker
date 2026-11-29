@@ -27,6 +27,12 @@ Next: switch to build agent to implement migration + types + UI + carry-over.
 
 ---
 
+2026-11-30 00:07 CET
+
+[Beam Free]: Carry-over checklist now starts unchecked; added per-item Discard (marks carried without copying). Build + lint pass.
+
+---
+
 2026-11-29 23:56 CET
 
 [Beam Free]: Carry-over now a manual checklist (select yesterday's pending goals, carry over selected). Goal rows show stable button set to avoid reordering. Build + lint pass.
