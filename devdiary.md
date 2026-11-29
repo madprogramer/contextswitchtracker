@@ -8,6 +8,8 @@ There is definitely a lot more to do. The first thing to stick out to me are thr
 2. Timeline and Interruptions are in separate tabs. More often an interruption should be something that invades the current context so I would like to be able to input it on the same screen. Also text entry should be a bit bigger.
 3. Time and Text should be later editable. But the workflow of post at current time, correct later works great so far.
 
+[Beam Free note] Also need date and timezone support (editing occurred_at, consistent TZ display).
+
 ---
 
 2026.11.29
