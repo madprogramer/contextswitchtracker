@@ -21,6 +21,12 @@ Next: switch to build agent to implement migration + types + UI + carry-over.
 
 ---
 
+2026-11-29 23:56 CET
+
+[Beam Free]: Carry-over now a manual checklist (select yesterday's pending goals, carry over selected). Goal rows show stable button set to avoid reordering. Build + lint pass.
+
+---
+
 2026-11-29 23:41 CET
 
 [Beam Free]: Fixed legacy goals not editable: show Done/Failed/Carry over/Reset for all statuses (not just pending). Build + lint pass.

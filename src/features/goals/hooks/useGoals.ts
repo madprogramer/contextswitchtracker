@@ -19,6 +19,8 @@ export function useGoals(range: DateRange = 'today') {
   const bounds = getDateBounds(range);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [yesterdayPending, setYesterdayPending] = useState<Goal[]>([]);
+  const [selectedCarry, setSelectedCarry] = useState<Set<string>>(new Set());
   const [title, setTitle] = useState('');
   const [criterion, setCriterion] = useState('');
   const [notes, setNotes] = useState('');
@@ -28,8 +30,16 @@ export function useGoals(range: DateRange = 'today') {
     let query = supabase.from('goals').select('*').order('position');
     if (bounds.from) query = query.gte('date', toDateInputValue(bounds.from));
     if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
-    const { data } = await query;
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yStr = yesterday.toISOString().slice(0, 10);
+    const [{ data }, { data: yData }] = await Promise.all([
+      query,
+      supabase.from('goals').select('*').eq('date', yStr).eq('status', 'pending'),
+    ]);
     setGoals((data ?? []) as Goal[]);
+    setYesterdayPending((yData ?? []) as Goal[]);
+    setSelectedCarry(new Set(((yData ?? []) as Goal[]).map((g) => g.id)));
     setError(null);
     setLoading(false);
   }, [supabase, bounds.from, bounds.to]);
@@ -131,6 +141,12 @@ export function useGoals(range: DateRange = 'today') {
     }
   }
 
+  async function carryOverSelected(selected: Goal[]) {
+    for (const g of selected) {
+      await carryOver(g);
+    }
+  }
+
   async function remove(id: string) {
     await supabase.from('goals').delete().eq('id', id);
     setGoals((g) => g.filter((x) => x.id !== id));
@@ -152,7 +168,11 @@ export function useGoals(range: DateRange = 'today') {
     setStatus,
     updateGoal,
     carryOver,
+    carryOverSelected,
     carryOverYesterday,
+    yesterdayPending,
+    selectedCarry,
+    setSelectedCarry,
     remove,
     derivedStatus,
     pendingYesterday,

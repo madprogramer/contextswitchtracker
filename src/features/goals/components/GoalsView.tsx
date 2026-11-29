@@ -29,9 +29,11 @@ export function GoalsView() {
     setStatus,
     updateGoal,
     carryOver,
-    carryOverYesterday,
+    carryOverSelected,
     remove,
-    pendingYesterday,
+    yesterdayPending,
+    selectedCarry,
+    setSelectedCarry,
   } = useGoals(range);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -58,6 +60,18 @@ export function GoalsView() {
     setEditingId(null);
   }
 
+  function toggleCarry(id: string) {
+    const next = new Set(selectedCarry);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedCarry(next);
+  }
+
+  async function handleCarrySelected() {
+    const selected = yesterdayPending.filter((g) => selectedCarry.has(g.id));
+    await carryOverSelected(selected);
+  }
+
   if (loading) return <p>Loading…</p>;
 
   return (
@@ -73,12 +87,26 @@ export function GoalsView() {
         </div>
       )}
 
-      {pendingYesterday > 0 && (
-        <div className="rounded border border-orange-300 bg-orange-50 p-3 text-sm">
-          <p className="mb-2">
-            {pendingYesterday} incomplete goal(s) from previous day(s) can be carried over.
+      {yesterdayPending.length > 0 && (
+        <div className="rounded border border-orange-300 bg-orange-50 p-3 space-y-2">
+          <p className="text-sm font-medium">
+            Carry over incomplete goals from yesterday:
           </p>
-          <Button type="button" onClick={carryOverYesterday}>Carry over all pending</Button>
+          <ul className="space-y-1">
+            {yesterdayPending.map((g) => (
+              <li key={g.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selectedCarry.has(g.id)}
+                  onChange={() => toggleCarry(g.id)}
+                />
+                <span>{g.title}</span>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" onClick={handleCarrySelected} disabled={selectedCarry.size === 0}>
+            Carry over selected ({selectedCarry.size})
+          </Button>
         </div>
       )}
 
