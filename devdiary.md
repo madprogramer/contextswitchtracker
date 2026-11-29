@@ -18,6 +18,12 @@ There is definitely a lot more to do. The first thing to stick out to me are thr
 
 2026.11.29
 
+[Beam Free]: Added date-range navigation (Today/Yesterday/This week/Lifetime) to dashboard, goals, timeline, interruptions. Added media/ preview image. Build + lint pass.
+
+---
+
+2026.11.29
+
 [Beam Free]: Vercel deployment checklist (added per request).
 
 - [X] 1. Prerequisites: Supabase project created + migrations pushed; repo on GitHub.
