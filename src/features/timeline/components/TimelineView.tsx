@@ -7,13 +7,27 @@ import { useTimeline } from '../hooks/useTimeline';
 
 export function TimelineView() {
   const [range, setRange] = useState<DateRange>('today');
-  const [interruptionTitle, setInterruptionTitle] = useState('');
-  const { entries, title, setTitle, loading, addEvent, addInterruption, removeEvent, formatDateTime } = useTimeline(range);
+  const [text, setText] = useState('');
+  const { entries, loading, addEvent, addInterruption, removeEvent, formatDateTime } = useTimeline(range);
 
-  async function handleAddInterruption(e: React.FormEvent) {
-    e.preventDefault();
-    await addInterruption(interruptionTitle);
-    setInterruptionTitle('');
+  async function handleEvent() {
+    await addEvent(text);
+    setText('');
+  }
+
+  async function handleInterruption() {
+    await addInterruption(text);
+    setText('');
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleEvent();
+    } else if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      void handleInterruption();
+    }
   }
 
   if (loading) return <p>Loading…</p>;
@@ -25,23 +39,17 @@ export function TimelineView() {
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
 
-      <div className="space-y-3">
-        <form onSubmit={addEvent} className="flex flex-col gap-2">
-          <Textarea
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="New event marker"
-          />
-          <Button type="submit" className="self-start">Add event</Button>
-        </form>
-        <form onSubmit={handleAddInterruption} className="flex flex-col gap-2">
-          <Textarea
-            value={interruptionTitle}
-            onChange={(e) => setInterruptionTitle(e.target.value)}
-            placeholder="New interruption (invades current context)"
-          />
-          <Button type="submit" variant="ghost" className="self-start">Add interruption</Button>
-        </form>
+      <div className="flex flex-col gap-2">
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Type here… Enter = event, Shift+Enter = interruption"
+        />
+        <div className="flex gap-2">
+          <Button type="button" onClick={handleEvent}>Add event</Button>
+          <Button type="button" variant="ghost" onClick={handleInterruption}>Add interruption</Button>
+        </div>
       </div>
 
       <ul className="space-y-2">

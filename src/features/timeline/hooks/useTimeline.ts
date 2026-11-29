@@ -15,7 +15,6 @@ export function useTimeline(range: DateRange = 'today') {
   const bounds = getDateBounds(range);
   const [events, setEvents] = useState<Event[]>([]);
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
-  const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -39,8 +38,7 @@ export function useTimeline(range: DateRange = 'today') {
     void load();
   }, [load]);
 
-  async function addEvent(e: React.FormEvent) {
-    e.preventDefault();
+  async function addEvent(title: string) {
     if (!title.trim()) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
@@ -49,24 +47,19 @@ export function useTimeline(range: DateRange = 'today') {
       .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString() })
       .select()
       .single();
-    if (data) {
-      setEvents((prev) => [data as Event, ...prev]);
-      setTitle('');
-    }
+    if (data) setEvents((prev) => [data as Event, ...prev]);
   }
 
-  async function addInterruption(interruptionTitle: string) {
-    if (!interruptionTitle.trim()) return;
+  async function addInterruption(title: string) {
+    if (!title.trim()) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const { data } = await supabase
       .from('interruptions')
-      .insert({ user_id: userData.user.id, title: interruptionTitle.trim(), occurred_at: new Date().toISOString() })
+      .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString() })
       .select()
       .single();
-    if (data) {
-      setInterruptions((prev) => [data as Interruption, ...prev]);
-    }
+    if (data) setInterruptions((prev) => [data as Interruption, ...prev]);
   }
 
   async function removeEvent(id: string) {
@@ -79,5 +72,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...interruptions.map((i) => ({ kind: 'interruption' as const, at: i.occurred_at, item: i })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
 
-  return { events, interruptions, entries, title, setTitle, loading, addEvent, addInterruption, removeEvent, formatDateTime };
+  return { events, interruptions, entries, loading, addEvent, addInterruption, removeEvent, formatDateTime };
 }

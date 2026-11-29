@@ -6,6 +6,12 @@
 
 ---
 
+2026-11-29 22:53 CET
+
+[Beam Free]: Unified timeline + interruption input into one shared view; Enter = event, Shift+Enter = interruption. Build + lint pass.
+
+---
+
 2026.11.29
 
 [Beam Free]: Added date-range navigation (Today/Yesterday/This week/Lifetime) to dashboard, goals, timeline, interruptions. Added media/ preview image. Build + lint pass.
