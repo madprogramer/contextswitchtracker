@@ -1,24 +1,4 @@
-2026-11-29 22:59 CET
-
-Ahmet: Next major topic to handle are daily goals.
-
-- Goals are set daily.
-- Goals should be able to either succeed, fail or be incomplete.
-- Goals should be actionable.
-- Goals should be falsifiable.
-- Goals MAY be transferable if left incomplete on the previous day.
-- Goals FAIL if the original goal is no longer possible to complete. We don't care if it's the user's error or external- setting a goal that is now unsatisfiable is a failure.
-- Concrete goals are preferrable.
-- Quantities or metrics are useful: read 5 pages, bring down to 50% etc.
-- Deadlines are not crucial because for daily goals we care about 'end of day'.
-
-To suplement this system we would like to have features for tracking todo/tasks in the timeline.
-
-And also measuring key metrics over time as long as they are relevant to the completion of misc. goals.
-
----
-
-2026-11-29 22:58 CET
+2026-11-29 23:21 CET
 
 [Beam Free]: Goal-setting improvement plan (saved to devdiary before proceeding).
 
@@ -38,6 +18,32 @@ Carry-over: manual by default (user chooses). Status flip derived in UI (no midn
 Open questions: (1) criterion vs notes separate? (2) metrics table now or defer? (3) edit full fields or status-only for MVP? (4) auto-carry-over all pending on first load of new day, or manual only?
 
 Next: switch to build agent to implement migration + types + UI + carry-over.
+
+---
+
+2026-11-29 23:27 CET
+
+[Beam Free]: Expanded goal implementation: status (pending/done/failed/carried), criterion, notes, carry-over (single + bulk), inline edit, derived carried display. Added metrics table (future). Build + lint pass.
+
+---
+
+2026-11-29 22:59 CET
+
+Ahmet: Next major topic to handle are daily goals.
+
+- Goals are set daily.
+- Goals should be able to either succeed, fail or be incomplete.
+- Goals should be actionable.
+- Goals should be falsifiable.
+- Goals MAY be transferable if left incomplete on the previous day.
+- Goals FAIL if the original goal is no longer possible to complete. We don't care if it's the user's error or external- setting a goal that is now unsatisfiable is a failure.
+- Concrete goals are preferrable.
+- Quantities or metrics are useful: read 5 pages, bring down to 50% etc.
+- Deadlines are not crucial because for daily goals we care about 'end of day'.
+
+To suplement this system we would like to have features for tracking todo/tasks in the timeline.
+
+And also measuring key metrics over time as long as they are relevant to the completion of misc. goals.
 
 ---
 

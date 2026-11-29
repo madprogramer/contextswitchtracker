@@ -18,7 +18,10 @@ export interface Database {
           user_id: string;
           date: string;
           title: string;
-          done: boolean;
+          status: string;
+          criterion: string | null;
+          notes: string | null;
+          carried_from: string | null;
           position: number;
           created_at: string;
           updated_at: string;
@@ -28,7 +31,10 @@ export interface Database {
           user_id: string;
           date?: string;
           title: string;
-          done?: boolean;
+          status?: string;
+          criterion?: string | null;
+          notes?: string | null;
+          carried_from?: string | null;
           position?: number;
           created_at?: string;
           updated_at?: string;
@@ -38,7 +44,10 @@ export interface Database {
           user_id?: string;
           date?: string;
           title?: string;
-          done?: boolean;
+          status?: string;
+          criterion?: string | null;
+          notes?: string | null;
+          carried_from?: string | null;
           position?: number;
           created_at?: string;
           updated_at?: string;
@@ -118,6 +127,48 @@ export interface Database {
           resolved_at?: string | null;
           event_id?: string | null;
           notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      metrics: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          value: number | null;
+          unit: string | null;
+          goal_id: string | null;
+          recorded_at: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          value?: number | null;
+          unit?: string | null;
+          goal_id?: string | null;
+          recorded_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          value?: number | null;
+          unit?: string | null;
+          goal_id?: string | null;
+          recorded_at?: string;
           created_at?: string;
           updated_at?: string;
         };

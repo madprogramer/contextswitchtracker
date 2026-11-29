@@ -3,7 +3,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, toDateInputValue, today } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
-import type { Goal } from '../types';
+import type { Goal, GoalStatus } from '../types';
+
+function isPastDate(dateStr: string): boolean {
+  return dateStr < today();
+}
+
+export function derivedStatus(goal: Goal): GoalStatus {
+  if (goal.status === 'pending' && isPastDate(goal.date)) return 'carried';
+  return goal.status as GoalStatus;
+}
 
 export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
@@ -11,6 +20,8 @@ export function useGoals(range: DateRange = 'today') {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
+  const [criterion, setCriterion] = useState('');
+  const [notes, setNotes] = useState('');
 
   const load = useCallback(async () => {
     let query = supabase.from('goals').select('*').order('position');
@@ -32,23 +43,79 @@ export function useGoals(range: DateRange = 'today') {
     if (!userData.user) return;
     const { data } = await supabase
       .from('goals')
-      .insert({ user_id: userData.user.id, date: today(), title: title.trim(), position: goals.length })
+      .insert({
+        user_id: userData.user.id,
+        date: today(),
+        title: title.trim(),
+        criterion: criterion.trim() || null,
+        notes: notes.trim() || null,
+        status: 'pending',
+        position: goals.length,
+      })
       .select()
       .single();
     if (data) {
       setGoals((g) => [...g, data as Goal]);
       setTitle('');
+      setCriterion('');
+      setNotes('');
     }
   }
 
-  async function toggle(goal: Goal) {
+  async function setStatus(goal: Goal, status: GoalStatus) {
     const { data } = await supabase
       .from('goals')
-      .update({ done: !goal.done })
+      .update({ status })
       .eq('id', goal.id)
       .select()
       .single();
     if (data) setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
+  }
+
+  async function updateGoal(id: string, patch: Partial<Goal>) {
+    const { data } = await supabase.from('goals').update(patch).eq('id', id).select().single();
+    if (data) setGoals((g) => g.map((x) => (x.id === id ? (data as Goal) : x)));
+  }
+
+  async function carryOver(goal: Goal) {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return;
+    // mark original as carried
+    await supabase.from('goals').update({ status: 'carried' }).eq('id', goal.id);
+    // create today's copy
+    const { data } = await supabase
+      .from('goals')
+      .insert({
+        user_id: userData.user.id,
+        date: today(),
+        title: goal.title,
+        criterion: goal.criterion,
+        notes: goal.notes,
+        status: 'pending',
+        carried_from: goal.id,
+        position: goals.length,
+      })
+      .select()
+      .single();
+    if (data) {
+      setGoals((g) =>
+        g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(data as Goal),
+      );
+    }
+  }
+
+  async function carryOverYesterday() {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yStr = yesterday.toISOString().slice(0, 10);
+    const { data } = await supabase
+      .from('goals')
+      .select('*')
+      .eq('date', yStr)
+      .eq('status', 'pending');
+    for (const g of (data ?? []) as Goal[]) {
+      await carryOver(g);
+    }
   }
 
   async function remove(id: string) {
@@ -56,5 +123,24 @@ export function useGoals(range: DateRange = 'today') {
     setGoals((g) => g.filter((x) => x.id !== id));
   }
 
-  return { goals, loading, title, setTitle, addGoal, toggle, remove };
+  const pendingYesterday = goals.filter((g) => g.date < today() && g.status === 'pending').length;
+
+  return {
+    goals,
+    loading,
+    title,
+    setTitle,
+    criterion,
+    setCriterion,
+    notes,
+    setNotes,
+    addGoal,
+    setStatus,
+    updateGoal,
+    carryOver,
+    carryOverYesterday,
+    remove,
+    derivedStatus,
+    pendingYesterday,
+  };
 }
