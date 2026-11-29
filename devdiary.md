@@ -1,5 +1,11 @@
 
 
+2026-11-29 22:54 CET
+
+[Beam Free]: Changed timeline shortcuts: Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line. Build + lint pass.
+
+---
+
 2026-11-29 22:51 CET
 
 [Beam Free]: Converted text inputs to multi-line textareas (goals, timeline events/interruptions, interruptions). Build + lint pass.
@@ -8,7 +14,7 @@
 
 2026-11-29 22:53 CET
 
-[Beam Free]: Unified timeline + interruption input into one shared view; Enter = event, Shift+Enter = interruption. Build + lint pass.
+[Beam Free]: Unified timeline + interruption input onto one shared view; Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line. Build + lint pass.
 
 ---
 
