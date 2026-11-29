@@ -16,17 +16,17 @@ export function derivedStatus(goal: Goal): GoalStatus {
 
 export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
-  const bounds = getDateBounds(range);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
-  const [yesterdayPending, setYesterdayPending] = useState<Goal[]>([]);
-  const [selectedCarry, setSelectedCarry] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [criterion, setCriterion] = useState('');
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [yesterdayPending, setYesterdayPending] = useState<Goal[]>([]);
+  const [selectedCarry, setSelectedCarry] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
+    const bounds = getDateBounds(range);
     let query = supabase.from('goals').select('*').order('position');
     if (bounds.from) query = query.gte('date', toDateInputValue(bounds.from));
     if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
@@ -42,7 +42,7 @@ export function useGoals(range: DateRange = 'today') {
     setSelectedCarry(new Set());
     setError(null);
     setLoading(false);
-  }, [supabase, bounds.from, bounds.to]);
+  }, [supabase, range, setError]);
 
   useEffect(() => {
     void load();
@@ -124,6 +124,12 @@ export function useGoals(range: DateRange = 'today') {
       setGoals((g) =>
         g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(data as Goal),
       );
+      setYesterdayPending((prev) => prev.filter((g) => g.id !== goal.id));
+      setSelectedCarry((prev) => {
+        const next = new Set(prev);
+        next.delete(goal.id);
+        return next;
+      });
     }
   }
 
