@@ -26,12 +26,17 @@ export function getDateBounds(range: DateRange): { from: Date | null; to: Date |
   return { from: null, to: null }; // lifetime
 }
 
+export function toLocalDateString(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export function toDateInputValue(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return toLocalDateString(d);
 }
 
 export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalDateString(new Date());
 }
 
 export function toLocalDateTimeInput(iso: string): string {

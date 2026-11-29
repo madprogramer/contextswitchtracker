@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { getDateBounds, toDateInputValue, today } from '@/lib/utils/date';
+import { getDateBounds, toDateInputValue, today, toLocalDateString } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import type { Goal, GoalStatus } from '../types';
 
@@ -32,7 +32,7 @@ export function useGoals(range: DateRange = 'today') {
     if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    const yStr = yesterday.toISOString().slice(0, 10);
+    const yStr = toLocalDateString(yesterday);
     const [{ data }, { data: yData }] = await Promise.all([
       query,
       supabase.from('goals').select('*').eq('date', yStr).eq('status', 'pending'),
@@ -130,7 +130,7 @@ export function useGoals(range: DateRange = 'today') {
   async function carryOverYesterday() {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    const yStr = yesterday.toISOString().slice(0, 10);
+    const yStr = toLocalDateString(yesterday);
     const { data } = await supabase
       .from('goals')
       .select('*')
