@@ -37,7 +37,7 @@ export function useDashboard(range: DateRange = 'today') {
     void load();
   }, [load]);
 
-  const done = goals.filter((g) => g.done).length;
+  const done = goals.filter((g) => g.status === 'done').length;
   const total = goals.length;
 
   return { goals, events, interruptions, loading, done, total, formatDateTime };

@@ -18,6 +18,7 @@ export function GoalsView() {
   const {
     goals,
     loading,
+    error,
     title,
     setTitle,
     criterion,
@@ -65,6 +66,12 @@ export function GoalsView() {
         <h1 className="text-2xl font-semibold">Goals</h1>
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
+
+      {error && (
+        <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+          {error} — have you run <code>supabase db push</code> to apply the new migration?
+        </div>
+      )}
 
       {pendingYesterday > 0 && (
         <div className="rounded border border-orange-300 bg-orange-50 p-3 text-sm">

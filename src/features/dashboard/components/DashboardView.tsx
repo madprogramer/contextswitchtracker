@@ -24,7 +24,7 @@ export function DashboardView() {
         <ul className="mt-2 space-y-1">
           {goals.map((g: any) => (
             <li key={g.id} className="flex items-center gap-2">
-              <span className={g.done ? 'line-through text-gray-400' : ''}>{g.title}</span>
+              <span className={g.status === 'done' ? 'line-through text-gray-400' : ''}>{g.title}</span>
             </li>
           ))}
           {total === 0 && <li className="text-gray-500">No goals yet.</li>}

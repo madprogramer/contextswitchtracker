@@ -22,6 +22,7 @@ export function useGoals(range: DateRange = 'today') {
   const [title, setTitle] = useState('');
   const [criterion, setCriterion] = useState('');
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     let query = supabase.from('goals').select('*').order('position');
@@ -29,6 +30,7 @@ export function useGoals(range: DateRange = 'today') {
     if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
     const { data } = await query;
     setGoals((data ?? []) as Goal[]);
+    setError(null);
     setLoading(false);
   }, [supabase, bounds.from, bounds.to]);
 
@@ -56,6 +58,7 @@ export function useGoals(range: DateRange = 'today') {
       .single();
     if (data) {
       setGoals((g) => [...g, data as Goal]);
+      setError(null);
       setTitle('');
       setCriterion('');
       setNotes('');
@@ -63,17 +66,27 @@ export function useGoals(range: DateRange = 'today') {
   }
 
   async function setStatus(goal: Goal, status: GoalStatus) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('goals')
       .update({ status })
       .eq('id', goal.id)
       .select()
       .single();
+    if (error) {
+      console.error('Failed to update goal status:', error.message);
+      setError(error.message);
+      return;
+    }
     if (data) setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
   }
 
   async function updateGoal(id: string, patch: Partial<Goal>) {
-    const { data } = await supabase.from('goals').update(patch).eq('id', id).select().single();
+    const { data, error } = await supabase.from('goals').update(patch).eq('id', id).select().single();
+    if (error) {
+      console.error('Failed to update goal:', error.message);
+      setError(error.message);
+      return;
+    }
     if (data) setGoals((g) => g.map((x) => (x.id === id ? (data as Goal) : x)));
   }
 
@@ -128,6 +141,7 @@ export function useGoals(range: DateRange = 'today') {
   return {
     goals,
     loading,
+    error,
     title,
     setTitle,
     criterion,
