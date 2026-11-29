@@ -62,6 +62,26 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setInterruptions((prev) => [data as Interruption, ...prev]);
   }
 
+  async function updateEvent(id: string, title: string, occurredAt: string) {
+    const { data } = await supabase
+      .from('events')
+      .update({ title: title.trim(), occurred_at: occurredAt })
+      .eq('id', id)
+      .select()
+      .single();
+    if (data) setEvents((prev) => prev.map((e) => (e.id === id ? (data as Event) : e)));
+  }
+
+  async function updateInterruption(id: string, title: string, occurredAt: string) {
+    const { data } = await supabase
+      .from('interruptions')
+      .update({ title: title.trim(), occurred_at: occurredAt })
+      .eq('id', id)
+      .select()
+      .single();
+    if (data) setInterruptions((prev) => prev.map((i) => (i.id === id ? (data as Interruption) : i)));
+  }
+
   async function removeEvent(id: string) {
     await supabase.from('events').delete().eq('id', id);
     setEvents((prev) => prev.filter((x) => x.id !== id));
@@ -72,5 +92,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...interruptions.map((i) => ({ kind: 'interruption' as const, at: i.occurred_at, item: i })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
 
-  return { events, interruptions, entries, loading, addEvent, addInterruption, removeEvent, formatDateTime };
+  return { events, interruptions, entries, loading, addEvent, addInterruption, removeEvent, updateEvent, updateInterruption, formatDateTime };
 }

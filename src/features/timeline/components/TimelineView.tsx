@@ -2,13 +2,31 @@
 
 import { useState } from 'react';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
+import { toLocalDateTimeInput, fromLocalDateTimeInput } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import { useTimeline } from '../hooks/useTimeline';
 
 export function TimelineView() {
   const [range, setRange] = useState<DateRange>('today');
   const [text, setText] = useState('');
-  const { entries, loading, addEvent, addInterruption, removeEvent, formatDateTime } = useTimeline(range);
+  const { entries, loading, addEvent, addInterruption, removeEvent, updateEvent, updateInterruption, formatDateTime } = useTimeline(range);
+
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editOccurredAt, setEditOccurredAt] = useState('');
+
+  function startEdit(key: string, title: string, occurredAt: string) {
+    setEditingKey(key);
+    setEditTitle(title);
+    setEditOccurredAt(toLocalDateTimeInput(occurredAt));
+  }
+
+  async function saveEdit(kind: 'event' | 'interruption', id: string) {
+    const iso = fromLocalDateTimeInput(editOccurredAt);
+    if (kind === 'event') await updateEvent(id, editTitle, iso);
+    else await updateInterruption(id, editTitle, iso);
+    setEditingKey(null);
+  }
 
   async function handleEvent() {
     await addEvent(text);
@@ -28,7 +46,6 @@ export function TimelineView() {
       e.preventDefault();
       void handleEvent();
     }
-    // Shift+Enter falls through to default newline insertion.
   }
 
   if (loading) return <p>Loading…</p>;
@@ -54,25 +71,52 @@ export function TimelineView() {
       </div>
 
       <ul className="space-y-2">
-        {entries.map((entry) =>
-          entry.kind === 'event' ? (
-            <li key={`e-${entry.item.id}`} className="flex items-center gap-2 border-l-2 border-black pl-2">
+        {entries.map((entry) => {
+          const key = `${entry.kind}-${entry.item.id}`;
+          const isEditing = editingKey === key;
+          if (isEditing) {
+            return (
+              <li key={key} className="border rounded p-2 space-y-2">
+                <Textarea
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                />
+                <input
+                  type="datetime-local"
+                  value={editOccurredAt}
+                  onChange={(e) => setEditOccurredAt(e.target.value)}
+                  className="rounded border px-3 py-2 text-sm"
+                />
+                <div className="flex gap-2">
+                  <Button type="button" onClick={() => saveEdit(entry.kind, entry.item.id)}>Save</Button>
+                  <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Cancel</Button>
+                </div>
+              </li>
+            );
+          }
+          return (
+            <li
+              key={key}
+              className={`flex items-center gap-2 border-l-2 pl-2 ${
+                entry.kind === 'event' ? 'border-black' : 'border-orange-500'
+              }`}
+            >
               <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
               <span>{entry.item.title}</span>
-              <Button variant="danger" onClick={() => removeEvent(entry.item.id)} className="ml-auto">
-                delete
+              {entry.kind === 'interruption' && entry.item.resolved_at ? (
+                <span className="text-xs text-orange-600">(resolved)</span>
+              ) : null}
+              <Button variant="ghost" onClick={() => startEdit(key, entry.item.title, entry.item.occurred_at)} className="ml-auto">
+                edit
               </Button>
+              {entry.kind === 'event' ? (
+                <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>
+                  delete
+                </Button>
+              ) : null}
             </li>
-          ) : (
-            <li key={`i-${entry.item.id}`} className="flex items-center gap-2 border-l-2 border-orange-500 pl-2">
-              <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
-              <span>{entry.item.title}</span>
-              <span className="text-xs text-orange-600">
-                interruption{entry.item.resolved_at ? ' (resolved)' : ''}
-              </span>
-            </li>
-          ),
-        )}
+          );
+        })}
         {entries.length === 0 && <li className="text-gray-500">No entries.</li>}
       </ul>
     </div>

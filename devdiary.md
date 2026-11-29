@@ -1,5 +1,11 @@
 
 
+2026-11-29 22:57 CET
+
+[Beam Free]: Made timeline events & interruptions editable (title + date/time via datetime-local). Build + lint pass.
+
+---
+
 2026-11-29 22:55 CET
 
 [Beam Free]: Added shortcut hints to timeline buttons. Build + lint pass.
