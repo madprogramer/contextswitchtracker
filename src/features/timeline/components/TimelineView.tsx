@@ -1,13 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Input, DateRangeButtons } from '@/components/ui';
+import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useTimeline } from '../hooks/useTimeline';
 
 export function TimelineView() {
   const [range, setRange] = useState<DateRange>('today');
-  const { entries, title, setTitle, loading, addEvent, removeEvent, formatDateTime } = useTimeline(range);
+  const [interruptionTitle, setInterruptionTitle] = useState('');
+  const { entries, title, setTitle, loading, addEvent, addInterruption, removeEvent, formatDateTime } = useTimeline(range);
+
+  async function handleAddInterruption(e: React.FormEvent) {
+    e.preventDefault();
+    await addInterruption(interruptionTitle);
+    setInterruptionTitle('');
+  }
 
   if (loading) return <p>Loading…</p>;
 
@@ -17,14 +24,26 @@ export function TimelineView() {
         <h1 className="text-2xl font-semibold">Timeline</h1>
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
-      <form onSubmit={addEvent} className="flex gap-2">
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="New event marker"
-        />
-        <Button type="submit">Add now</Button>
-      </form>
+
+      <div className="space-y-3">
+        <form onSubmit={addEvent} className="flex flex-col gap-2">
+          <Textarea
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="New event marker"
+          />
+          <Button type="submit" className="self-start">Add event</Button>
+        </form>
+        <form onSubmit={handleAddInterruption} className="flex flex-col gap-2">
+          <Textarea
+            value={interruptionTitle}
+            onChange={(e) => setInterruptionTitle(e.target.value)}
+            placeholder="New interruption (invades current context)"
+          />
+          <Button type="submit" variant="ghost" className="self-start">Add interruption</Button>
+        </form>
+      </div>
+
       <ul className="space-y-2">
         {entries.map((entry) =>
           entry.kind === 'event' ? (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Input, DateRangeButtons } from '@/components/ui';
+import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useInterruptions } from '../hooks/useInterruptions';
 
@@ -17,13 +17,13 @@ export function InterruptionsView() {
         <h1 className="text-2xl font-semibold">Interruptions</h1>
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
-      <form onSubmit={add} className="flex gap-2">
-        <Input
+      <form onSubmit={add} className="flex flex-col gap-2">
+        <Textarea
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="New interruption"
         />
-        <Button type="submit">Add now</Button>
+        <Button type="submit" className="self-start">Add now</Button>
       </form>
       <ul className="space-y-2">
         {items.map((i) => (

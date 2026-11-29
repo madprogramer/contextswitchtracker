@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Input, DateRangeButtons } from '@/components/ui';
+import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useGoals } from '../hooks/useGoals';
 
@@ -17,13 +17,13 @@ export function GoalsView() {
         <h1 className="text-2xl font-semibold">Goals</h1>
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
-      <form onSubmit={addGoal} className="flex gap-2">
-        <Input
+      <form onSubmit={addGoal} className="flex flex-col gap-2">
+        <Textarea
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="New goal"
         />
-        <Button type="submit">Add</Button>
+        <Button type="submit" className="self-start">Add</Button>
       </form>
       <ul className="space-y-2">
         {goals.map((g) => (

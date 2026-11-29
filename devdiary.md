@@ -1,5 +1,11 @@
 
 
+2026-11-29 22:51 CET
+
+[Beam Free]: Converted text inputs to multi-line textareas (goals, timeline events/interruptions, interruptions). Build + lint pass.
+
+---
+
 2026.11.29
 
 [Beam Free]: Added date-range navigation (Today/Yesterday/This week/Lifetime) to dashboard, goals, timeline, interruptions. Added media/ preview image. Build + lint pass.
