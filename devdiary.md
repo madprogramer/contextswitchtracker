@@ -27,6 +27,12 @@ Next: switch to build agent to implement migration + types + UI + carry-over.
 
 ---
 
+2026-11-30 00:11 CET
+
+[Beam Free]: Fixed white-on-white color theme by removing dark-mode override (app is light-themed). Build + lint pass.
+
+---
+
 2026-11-30 00:10 CET
 
 [Beam Free]: Fixed carry-over auto-de-selecting: load now only runs on range change (was re-running every render due to unstable Date deps), and selection persists. Build + lint pass.
