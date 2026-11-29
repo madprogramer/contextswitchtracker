@@ -1,7 +1,7 @@
 # Instructions to agents:
 
 - respect the LICENSE
-- use devdiary.md to log progress, anti-chronologically. YYYY-MM-DD, newer dates appear above.
+- use devdiary.md to log progress, anti-chronologically. Format: YYYY-MM-DD HH:MM TZ (e.g. 2026-11-29 14:32 CET), newer entries appear above. Add a time stamp + time zone.
 - in the devdiary, to distinguish user and agent comments please specify your agent name with [agentname]:
 - warn about secret(s) that might potentially leak and plan ahead with .env or similar .gitignore'd. Also make it easy to update secrets.
 - don't forget to frequently commit and push.
