@@ -21,6 +21,12 @@ Next: switch to build agent to implement migration + types + UI + carry-over.
 
 ---
 
+2026-11-29 23:41 CET
+
+[Beam Free]: Fixed legacy goals not editable: show Done/Failed/Carry over/Reset for all statuses (not just pending). Build + lint pass.
+
+---
+
 2026-11-29 23:40 CET
 
 [Beam Free]: Fixed goal statuses (added error feedback; fixed dashboard g.done refs; removed duplicate state). Note: run `supabase db push` to apply new migration. Build + lint pass.

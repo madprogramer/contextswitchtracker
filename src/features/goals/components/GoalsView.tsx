@@ -154,15 +154,11 @@ export function GoalsView() {
                 <p className="text-xs text-orange-600">carried over from previous goal</p>
               )}
               <div className="flex gap-2 flex-wrap">
-                {status === 'pending' && (
-                  <>
-                    <Button type="button" onClick={() => setStatus(g, 'done')}>Done</Button>
-                    <Button type="button" variant="danger" onClick={() => setStatus(g, 'failed')}>Failed</Button>
-                    <Button type="button" variant="ghost" onClick={() => carryOver(g)}>Carry over</Button>
-                  </>
-                )}
-                {status === 'carried' && (
-                  <Button type="button" variant="ghost" onClick={() => carryOver(g)}>Carry over</Button>
+                <Button type="button" disabled={status === 'done'} onClick={() => setStatus(g, 'done')}>Done</Button>
+                <Button type="button" variant="danger" disabled={status === 'failed'} onClick={() => setStatus(g, 'failed')}>Failed</Button>
+                <Button type="button" variant="ghost" disabled={status === 'carried'} onClick={() => carryOver(g)}>Carry over</Button>
+                {status !== 'pending' && (
+                  <Button type="button" variant="ghost" onClick={() => setStatus(g, 'pending')}>Reset</Button>
                 )}
                 <Button type="button" variant="ghost" onClick={() => startEdit(g)}>Edit</Button>
                 <Button type="button" variant="danger" onClick={() => remove(g.id)}>Delete</Button>
