@@ -1,5 +1,11 @@
 
 
+2026-11-29 22:55 CET
+
+[Beam Free]: Added shortcut hints to timeline buttons. Build + lint pass.
+
+---
+
 2026-11-29 22:54 CET
 
 [Beam Free]: Changed timeline shortcuts: Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line. Build + lint pass.

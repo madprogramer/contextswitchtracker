@@ -21,13 +21,14 @@ export function TimelineView() {
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void handleEvent();
-    } else if (e.key === 'Enter' && e.shiftKey) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void handleInterruption();
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleEvent();
     }
+    // Shift+Enter falls through to default newline insertion.
   }
 
   if (loading) return <p>Loading…</p>;
@@ -44,11 +45,11 @@ export function TimelineView() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Type here… Enter = event, Shift+Enter = interruption"
+          placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line"
         />
         <div className="flex gap-2">
-          <Button type="button" onClick={handleEvent}>Add event</Button>
-          <Button type="button" variant="ghost" onClick={handleInterruption}>Add interruption</Button>
+          <Button type="button" onClick={handleEvent}>Add event (Enter)</Button>
+          <Button type="button" variant="ghost" onClick={handleInterruption}>Add interruption (Ctrl/Cmd+Enter)</Button>
         </div>
       </div>
 
