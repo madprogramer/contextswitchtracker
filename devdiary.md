@@ -1,18 +1,24 @@
-2026.11.28
+2026.11.29
+
+[Beam Free]: Triggered Vercel deploy test (no code change).
+
+---
+
+2026.11.29
 
 [Beam Free]: Vercel deployment checklist (added per request).
 
-- [ ] 1. Prerequisites: Supabase project created + migrations pushed; repo on GitHub.
-- [ ] 2. Vercel: https://vercel.com/new → Import Git Repository → `madprogramer/contextswitchtracker`.
-- [ ] 3. Framework Preset: Next.js (auto). Root dir `.`. Build `npm run build`, install `npm install`.
-- [ ] 4. Env vars (Production + Preview):
-  - [ ] NEXT_PUBLIC_SUPABASE_URL
-  - [ ] NEXT_PUBLIC_SUPABASE_ANON_KEY
-  - [ ] Do NOT add service role key.
-- [ ] 5. Deploy → get `*.vercel.app` URL.
-- [ ] 6. Supabase Auth → URL Configuration:
-  - [ ] Site URL = Vercel URL
-  - [ ] Redirect URLs = `https://<app>.vercel.app/**` (+ localhost for dev)
+- [X] 1. Prerequisites: Supabase project created + migrations pushed; repo on GitHub.
+- [X] 2. Vercel: https://vercel.com/new → Import Git Repository → `madprogramer/contextswitchtracker`.
+- [X] 3. Framework Preset: Next.js (auto). Root dir `.`. Build `npm run build`, install `npm install`.
+- [X] 4. Env vars (Production + Preview):
+  - [X] NEXT_PUBLIC_SUPABASE_URL
+  - [X] NEXT_PUBLIC_SUPABASE_ANON_KEY
+  - [X] Do NOT add service role key.
+- [X] 5. Deploy → get `*.vercel.app` URL.
+- [X] 6. Supabase Auth → URL Configuration:
+  - [X] Site URL = Vercel URL
+  - [?] Redirect URLs = `https://<app>.vercel.app/**` (+ localhost for dev)
 - [ ] 7. Verify: sign up on prod, test goals/timeline/interruptions; check logs.
 - [ ] 8. Optional: custom domain (update redirect URLs), set `engines.node` if build complains, enable preview env, analytics.
 
@@ -23,6 +29,8 @@ Notes: no code changes needed; build already passes. Secrets stay in Vercel env 
 2026.11.28
 
 Ahmet: Demo confirmed working. I think I would like to refactor the repo to be able to save images into the devdiary.
+
+![media/2026-11-28-mvp-preview.jpeg]
 
 ---
 
