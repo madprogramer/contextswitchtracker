@@ -1,16 +1,22 @@
 'use client';
 
-import { Button, Input } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Input, DateRangeButtons } from '@/components/ui';
+import type { DateRange } from '@/lib/utils/date';
 import { useInterruptions } from '../hooks/useInterruptions';
 
 export function InterruptionsView() {
-  const { items, title, setTitle, loading, add, toggleResolved, remove, formatDateTime } = useInterruptions();
+  const [range, setRange] = useState<DateRange>('today');
+  const { items, title, setTitle, loading, add, toggleResolved, remove, formatDateTime } = useInterruptions(range);
 
   if (loading) return <p>Loading…</p>;
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Interruptions</h1>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h1 className="text-2xl font-semibold">Interruptions</h1>
+        <DateRangeButtons value={range} onChange={setRange} />
+      </div>
       <form onSubmit={add} className="flex gap-2">
         <Input
           value={title}

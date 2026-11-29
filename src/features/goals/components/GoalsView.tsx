@@ -1,16 +1,22 @@
 'use client';
 
-import { Button, Input } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Input, DateRangeButtons } from '@/components/ui';
+import type { DateRange } from '@/lib/utils/date';
 import { useGoals } from '../hooks/useGoals';
 
 export function GoalsView() {
-  const { date, goals, loading, title, setTitle, addGoal, toggle, remove } = useGoals();
+  const [range, setRange] = useState<DateRange>('today');
+  const { goals, loading, title, setTitle, addGoal, toggle, remove } = useGoals(range);
 
   if (loading) return <p>Loading…</p>;
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Goals — {date}</h1>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h1 className="text-2xl font-semibold">Goals</h1>
+        <DateRangeButtons value={range} onChange={setRange} />
+      </div>
       <form onSubmit={addGoal} className="flex gap-2">
         <Input
           value={title}
@@ -24,6 +30,7 @@ export function GoalsView() {
           <li key={g.id} className="flex items-center gap-2">
             <input type="checkbox" checked={g.done} onChange={() => toggle(g)} />
             <span className={g.done ? 'line-through text-gray-400' : ''}>{g.title}</span>
+            <span className="text-xs text-gray-400">{g.date}</span>
             <Button variant="danger" onClick={() => remove(g.id)} className="ml-auto">
               delete
             </Button>

@@ -1,25 +1,25 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { today } from '@/lib/utils/date';
+import { getDateBounds, toDateInputValue, today } from '@/lib/utils/date';
+import type { DateRange } from '@/lib/utils/date';
 import type { Goal } from '../types';
 
-export function useGoals() {
+export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
-  const date = today();
+  const bounds = getDateBounds(range);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('goals')
-      .select('*')
-      .eq('date', date)
-      .order('position');
+    let query = supabase.from('goals').select('*').order('position');
+    if (bounds.from) query = query.gte('date', toDateInputValue(bounds.from));
+    if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
+    const { data } = await query;
     setGoals((data ?? []) as Goal[]);
     setLoading(false);
-  }, [supabase, date]);
+  }, [supabase, bounds.from, bounds.to]);
 
   useEffect(() => {
     void load();
@@ -32,7 +32,7 @@ export function useGoals() {
     if (!userData.user) return;
     const { data } = await supabase
       .from('goals')
-      .insert({ user_id: userData.user.id, date, title: title.trim(), position: goals.length })
+      .insert({ user_id: userData.user.id, date: today(), title: title.trim(), position: goals.length })
       .select()
       .single();
     if (data) {
@@ -56,5 +56,5 @@ export function useGoals() {
     setGoals((g) => g.filter((x) => x.id !== id));
   }
 
-  return { date, goals, loading, title, setTitle, addGoal, toggle, remove };
+  return { goals, loading, title, setTitle, addGoal, toggle, remove };
 }

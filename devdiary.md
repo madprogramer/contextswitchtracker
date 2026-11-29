@@ -1,5 +1,17 @@
 2026.11.29
 
+Ahmet: I am very content today. I missed working with Supabase and am rediscovering my love for ubiqutuous computing. It's really nice to be able to switch between phone, pc etc. while I use my old laptop to develop CST.
+
+There is definitely a lot more to do. The first thing to stick out to me are three issues with the workflow:
+
+1. Most immediately, I cannot select a day besides today. It would be nice to have buttons for today, yesterday, etc. Let's do today, this week, lifetime for now.
+2. Timeline and Interruptions are in separate tabs. More often an interruption should be something that invades the current context so I would like to be able to input it on the same screen. Also text entry should be a bit bigger.
+3. Time and Text should be later editable. But the workflow of post at current time, correct later works great so far.
+
+---
+
+2026.11.29
+
 [Beam Free]: Triggered Vercel deploy test (no code change).
 
 ---
@@ -18,9 +30,9 @@
 - [X] 5. Deploy → get `*.vercel.app` URL.
 - [X] 6. Supabase Auth → URL Configuration:
   - [X] Site URL = Vercel URL
-  - [?] Redirect URLs = `https://<app>.vercel.app/**` (+ localhost for dev)
-- [ ] 7. Verify: sign up on prod, test goals/timeline/interruptions; check logs.
-- [ ] 8. Optional: custom domain (update redirect URLs), set `engines.node` if build complains, enable preview env, analytics.
+  - [X] Redirect URLs = `https://<app>.vercel.app/**` (+ localhost for dev)
+- [X] 7. Verify: sign up on prod, test goals/timeline/interruptions; check logs.
+- [X] 8. Optional: custom domain (update redirect URLs), set `engines.node` if build complains, enable preview env, analytics.
 
 Notes: no code changes needed; build already passes. Secrets stay in Vercel env only.
 
@@ -30,7 +42,7 @@ Notes: no code changes needed; build already passes. Secrets stay in Vercel env 
 
 Ahmet: Demo confirmed working. I think I would like to refactor the repo to be able to save images into the devdiary.
 
-![media/2026-11-28-mvp-preview.jpeg]
+![](media/2026-11-28-mvp-preview.jpeg)
 
 ---
 

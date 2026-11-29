@@ -1,16 +1,22 @@
 'use client';
 
-import { Button, Input } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Input, DateRangeButtons } from '@/components/ui';
+import type { DateRange } from '@/lib/utils/date';
 import { useTimeline } from '../hooks/useTimeline';
 
 export function TimelineView() {
-  const { entries, title, setTitle, loading, addEvent, removeEvent, formatDateTime } = useTimeline();
+  const [range, setRange] = useState<DateRange>('today');
+  const { entries, title, setTitle, loading, addEvent, removeEvent, formatDateTime } = useTimeline(range);
 
   if (loading) return <p>Loading…</p>;
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Timeline</h1>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h1 className="text-2xl font-semibold">Timeline</h1>
+        <DateRangeButtons value={range} onChange={setRange} />
+      </div>
       <form onSubmit={addEvent} className="flex gap-2">
         <Input
           value={title}

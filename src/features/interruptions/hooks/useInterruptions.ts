@@ -1,24 +1,26 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { getDateBounds } from '@/lib/utils/date';
 import { formatDateTime } from '@/lib/utils/date';
+import type { DateRange } from '@/lib/utils/date';
 import type { Interruption } from '../types';
 
-export function useInterruptions() {
+export function useInterruptions(range: DateRange = 'today') {
   const supabase = createClient();
+  const bounds = getDateBounds(range);
   const [items, setItems] = useState<Interruption[]>([]);
   const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('interruptions')
-      .select('*')
-      .order('occurred_at', { ascending: false })
-      .limit(100);
+    let q = supabase.from('interruptions').select('*').order('occurred_at', { ascending: false }).limit(200);
+    if (bounds.from) q = q.gte('occurred_at', bounds.from.toISOString());
+    if (bounds.to) q = q.lte('occurred_at', bounds.to.toISOString());
+    const { data } = await q;
     setItems((data ?? []) as Interruption[]);
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, bounds.from, bounds.to]);
 
   useEffect(() => {
     void load();
