@@ -16,6 +16,7 @@ export function useTimeline(range: DateRange = 'today') {
   const [events, setEvents] = useState<Event[]>([]);
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
   const [metrics, setMetrics] = useState<Metric[]>([]);
+  const [recentMetrics, setRecentMetrics] = useState<Metric[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -33,10 +34,12 @@ export function useTimeline(range: DateRange = 'today') {
       iq = iq.lte('occurred_at', bounds.to.toISOString());
       mq = mq.lte('recorded_at', bounds.to.toISOString());
     }
-    const [{ data: e }, { data: i }, { data: m }] = await Promise.all([eq, iq, mq]);
+    const recentQ = supabase.from('metrics').select('*').order('recorded_at', { ascending: false }).limit(50);
+    const [{ data: e }, { data: i }, { data: m }, { data: rm }] = await Promise.all([eq, iq, mq, recentQ]);
     setEvents((e ?? []) as Event[]);
     setInterruptions((i ?? []) as Interruption[]);
     setMetrics((m ?? []) as Metric[]);
+    setRecentMetrics((rm ?? []) as Metric[]);
     setLoading(false);
   }, [supabase, range]);
 
@@ -77,7 +80,11 @@ export function useTimeline(range: DateRange = 'today') {
       .insert({ user_id: userData.user.id, name: name.trim(), value, unit: null, recorded_at: new Date().toISOString() })
       .select()
       .single();
-    if (data) setMetrics((prev) => [data as Metric, ...prev]);
+    if (data) {
+      const m = data as Metric;
+      setMetrics((prev) => [m, ...prev]);
+      setRecentMetrics((prev) => [m, ...prev.filter((x) => x.id !== m.id)].slice(0, 50));
+    }
   }
 
   async function removeEvent(id: string) {
@@ -88,6 +95,7 @@ export function useTimeline(range: DateRange = 'today') {
   async function removeMetric(id: string) {
     await supabase.from('metrics').delete().eq('id', id);
     setMetrics((prev) => prev.filter((x) => x.id !== id));
+    setRecentMetrics((prev) => prev.filter((x) => x.id !== id));
   }
 
   async function updateMetric(id: string, name: string, value: number, recordedAt: string) {
@@ -97,7 +105,11 @@ export function useTimeline(range: DateRange = 'today') {
       .eq('id', id)
       .select()
       .single();
-    if (data) setMetrics((prev) => prev.map((m) => (m.id === id ? (data as Metric) : m)));
+    if (data) {
+      const mm = data as Metric;
+      setMetrics((prev) => prev.map((m) => (m.id === id ? mm : m)));
+      setRecentMetrics((prev) => prev.map((m) => (m.id === id ? mm : m)));
+    }
   }
 
   async function renameMetric(oldName: string, newName: string) {
@@ -106,6 +118,7 @@ export function useTimeline(range: DateRange = 'today') {
     const { error } = await supabase.from('metrics').update({ name: trimmed }).eq('name', oldName);
     if (error) { console.error('renameMetric:', error.message); return; }
     setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));
+    setRecentMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));
   }
 
   async function updateEvent(id: string, title: string, occurredAt: string) {
@@ -134,5 +147,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...metrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)), [events, interruptions, metrics]);
 
-  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric, formatDateTime };
+  return { events, interruptions, metrics, recentMetrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric, formatDateTime };
 }

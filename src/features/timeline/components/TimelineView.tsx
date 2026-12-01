@@ -25,7 +25,7 @@ export function TimelineView() {
   const [metricRenameTo, setMetricRenameTo] = useState('');
   const formatTime = (v: string) => new Date(v).toLocaleTimeString();
 
-  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
+  const { entries, loading, recentMetrics, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
 
   const metricPresets = useMemo(() => {
@@ -66,7 +66,7 @@ export function TimelineView() {
     return t.some((tag) => tagFilter.has(tag.id));
   }), [entries, tagFilter, eventTagMap]);
   const interruptionEntries = useMemo(() => entries.filter((e) => e.kind === 'interruption'), [entries]);
-  const metricEntries = useMemo(() => entries.filter((e) => e.kind === 'metric'), [entries]);
+  const metricEntries = useMemo(() => recentMetrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })), [recentMetrics]);
 
   // Load tags for current events
   useEffect(() => {

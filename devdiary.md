@@ -1,3 +1,12 @@
+2026-12-02 00:50 CET
+
+[Beam Free]: Fixed metrics missing recent entries.
+- `useMetrics` now fetches most recent 500 metrics (desc) then reverses to chronological for chart.
+- Timeline side panel Metrics tab now shows recent metrics regardless of selected date range (`recentMetrics` in `useTimeline`).
+- Build + lint pass.
+
+---
+
 2026-12-02 00:46 CET
 
 [Beam Free]: Replaced “This week/This month” presets with “Last 7 days/Last 30 days” in date utils, DateRangeButtons, and heatmap buckets. Build + lint pass.

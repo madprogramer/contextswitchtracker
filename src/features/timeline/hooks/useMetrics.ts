@@ -9,8 +9,8 @@ export function useMetrics() {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('metrics').select('*').order('recorded_at', { ascending: true }).limit(500);
-      setMetrics((data ?? []) as Metric[]);
+      const { data } = await supabase.from('metrics').select('*').order('recorded_at', { ascending: false }).limit(500);
+      setMetrics(((data ?? []) as Metric[]).reverse());
       setLoading(false);
     })();
   }, [supabase]);
