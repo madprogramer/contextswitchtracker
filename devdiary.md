@@ -1,3 +1,12 @@
+2026-12-01 23:36 CET
+
+[Beam Free]: Added viewlets to edit tag and metric names after creation.
+- Tags: Timeline “Edit tags” mode now edits tag name + category inline (uses existing `updateTag`).
+- Metrics: added bulk `renameMetric(old,new)` in `useMetrics`/`useTimeline`; MetricsView has Rename control; Timeline side panel Metrics tab has “Rename metric” details.
+- Build + lint pass.
+
+---
+
 2026-12-01 23:31 CET
 
 [Beam Free]: Added mini tasks/todos feature.

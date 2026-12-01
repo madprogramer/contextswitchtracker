@@ -32,8 +32,10 @@ function niceTicks(min: number, max: number, count: number): number[] {
 }
 
 export function MetricsView() {
-  const { metrics, names, loading } = useMetrics();
+  const { metrics, names, loading, renameMetric } = useMetrics();
   const [selected, setSelected] = useState<string>('');
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
 
   const active = selected || (names.length ? names[0] : '');
   const series = useMemo(
@@ -80,15 +82,27 @@ export function MetricsView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <h1 className="text-2xl font-semibold">Metrics</h1>
-        <select
-          value={active}
-          onChange={(e) => setSelected(e.target.value)}
-          className="rounded border px-2 py-1 text-sm"
-        >
-          {names.map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={active}
+            onChange={(e) => { setSelected(e.target.value); setRenaming(false); }}
+            className="rounded border px-2 py-1 text-sm"
+          >
+            {names.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+          {active && !renaming && (
+            <button type="button" className="text-xs underline" onClick={() => { setRenameValue(active); setRenaming(true); }}>Rename</button>
+          )}
+          {active && renaming && (
+            <>
+              <input className="rounded border px-2 py-1 text-sm w-32" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} />
+              <button type="button" className="text-xs underline" onClick={async () => { await renameMetric(active, renameValue); setSelected(renameValue.trim() || active); setRenaming(false); }}>Save</button>
+              <button type="button" className="text-xs underline text-gray-500" onClick={() => setRenaming(false)}>Cancel</button>
+            </>
+          )}
+        </div>
       </div>
 
       {names.length === 0 ? (

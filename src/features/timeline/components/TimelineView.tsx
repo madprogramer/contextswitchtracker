@@ -21,9 +21,11 @@ export function TimelineView() {
   const [submitting, setSubmitting] = useState(false);
   const [metricName, setMetricName] = useState('');
   const [metricValue, setMetricValue] = useState('');
+  const [metricRenameFrom, setMetricRenameFrom] = useState('');
+  const [metricRenameTo, setMetricRenameTo] = useState('');
   const formatTime = (v: string) => new Date(v).toLocaleTimeString();
 
-  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric } = useTimeline(range);
+  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
 
   const metricPresets = useMemo(() => {
@@ -254,7 +256,7 @@ export function TimelineView() {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">Filter tags:</span>
-                <Button type="button" variant="ghost" onClick={() => setEditingTagCats((v) => !v)}>{editingTagCats ? 'Done' : 'Edit categories'}</Button>
+                <Button type="button" variant="ghost" onClick={() => setEditingTagCats((v) => !v)}>{editingTagCats ? 'Done' : 'Edit tags'}</Button>
                 {tagFilter.size > 0 && (
                   <Button type="button" variant="ghost" onClick={() => setTagFilter(new Set())}>Clear filter</Button>
                 )}
@@ -270,8 +272,16 @@ export function TimelineView() {
                     <span className="text-xs text-gray-500 w-24 shrink-0">{cat}</span>
                     {items.map((t) => (
                       editingTagCats ? (
-                        <label key={t.id} className="flex items-center gap-1 text-xs border rounded px-2 py-1 bg-white">
-                          <span>{t.name}</span>
+                        <div key={t.id} className="flex items-center gap-1 text-xs border rounded px-2 py-1 bg-white">
+                          <input
+                            className="w-24 rounded border px-1 py-0.5 text-xs"
+                            placeholder="name"
+                            defaultValue={t.name}
+                            onBlur={(e) => {
+                              const name = e.target.value.trim();
+                              if (name && name !== t.name) void updateTag(t.id, { name });
+                            }}
+                          />
                           <input
                             className="w-24 rounded border px-1 py-0.5 text-xs"
                             placeholder="category"
@@ -281,7 +291,7 @@ export function TimelineView() {
                               if (cat !== (t.category ?? null)) void updateTag(t.id, { category: cat });
                             }}
                           />
-                        </label>
+                        </div>
                       ) : (
                         <button
                           key={t.id}
@@ -458,6 +468,17 @@ export function TimelineView() {
                   <input type="number" value={metricValue} onChange={(e) => setMetricValue(e.target.value)} placeholder="Value" className="w-20 rounded border px-2 py-1 text-sm" disabled={submitting} />
                   <Button type="button" onClick={handleMetric} disabled={submitting || !metricName.trim() || !metricValue.trim()}>Log</Button>
                 </div>
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-gray-500">Rename metric</summary>
+                  <div className="flex gap-2 flex-wrap mt-2">
+                    <select className="rounded border px-2 py-1 text-xs" value={metricRenameFrom} onChange={(e) => setMetricRenameFrom(e.target.value)}>
+                      <option value="">Select metric…</option>
+                      {Array.from(new Set(metricEntries.map((e) => (e.item as Metric).name))).sort().map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <input className="rounded border px-2 py-1 text-xs flex-1 min-w-[80px]" placeholder="New name" value={metricRenameTo} onChange={(e) => setMetricRenameTo(e.target.value)} />
+                    <Button type="button" variant="ghost" onClick={async () => { await renameMetric(metricRenameFrom, metricRenameTo); setMetricRenameFrom(''); setMetricRenameTo(''); }} disabled={!metricRenameFrom || !metricRenameTo.trim()}>Rename</Button>
+                  </div>
+                </details>
                 <ul className="space-y-2">
                   {metricEntries.map((entry) => {
                     const key = `${entry.kind}-${entry.item.id}`;

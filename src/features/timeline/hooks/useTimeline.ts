@@ -100,6 +100,14 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setMetrics((prev) => prev.map((m) => (m.id === id ? (data as Metric) : m)));
   }
 
+  async function renameMetric(oldName: string, newName: string) {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === oldName) return;
+    const { error } = await supabase.from('metrics').update({ name: trimmed }).eq('name', oldName);
+    if (error) { console.error('renameMetric:', error.message); return; }
+    setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));
+  }
+
   async function updateEvent(id: string, title: string, occurredAt: string) {
     const { data } = await supabase
       .from('events')
@@ -126,5 +134,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...metrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)), [events, interruptions, metrics]);
 
-  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, formatDateTime };
+  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric, formatDateTime };
 }

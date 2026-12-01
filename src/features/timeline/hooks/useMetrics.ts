@@ -15,7 +15,15 @@ export function useMetrics() {
     })();
   }, [supabase]);
 
+  async function renameMetric(oldName: string, newName: string) {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === oldName) return;
+    const { error } = await supabase.from('metrics').update({ name: trimmed }).eq('name', oldName);
+    if (error) { console.error('renameMetric:', error.message); return; }
+    setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));
+  }
+
   const names = Array.from(new Set(metrics.map((m) => m.name))).sort();
 
-  return { metrics, names, loading };
+  return { metrics, names, loading, renameMetric };
 }
