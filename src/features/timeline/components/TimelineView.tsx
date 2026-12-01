@@ -9,10 +9,13 @@ import type { DateRange } from '@/lib/utils/date';
 import type { Tag } from '@/features/tags/types';
 import { useTimeline } from '../hooks/useTimeline';
 import { useTags } from '@/features/tags/hooks/useTags';
+import { HeatmapView } from './HeatmapView';
 
 export function TimelineView() {
   const [range, setRange] = useState<DateRange>('today');
+  const [view, setView] = useState<'feed' | 'heatmap'>('feed');
   const [text, setText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const formatTime = (v: string) => new Date(v).toLocaleTimeString();
   const { entries, loading, addEvent, addInterruption, removeEvent, updateEvent, updateInterruption } = useTimeline(range);
   const { tags, createTag, attachTag, detachTag, tagsForEvents } = useTags();
@@ -49,16 +52,25 @@ export function TimelineView() {
   }
 
   async function handleEvent() {
-    await addEvent(text);
+    if (submitting || !text.trim()) return;
+    setSubmitting(true);
+    const saved = text;
     setText('');
+    await addEvent(saved);
+    setSubmitting(false);
   }
 
   async function handleInterruption() {
-    await addInterruption(text);
+    if (submitting || !text.trim()) return;
+    setSubmitting(true);
+    const saved = text;
     setText('');
+    await addInterruption(saved);
+    setSubmitting(false);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (submitting) return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void handleInterruption();
@@ -145,10 +157,31 @@ export function TimelineView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <h1 className="text-2xl font-semibold">Timeline</h1>
-        <DateRangeButtons value={range} onChange={setRange} />
+        <div className="flex items-center gap-2">
+          <div className="flex rounded border overflow-hidden text-sm">
+            <button
+              type="button"
+              onClick={() => setView('feed')}
+              className={`px-3 py-1 ${view === 'feed' ? 'bg-black text-white' : 'bg-white'}`}
+            >
+              Feed
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('heatmap')}
+              className={`px-3 py-1 ${view === 'heatmap' ? 'bg-black text-white' : 'bg-white'}`}
+            >
+              Heatmap
+            </button>
+          </div>
+          <DateRangeButtons value={range} onChange={setRange} />
+        </div>
       </div>
 
-      {/* Tag filter + create */}
+      {view === 'heatmap' ? (
+        <HeatmapView />
+      ) : (<>
+
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Filter tags:</span>
         {tags.map((t) => (
@@ -180,11 +213,12 @@ export function TimelineView() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
+          disabled={submitting}
           placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line"
         />
         <div className="flex gap-2">
-          <Button type="button" onClick={handleEvent}>Add event (Enter)</Button>
-          <Button type="button" variant="ghost" onClick={handleInterruption}>Add interruption (Ctrl/Cmd+Enter)</Button>
+          <Button type="button" onClick={handleEvent} disabled={submitting || !text.trim()}>Add event (Enter)</Button>
+          <Button type="button" variant="ghost" onClick={handleInterruption} disabled={submitting || !text.trim()}>Add interruption (Ctrl/Cmd+Enter)</Button>
         </div>
       </div>
 
@@ -288,6 +322,8 @@ export function TimelineView() {
           <Textarea value={exportedText} onChange={(e) => setExportedText(e.target.value)} rows={8} />
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

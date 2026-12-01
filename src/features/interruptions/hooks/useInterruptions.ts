@@ -1,26 +1,26 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { getDateBounds } from '@/lib/utils/date';
-import { formatDateTime } from '@/lib/utils/date';
+import { getDateBounds, formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import type { Interruption } from '../types';
 
 export function useInterruptions(range: DateRange = 'today') {
   const supabase = createClient();
-  const bounds = getDateBounds(range);
   const [items, setItems] = useState<Interruption[]>([]);
   const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(true);
+  const submittingRef = useRef(false);
 
   const load = useCallback(async () => {
+    const bounds = getDateBounds(range);
     let q = supabase.from('interruptions').select('*').order('occurred_at', { ascending: false }).limit(200);
     if (bounds.from) q = q.gte('occurred_at', bounds.from.toISOString());
     if (bounds.to) q = q.lte('occurred_at', bounds.to.toISOString());
     const { data } = await q;
     setItems((data ?? []) as Interruption[]);
     setLoading(false);
-  }, [supabase, bounds.from, bounds.to]);
+  }, [supabase, range]);
 
   useEffect(() => {
     void load();
@@ -28,17 +28,24 @@ export function useInterruptions(range: DateRange = 'today') {
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data } = await supabase
-      .from('interruptions')
-      .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString() })
-      .select()
-      .single();
-    if (data) {
-      setItems((prev) => [data as Interruption, ...prev]);
-      setTitle('');
+    if (submittingRef.current || !title.trim()) return;
+    submittingRef.current = true;
+    const saved = title;
+    setTitle('');
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) { setTitle(saved); return; }
+      const { data } = await supabase
+        .from('interruptions')
+        .insert({ user_id: userData.user.id, title: saved.trim(), occurred_at: new Date().toISOString() })
+        .select()
+        .single();
+      if (data) setItems((prev) => [data as Interruption, ...prev]);
+      else setTitle(saved);
+    } catch {
+      setTitle(saved);
+    } finally {
+      submittingRef.current = false;
     }
   }
 

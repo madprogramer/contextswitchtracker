@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, toDateInputValue, today, toLocalDateString } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
@@ -18,10 +18,11 @@ export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
   const [title, setTitle] = useState('');
   const [criterion, setCriterion] = useState('');
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [yesterdayPending, setYesterdayPending] = useState<Goal[]>([]);
   const [selectedCarry, setSelectedCarry] = useState<Set<string>>(new Set());
 
@@ -50,28 +51,41 @@ export function useGoals(range: DateRange = 'today') {
 
   async function addGoal(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data } = await supabase
-      .from('goals')
-      .insert({
-        user_id: userData.user.id,
-        date: today(),
-        title: title.trim(),
-        criterion: criterion.trim() || null,
-        notes: notes.trim() || null,
-        status: 'pending',
-        position: goals.length,
-      })
-      .select()
-      .single();
-    if (data) {
-      setGoals((g) => [...g, data as Goal]);
-      setError(null);
-      setTitle('');
-      setCriterion('');
-      setNotes('');
+    if (submittingRef.current || !title.trim()) return;
+    submittingRef.current = true;
+    const savedTitle = title;
+    const savedCriterion = criterion;
+    const savedNotes = notes;
+    setTitle('');
+    setCriterion('');
+    setNotes('');
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) { setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return; }
+      const { data, error } = await supabase
+        .from('goals')
+        .insert({
+          user_id: userData.user.id,
+          date: today(),
+          title: savedTitle.trim(),
+          criterion: savedCriterion.trim() || null,
+          notes: savedNotes.trim() || null,
+          status: 'pending',
+          position: goals.length,
+        })
+        .select()
+        .single();
+      if (error) { setError(error.message); setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return; }
+      if (data) {
+        setGoals((g) => [...g, data as Goal]);
+        setError(null);
+      } else {
+        setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
+      }
+    } catch {
+      setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
+    } finally {
+      submittingRef.current = false;
     }
   }
 

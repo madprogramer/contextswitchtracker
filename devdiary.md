@@ -1,3 +1,9 @@
+2026-12-01 08:30 CET
+
+[Beam Free]: Added timeline heatmap view (tag rows × time buckets, color intensity by count) with Feed/Heatmap toggle. Build + lint pass.
+
+---
+
 2026-12-01 08:12 CET
 
 [Beam Free]: Implemented event tagging + multi-select export on timeline: tags/event_tags tables, tag picker/filter, multi-select checkboxes, export panel (Markdown/plain text toggle, editable, copy). Build + lint pass.
