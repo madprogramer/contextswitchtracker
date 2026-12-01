@@ -305,6 +305,11 @@ export function TimelineView() {
       <div className="rounded border p-3 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm font-medium">Export selected ({selectedIds.size})</span>
+          <Button type="button" variant="ghost" onClick={() => {
+            const ids = filteredEntries.filter((e) => e.kind === 'event').map((e) => e.item.id);
+            setSelectedIds(new Set(ids));
+          }}>Select all filtered</Button>
+          <Button type="button" variant="ghost" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
           <select
             value={exportFormat}
             onChange={(e) => setExportFormat(e.target.value as 'markdown' | 'text')}

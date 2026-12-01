@@ -73,13 +73,13 @@ function bucketsForRange(range: DateRange): { buckets: HeatmapBucket[]; bucketIn
 
 export function useHeatmap(range: DateRange): HeatmapData {
   const supabase = createClient();
-  const bounds = getDateBounds(range);
   const [buckets, setBuckets] = useState<HeatmapBucket[]>([]);
   const [rows, setRows] = useState<HeatmapRow[]>([]);
   const [maxCount, setMaxCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const bounds = getDateBounds(range);
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -155,7 +155,7 @@ export function useHeatmap(range: DateRange): HeatmapData {
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [range, supabase, bounds.from, bounds.to]);
+  }, [range, supabase]);
 
   return { buckets, rows, maxCount, loading };
 }

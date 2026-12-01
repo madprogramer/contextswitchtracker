@@ -1,3 +1,9 @@
+2026-12-01 08:40 CET
+
+[Beam Free]: Fixed heatmap infinite loop (unstable Date deps). Added Select all/Clear selection buttons for filtered export. Build + lint pass.
+
+---
+
 2026-12-01 08:30 CET
 
 [Beam Free]: Added timeline heatmap view (tag rows × time buckets, color intensity by count) with Feed/Heatmap toggle. Build + lint pass.
