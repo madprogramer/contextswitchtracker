@@ -180,6 +180,63 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      tags: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          color: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          color?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          color?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      event_tags: {
+        Row: {
+          event_id: string;
+          tag_id: string;
+          created_at: string;
+        };
+        Insert: {
+          event_id: string;
+          tag_id: string;
+          created_at?: string;
+        };
+        Update: {
+          event_id?: string;
+          tag_id?: string;
+          created_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
     };
     Views: Record<string, never>,
     Functions: Record<string, never>,

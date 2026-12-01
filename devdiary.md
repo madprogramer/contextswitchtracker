@@ -1,3 +1,19 @@
+2026-12-01 08:12 CET
+
+[Beam Free]: Implemented event tagging + multi-select export on timeline: tags/event_tags tables, tag picker/filter, multi-select checkboxes, export panel (Markdown/plain text toggle, editable, copy). Build + lint pass.
+
+---
+
+2026-12-01 08:04 CET
+
+Ahmet: I need a way to tag + combine text blobs. Not only so I can copy into work journal, but also for drafting e-mails. I end up being the middle man very frequently during the day.
+
+So that's 2 feature requirements: 
+- tag a given entry in events (maybe also interruptions but we will do that LATER, for now they are untaggable)
+- multi-select events from the timeline, and tags to help filter easier, export as a editable block of text / markdown.
+
+---
+
 2026-11-29 23:21 CET
 
 [Beam Free]: Goal-setting improvement plan (saved to devdiary before proceeding).
