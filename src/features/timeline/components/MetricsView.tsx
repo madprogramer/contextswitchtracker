@@ -1,33 +1,80 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMetrics } from '../hooks/useMetrics';
+import type { Metric } from '../types';
+
+const W = 720;
+const H = 280;
+const PAD_L = 52;
+const PAD_R = 16;
+const PAD_T = 16;
+const PAD_B = 40;
+
+function formatTick(ts: number, spanMs: number): string {
+  const d = new Date(ts);
+  if (spanMs < 2 * 24 * 60 * 60 * 1000) {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  if (spanMs < 90 * 24 * 60 * 60 * 1000) {
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+  return d.toLocaleDateString([], { month: 'short', year: '2-digit' });
+}
+
+function niceTicks(min: number, max: number, count: number): number[] {
+  if (min === max) return [min];
+  const span = max - min;
+  const step = span / count;
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i++) ticks.push(min + step * i);
+  return ticks;
+}
 
 export function MetricsView() {
   const { metrics, names, loading } = useMetrics();
   const [selected, setSelected] = useState<string>('');
 
+  const active = selected || (names.length ? names[0] : '');
+  const series = useMemo(
+    () => metrics.filter((m) => m.name === active && m.value != null).sort((a, b) => a.recorded_at.localeCompare(b.recorded_at)),
+    [metrics, active],
+  );
+
+  const chart = useMemo(() => {
+    if (series.length === 0) return null;
+    const values = series.map((m) => m.value as number);
+    let yMin = Math.min(...values);
+    let yMax = Math.max(...values);
+    if (yMin === yMax) { yMin -= 1; yMax += 1; }
+    const yPad = (yMax - yMin) * 0.1 || 1;
+    yMin -= yPad;
+    yMax += yPad;
+
+    const times = series.map((m) => new Date(m.recorded_at).getTime());
+    let tMin = Math.min(...times);
+    let tMax = Math.max(...times);
+    if (tMin === tMax) { tMin -= 3600_000; tMax += 3600_000; }
+    const spanMs = tMax - tMin;
+
+    const xFor = (t: number) => PAD_L + ((t - tMin) / (tMax - tMin)) * (W - PAD_L - PAD_R);
+    const yFor = (v: number) => H - PAD_B - ((v - yMin) / (yMax - yMin)) * (H - PAD_T - PAD_B);
+
+    const points = series.map((m) => {
+      const t = new Date(m.recorded_at).getTime();
+      return { x: xFor(t), y: yFor(m.value as number), m, t };
+    });
+    const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    const yTicks = niceTicks(yMin, yMax, 4);
+    const xTickCount = Math.min(5, Math.max(2, series.length));
+    const xTicks = niceTicks(tMin, tMax, xTickCount);
+
+    return { points, pathD, yTicks, xTicks, yMin, yMax, tMin, tMax, spanMs, xFor, yFor };
+  }, [series]);
+
   if (loading) return <p>Loading…</p>;
 
-  const active = selected || (names.length ? names[0] : '');
-  const series = metrics.filter((m) => m.name === active);
-
-  // SVG dimensions
-  const W = 600;
-  const H = 240;
-  const pad = 32;
-  const values = series.map((m) => m.value ?? 0);
-  const min = values.length ? Math.min(...values) : 0;
-  const max = values.length ? Math.max(...values) : 1;
-  const range = max - min || 1;
-
-  const points = series.map((m, i) => {
-    const x = pad + (i / Math.max(1, series.length - 1)) * (W - 2 * pad);
-    const y = H - pad - (( (m.value ?? 0) - min) / range) * (H - 2 * pad);
-    return { x, y, m };
-  });
-
-  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+  const unit = series.find((m) => m.unit)?.unit;
 
   return (
     <div className="space-y-4">
@@ -45,27 +92,59 @@ export function MetricsView() {
       </div>
 
       {names.length === 0 ? (
-        <p className="text-gray-500">No metrics logged yet.</p>
+        <p className="text-gray-500">No metrics logged yet. Add one from the Feed view.</p>
+      ) : !chart ? (
+        <p className="text-gray-500">No numeric values for &quot;{active}&quot;.</p>
       ) : (
         <>
           <div className="overflow-x-auto">
             <svg width={W} height={H} className="border rounded bg-white">
-              {/* y-axis labels */}
-              <text x={4} y={pad} fontSize="10" fill="gray">{max}</text>
-              <text x={4} y={H - pad} fontSize="10" fill="gray">{min}</text>
+              {/* gridlines + y labels */}
+              {chart.yTicks.map((v, i) => {
+                const y = chart.yFor(v);
+                return (
+                  <g key={i}>
+                    <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#e5e7eb" strokeDasharray="3 3" />
+                    <text x={PAD_L - 6} y={y + 3} fontSize="10" fill="gray" textAnchor="end">
+                      {v.toFixed(Math.abs(v) < 10 ? 1 : 0)}
+                    </text>
+                  </g>
+                );
+              })}
+              {/* x labels */}
+              {chart.xTicks.map((t, i) => {
+                const x = chart.xFor(t);
+                return (
+                  <g key={i}>
+                    <line x1={x} y1={PAD_T} x2={x} y2={H - PAD_B} stroke="#f3f4f6" />
+                    <text x={x} y={H - PAD_B + 16} fontSize="10" fill="gray" textAnchor="middle">
+                      {formatTick(t, chart.spanMs)}
+                    </text>
+                  </g>
+                );
+              })}
+              {/* axis */}
+              <line x1={PAD_L} y1={PAD_T} x2={PAD_L} y2={H - PAD_B} stroke="#9ca3af" />
+              <line x1={PAD_L} y1={H - PAD_B} x2={W - PAD_R} y2={H - PAD_B} stroke="#9ca3af" />
               {/* line */}
-              <path d={pathD} fill="none" stroke="rgb(79,70,229)" strokeWidth={2} />
+              <path d={chart.pathD} fill="none" stroke="rgb(79,70,229)" strokeWidth={2} />
               {/* points */}
-              {points.map((p, i) => (
-                <circle key={i} cx={p.x} cy={p.y} r={3} fill="rgb(79,70,229)" />
+              {chart.points.map((p, i) => (
+                <g key={i}>
+                  <circle cx={p.x} cy={p.y} r={4} fill="rgb(79,70,229)" />
+                  <title>{`${new Date(p.m.recorded_at).toLocaleString()}: ${p.m.value} ${p.m.unit ?? ''}`}</title>
+                </g>
               ))}
+              {unit && (
+                <text x={PAD_L} y={10} fontSize="10" fill="gray">{unit}</text>
+              )}
             </svg>
           </div>
           <p className="text-xs text-gray-500">
-            {series.length} data point(s) for &quot;{active}&quot;.
+            {series.length} data point(s) for &quot;{active}&quot;. X-axis is time.
           </p>
           <ul className="space-y-1 text-sm">
-            {series.map((m) => (
+            {[...series].reverse().map((m: Metric) => (
               <li key={m.id} className="flex gap-2">
                 <span className="text-xs text-gray-500">{new Date(m.recorded_at).toLocaleString()}</span>
                 <span className="font-medium">{m.value} {m.unit ?? ''}</span>

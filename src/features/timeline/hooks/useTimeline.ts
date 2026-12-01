@@ -90,6 +90,16 @@ export function useTimeline(range: DateRange = 'today') {
     setMetrics((prev) => prev.filter((x) => x.id !== id));
   }
 
+  async function updateMetric(id: string, name: string, value: number, unit: string | null, recordedAt: string) {
+    const { data } = await supabase
+      .from('metrics')
+      .update({ name: name.trim(), value, unit: unit?.trim() || null, recorded_at: recordedAt })
+      .eq('id', id)
+      .select()
+      .single();
+    if (data) setMetrics((prev) => prev.map((m) => (m.id === id ? (data as Metric) : m)));
+  }
+
   async function updateEvent(id: string, title: string, occurredAt: string) {
     const { data } = await supabase
       .from('events')
@@ -116,5 +126,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...metrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)), [events, interruptions, metrics]);
 
-  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, formatDateTime };
+  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, formatDateTime };
 }

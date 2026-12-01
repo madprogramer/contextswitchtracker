@@ -186,6 +186,7 @@ export interface Database {
           user_id: string;
           name: string;
           color: string | null;
+          category: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -194,6 +195,7 @@ export interface Database {
           user_id: string;
           name: string;
           color?: string | null;
+          category?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -202,6 +204,7 @@ export interface Database {
           user_id?: string;
           name?: string;
           color?: string | null;
+          category?: string | null;
           created_at?: string;
           updated_at?: string;
         };

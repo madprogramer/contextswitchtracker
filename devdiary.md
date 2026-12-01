@@ -1,3 +1,18 @@
+2026-12-01 23:03 CET
+
+[Beam Free]: Addressed metric UX + tag categorization.
+- Metrics: added quick-log preset chips (recent name+unit), metric editing in timeline feed (name/value/unit/time), and rewrote MetricsView to plot by timestamp on X axis with adaptive time labels (hours/days/months) and Y value axis.
+- Tags: added `category` to tags (migration `20261201100000_tag_categories.sql`, DB types, `useTags` create/update), grouped tag filter/create by category, "Edit categories" inline UI, category optgroups in per-event tag picker.
+- Build + lint pass. User must run `supabase db push` for `20261201100000_tag_categories.sql`.
+
+---
+
+2026-12-01 09:10 CET
+
+Ahmet: Metrics are a bit awkward to add/edit because it's free text entry, maybe I want to re-enter something again and again and also I'd like to see the plot with x axis as time and y axis value rather than in order (unit should adapt to hours, days, months etc.)
+
+Also would like to be able to organize / categorize related similar tags... hmmm...
+
 2026-12-01 09:10 CET
 
 [Beam Free]: Fixed heatmap infinite loop; added select-all/clear export; metric logging + Metrics view; shortcuts shown on buttons + help line. Build + lint pass.

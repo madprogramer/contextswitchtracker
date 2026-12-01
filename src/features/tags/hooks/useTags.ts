@@ -9,7 +9,7 @@ export function useTags() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('tags').select('*').order('name');
+    const { data } = await supabase.from('tags').select('*').order('category').order('name');
     setTags((data ?? []) as Tag[]);
     setLoading(false);
   }, [supabase]);
@@ -18,12 +18,12 @@ export function useTags() {
     void load();
   }, [load]);
 
-  async function createTag(name: string, color?: string): Promise<Tag | null> {
+  async function createTag(name: string, color?: string, category?: string): Promise<Tag | null> {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return null;
     const { data, error } = await supabase
       .from('tags')
-      .insert({ user_id: userData.user.id, name: name.trim(), color: color ?? null })
+      .insert({ user_id: userData.user.id, name: name.trim(), color: color ?? null, category: category?.trim() || null })
       .select()
       .single();
     if (error) {
@@ -31,7 +31,7 @@ export function useTags() {
       return null;
     }
     if (data) {
-      setTags((prev) => [...prev, data as Tag].sort((a, b) => a.name.localeCompare(b.name)));
+      setTags((prev) => [...prev, data as Tag].sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || a.name.localeCompare(b.name)));
       return data as Tag;
     }
     return null;
@@ -40,6 +40,12 @@ export function useTags() {
   async function deleteTag(id: string) {
     await supabase.from('tags').delete().eq('id', id);
     setTags((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  async function updateTag(id: string, patch: { name?: string; color?: string | null; category?: string | null }) {
+    const { data, error } = await supabase.from('tags').update(patch).eq('id', id).select().single();
+    if (error) { console.error('updateTag:', error.message); return; }
+    if (data) setTags((prev) => prev.map((t) => (t.id === id ? (data as Tag) : t)).sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || a.name.localeCompare(b.name)));
   }
 
   async function attachTag(eventId: string, tagId: string) {
@@ -69,5 +75,5 @@ export function useTags() {
     return result;
   }, [supabase, tags]);
 
-  return { tags, loading, createTag, deleteTag, attachTag, detachTag, tagsForEvents, reload: load };
+  return { tags, loading, createTag, deleteTag, updateTag, attachTag, detachTag, tagsForEvents, reload: load };
 }

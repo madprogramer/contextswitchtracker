@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
@@ -20,16 +20,37 @@ export function TimelineView() {
   const [metricValue, setMetricValue] = useState('');
   const [metricUnit, setMetricUnit] = useState('');
   const formatTime = (v: string) => new Date(v).toLocaleTimeString();
-  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption } = useTimeline(range);
-  const { tags, createTag, attachTag, detachTag, tagsForEvents } = useTags();
+
+  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric } = useTimeline(range);
+  const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
+
+  const metricPresets = useMemo(() => {
+    const seen = new Map<string, { name: string; unit: string }>();
+    for (const m of entries) {
+      if (m.kind !== 'metric') continue;
+      const key = `${m.item.name}::${m.item.unit ?? ''}`;
+      if (!seen.has(key)) seen.set(key, { name: m.item.name, unit: m.item.unit ?? '' });
+    }
+    return Array.from(seen.values()).slice(0, 12);
+  }, [entries]);
+
+  function applyPreset(p: { name: string; unit: string }) {
+    setMetricName(p.name);
+    setMetricUnit(p.unit);
+  }
 
   const [eventTagMap, setEventTagMap] = useState<Record<string, Tag[]>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [tagFilter, setTagFilter] = useState<Set<string>>(new Set());
   const [newTagName, setNewTagName] = useState('');
+  const [newTagCategory, setNewTagCategory] = useState('');
+  const [editingTagCats, setEditingTagCats] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editOccurredAt, setEditOccurredAt] = useState('');
+  const [editMetricName, setEditMetricName] = useState('');
+  const [editMetricValue, setEditMetricValue] = useState('');
+  const [editMetricUnit, setEditMetricUnit] = useState('');
   const [exportFormat, setExportFormat] = useState<'markdown' | 'text'>('markdown');
   const [exportedText, setExportedText] = useState('');
   const [showExport, setShowExport] = useState(false);
@@ -40,16 +61,26 @@ export function TimelineView() {
     void tagsForEvents(eventIds).then(setEventTagMap);
   }, [entries, tagsForEvents]);
 
-  function startEdit(key: string, title: string, occurredAt: string) {
+  function startEdit(key: string, item: { title?: string; name?: string; value?: number | null; unit?: string | null; occurred_at?: string; recorded_at?: string }) {
     setEditingKey(key);
-    setEditTitle(title);
-    setEditOccurredAt(toLocalDateTimeInput(occurredAt));
+    setEditTitle(item.title ?? '');
+    setEditMetricName(item.name ?? '');
+    setEditMetricValue(item.value != null ? String(item.value) : '');
+    setEditMetricUnit(item.unit ?? '');
+    const at = item.occurred_at ?? item.recorded_at ?? '';
+    setEditOccurredAt(at ? toLocalDateTimeInput(at) : '');
   }
 
-  async function saveEdit(kind: 'event' | 'interruption', id: string) {
+  async function saveEdit(kind: 'event' | 'interruption' | 'metric', id: string) {
     const iso = fromLocalDateTimeInput(editOccurredAt);
-    if (kind === 'event') await updateEvent(id, editTitle, iso);
-    else await updateInterruption(id, editTitle, iso);
+    if (kind === 'metric') {
+      if (!editMetricName.trim() || editMetricValue.trim() === '') return;
+      await updateMetric(id, editMetricName, parseFloat(editMetricValue), editMetricUnit || null, iso);
+    } else {
+      if (!editTitle.trim()) return;
+      if (kind === 'event') await updateEvent(id, editTitle, iso);
+      else await updateInterruption(id, editTitle, iso);
+    }
     setEditingKey(null);
   }
 
@@ -118,8 +149,9 @@ export function TimelineView() {
 
   async function handleCreateTag() {
     if (!newTagName.trim()) return;
-    await createTag(newTagName.trim());
+    await createTag(newTagName.trim(), undefined, newTagCategory.trim() || undefined);
     setNewTagName('');
+    setNewTagCategory('');
   }
 
   async function handleAttachTag(eventId: string, tagId: string) {
@@ -207,30 +239,74 @@ export function TimelineView() {
       {view === 'metrics' && <MetricsView />}
       {view === 'feed' && (
         <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">Filter tags:</span>
-        {tags.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => toggleTagFilter(t.id)}
-            className={`rounded px-2 py-1 text-xs border ${
-              tagFilter.has(t.id) ? 'bg-black text-white' : 'bg-white text-black'
-            }`}
-          >
-            {t.name}
-          </button>
-        ))}
-        <input
-          value={newTagName}
-          onChange={(e) => setNewTagName(e.target.value)}
-          placeholder="New tag"
-          className="rounded border px-2 py-1 text-sm"
-        />
-        <Button type="button" onClick={handleCreateTag}>+ tag</Button>
-        {tagFilter.size > 0 && (
-          <Button type="button" variant="ghost" onClick={() => setTagFilter(new Set())}>Clear filter</Button>
-        )}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">Filter tags:</span>
+          <Button type="button" variant="ghost" onClick={() => setEditingTagCats((v) => !v)}>{editingTagCats ? 'Done' : 'Edit categories'}</Button>
+          {tagFilter.size > 0 && (
+            <Button type="button" variant="ghost" onClick={() => setTagFilter(new Set())}>Clear filter</Button>
+          )}
+        </div>
+        {(() => {
+          const groups = new Map<string, Tag[]>();
+          for (const t of tags) {
+            const cat = t.category?.trim() || 'Uncategorized';
+            (groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(t);
+          }
+          return Array.from(groups.entries()).map(([cat, items]) => (
+            <div key={cat} className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-gray-500 w-24 shrink-0">{cat}</span>
+              {items.map((t) => (
+                editingTagCats ? (
+                  <label key={t.id} className="flex items-center gap-1 text-xs border rounded px-2 py-1 bg-white">
+                    <span>{t.name}</span>
+                    <input
+                      className="w-24 rounded border px-1 py-0.5 text-xs"
+                      placeholder="category"
+                      defaultValue={t.category ?? ''}
+                      onBlur={(e) => {
+                        const cat = e.target.value.trim() || null;
+                        if (cat !== (t.category ?? null)) void updateTag(t.id, { category: cat });
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => toggleTagFilter(t.id)}
+                    className={`rounded px-2 py-1 text-xs border ${
+                      tagFilter.has(t.id) ? 'bg-black text-white' : 'bg-white text-black'
+                    }`}
+                  >
+                    {t.name}
+                  </button>
+                )
+              ))}
+            </div>
+          ));
+        })()}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={newTagName}
+            onChange={(e) => setNewTagName(e.target.value)}
+            placeholder="New tag"
+            className="rounded border px-2 py-1 text-sm"
+          />
+          <input
+            value={newTagCategory}
+            onChange={(e) => setNewTagCategory(e.target.value)}
+            placeholder="Category (optional)"
+            className="rounded border px-2 py-1 text-sm"
+            list="tag-categories"
+          />
+          <datalist id="tag-categories">
+            {Array.from(new Set(tags.map((t) => t.category).filter(Boolean) as string[])).map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+          <Button type="button" onClick={handleCreateTag}>+ tag</Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -251,12 +327,27 @@ export function TimelineView() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex gap-2">
+        {metricPresets.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-xs text-gray-500">Quick log:</span>
+            {metricPresets.map((p) => (
+              <button
+                key={`${p.name}::${p.unit}`}
+                type="button"
+                onClick={() => applyPreset(p)}
+                className="rounded border px-2 py-0.5 text-xs bg-white hover:bg-gray-100"
+              >
+                {p.name}{p.unit ? ` (${p.unit})` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2 flex-wrap">
           <input
             value={metricName}
             onChange={(e) => setMetricName(e.target.value)}
             placeholder="Metric name (e.g. mood)"
-            className="flex-1 rounded border px-3 py-2 text-sm"
+            className="flex-1 min-w-[140px] rounded border px-3 py-2 text-sm"
             disabled={submitting}
           />
           <input
@@ -285,7 +376,15 @@ export function TimelineView() {
           if (isEditing) {
             return (
               <li key={key} className="border rounded p-2 space-y-2">
-                <Textarea value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+                {entry.kind === 'metric' ? (
+                  <div className="flex gap-2 flex-wrap">
+                    <input value={editMetricName} onChange={(e) => setEditMetricName(e.target.value)} placeholder="Metric name" className="flex-1 rounded border px-3 py-2 text-sm" />
+                    <input type="number" value={editMetricValue} onChange={(e) => setEditMetricValue(e.target.value)} placeholder="Value" className="w-24 rounded border px-3 py-2 text-sm" />
+                    <input value={editMetricUnit} onChange={(e) => setEditMetricUnit(e.target.value)} placeholder="Unit" className="w-20 rounded border px-3 py-2 text-sm" />
+                  </div>
+                ) : (
+                  <Textarea value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+                )}
                 <input
                   type="datetime-local"
                   value={editOccurredAt}
@@ -293,7 +392,7 @@ export function TimelineView() {
                   className="rounded border px-3 py-2 text-sm"
                 />
                 <div className="flex gap-2">
-                  <Button type="button" onClick={() => saveEdit(entry.kind as 'event' | 'interruption', entry.item.id)}>Save</Button>
+                  <Button type="button" onClick={() => saveEdit(entry.kind, entry.item.id)}>Save</Button>
                   <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Cancel</Button>
                 </div>
               </li>
@@ -335,27 +434,35 @@ export function TimelineView() {
                     }}
                   >
                     <option value="">+ tag</option>
-                    {tags
-                      .filter((t) => !tagsForEvent.some((x) => x.id === t.id))
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>{t.name}</option>
-                      ))}
+                    {(() => {
+                      const available = tags.filter((t) => !tagsForEvent.some((x) => x.id === t.id));
+                      const groups = new Map<string, Tag[]>();
+                      for (const t of available) {
+                        const cat = t.category?.trim() || 'Uncategorized';
+                        (groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(t);
+                      }
+                      const entries = Array.from(groups.entries());
+                      if (entries.length <= 1) return available.map((t) => <option key={t.id} value={t.id}>{t.name}</option>);
+                      return entries.map(([cat, items]) => (
+                        <optgroup key={cat} label={cat}>
+                          {items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </optgroup>
+                      ));
+                    })()}
                   </select>
                 </div>
               )}
-              {entry.kind !== 'metric' && (
-                <Button variant="ghost" onClick={() => startEdit(key, (entry.item as { title: string }).title, (entry.item as { occurred_at: string }).occurred_at)} className="ml-auto">
-                  edit
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; unit?: string | null; occurred_at?: string; recorded_at?: string })}
+                className="ml-auto"
+              >
+                edit
+              </Button>
               {entry.kind === 'event' ? (
-                <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>
-                  delete
-                </Button>
+                <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>delete</Button>
               ) : entry.kind === 'metric' ? (
-                <Button variant="danger" className="ml-auto" onClick={() => removeMetric(entry.item.id)}>
-                  delete
-                </Button>
+                <Button variant="danger" onClick={() => removeMetric(entry.item.id)}>delete</Button>
               ) : null}
             </li>
           );
