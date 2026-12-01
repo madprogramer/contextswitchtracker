@@ -1,3 +1,13 @@
+2026-12-02 00:40 CET
+
+[Beam Free]: Made date selection more sophisticated.
+- `DateRange` now supports `month` preset and custom `{from,to}` ranges; `getDateBounds` handles both.
+- `DateRangeButtons` adds “This month” + “Custom” with from/to date pickers.
+- `useHeatmap` bucket logic updated for month/custom ranges.
+- Build + lint pass.
+
+---
+
 2026-12-01 23:36 CET
 
 [Beam Free]: Added viewlets to edit tag and metric names after creation.
