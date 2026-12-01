@@ -86,7 +86,10 @@ export function TimelineView() {
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (submitting) return;
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.shiftKey) {
+      e.preventDefault();
+      void handleMetric();
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void handleInterruption();
     } else if (e.key === 'Enter' && !e.shiftKey) {
@@ -238,7 +241,16 @@ export function TimelineView() {
           disabled={submitting}
           placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line"
         />
-        <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <Button type="button" onClick={handleEvent} disabled={submitting || !text.trim()}>Add event (Enter)</Button>
+          <Button type="button" variant="ghost" onClick={handleInterruption} disabled={submitting || !text.trim()}>Add interruption (Ctrl/Cmd+Enter)</Button>
+        </div>
+        <p className="text-xs text-gray-500">
+          Shortcuts: Enter = event · Ctrl/Cmd+Enter = interruption · Ctrl/Cmd+Shift+Enter = metric · Shift+Enter = new line
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2">
         <div className="flex gap-2">
           <input
             value={metricName}
@@ -262,7 +274,7 @@ export function TimelineView() {
             className="w-20 rounded border px-3 py-2 text-sm"
             disabled={submitting}
           />
-          <Button type="button" onClick={handleMetric} disabled={submitting || !metricName.trim() || !metricValue.trim()}>Log metric</Button>
+          <Button type="button" onClick={handleMetric} disabled={submitting || !metricName.trim() || !metricValue.trim()}>Log metric (Ctrl/Cmd+Shift+Enter)</Button>
         </div>
       </div>
 
@@ -378,7 +390,6 @@ export function TimelineView() {
         )}
       </div>
         </div>
-      </div>
       )}
     </div>
   );
