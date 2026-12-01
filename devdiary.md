@@ -1,3 +1,9 @@
+2026-12-02 00:46 CET
+
+[Beam Free]: Replaced “This week/This month” presets with “Last 7 days/Last 30 days” in date utils, DateRangeButtons, and heatmap buckets. Build + lint pass.
+
+---
+
 2026-12-02 00:40 CET
 
 [Beam Free]: Made date selection more sophisticated.

@@ -43,27 +43,14 @@ function bucketsForRange(range: DateRange): { buckets: HeatmapBucket[]; bucketIn
     };
     return { buckets, bucketIndex };
   }
-  if (range === 'week') {
-    const d = new Date(now);
-    const day = d.getDay();
-    const diff = day === 0 ? -6 : 1 - day;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() + diff);
-    const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate());
-    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    return {
-      buckets: labels.map((l) => ({ label: l })),
-      bucketIndex: (dt: Date) => {
-        const dayIdx = Math.floor((new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime() - start.getTime()) / 86400000);
-        return dayIdx >= 0 && dayIdx <= 6 ? dayIdx : -1;
-      },
-    };
-  }
-  if (range === 'month') {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  if (range === 'last7') {
     const days: Date[] = [];
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) days.push(new Date(d));
+    for (let i = 6; i >= 0; i--) { const dd = new Date(now); dd.setDate(dd.getDate() - i); days.push(dd); }
+    return dailyBuckets(days);
+  }
+  if (range === 'last30') {
+    const days: Date[] = [];
+    for (let i = 29; i >= 0; i--) { const dd = new Date(now); dd.setDate(dd.getDate() - i); days.push(dd); }
     return dailyBuckets(days);
   }
   if (isCustomRange(range)) {

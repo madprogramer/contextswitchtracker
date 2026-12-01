@@ -7,8 +7,8 @@ import { isCustomRange, toLocalDateString, type DateRange, type DateRangePreset 
 const OPTIONS: { value: DateRangePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
+  { value: 'last7', label: 'Last 7 days' },
+  { value: 'last30', label: 'Last 30 days' },
   { value: 'lifetime', label: 'Lifetime' },
 ];
 

@@ -1,4 +1,4 @@
-export type DateRangePreset = 'today' | 'yesterday' | 'week' | 'month' | 'lifetime';
+export type DateRangePreset = 'today' | 'yesterday' | 'last7' | 'last30' | 'lifetime';
 export type DateRange = DateRangePreset | { from: string; to: string };
 
 export function isCustomRange(range: DateRange): range is { from: string; to: string } {
@@ -24,20 +24,15 @@ export function getDateBounds(range: DateRange): { from: Date | null; to: Date |
     y.setDate(y.getDate() - 1);
     return { from: startOfDay(y), to: endOfDay(y) };
   }
-  if (range === 'week') {
-    const d = new Date(now);
-    const day = d.getDay(); // 0 Sun ... 6 Sat
-    const diff = day === 0 ? -6 : 1 - day;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() + diff);
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-    return { from: startOfDay(monday), to: endOfDay(sunday) };
+  if (range === 'last7') {
+    const from = new Date(now);
+    from.setDate(from.getDate() - 6);
+    return { from: startOfDay(from), to: endOfDay(now) };
   }
-  if (range === 'month') {
-    const from = new Date(now.getFullYear(), now.getMonth(), 1);
-    const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    return { from: startOfDay(from), to: endOfDay(to) };
+  if (range === 'last30') {
+    const from = new Date(now);
+    from.setDate(from.getDate() - 29);
+    return { from: startOfDay(from), to: endOfDay(now) };
   }
   return { from: null, to: null }; // lifetime
 }
