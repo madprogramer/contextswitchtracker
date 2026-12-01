@@ -1,3 +1,9 @@
+2026-12-01 23:27 CET
+
+[Beam Free]: Dropped metric `unit` from UI/hooks; moved interruptions and metrics into a right-side panel with tabs on the timeline Feed view (events remain main column). Build + lint pass.
+
+---
+
 2026-12-01 23:03 CET
 
 [Beam Free]: Addressed metric UX + tag categorization.

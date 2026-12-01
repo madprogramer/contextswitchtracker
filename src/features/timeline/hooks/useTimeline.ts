@@ -68,13 +68,13 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setInterruptions((prev) => [data as Interruption, ...prev]);
   }
 
-  async function addMetric(name: string, value: number, unit?: string) {
+  async function addMetric(name: string, value: number) {
     if (!name.trim()) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const { data } = await supabase
       .from('metrics')
-      .insert({ user_id: userData.user.id, name: name.trim(), value, unit: unit?.trim() || null, recorded_at: new Date().toISOString() })
+      .insert({ user_id: userData.user.id, name: name.trim(), value, unit: null, recorded_at: new Date().toISOString() })
       .select()
       .single();
     if (data) setMetrics((prev) => [data as Metric, ...prev]);
@@ -90,10 +90,10 @@ export function useTimeline(range: DateRange = 'today') {
     setMetrics((prev) => prev.filter((x) => x.id !== id));
   }
 
-  async function updateMetric(id: string, name: string, value: number, unit: string | null, recordedAt: string) {
+  async function updateMetric(id: string, name: string, value: number, recordedAt: string) {
     const { data } = await supabase
       .from('metrics')
-      .update({ name: name.trim(), value, unit: unit?.trim() || null, recorded_at: recordedAt })
+      .update({ name: name.trim(), value, unit: null, recorded_at: recordedAt })
       .eq('id', id)
       .select()
       .single();

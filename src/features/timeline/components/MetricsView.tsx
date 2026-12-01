@@ -74,7 +74,7 @@ export function MetricsView() {
 
   if (loading) return <p>Loading…</p>;
 
-  const unit = series.find((m) => m.unit)?.unit;
+
 
   return (
     <div className="space-y-4">
@@ -132,12 +132,10 @@ export function MetricsView() {
               {chart.points.map((p, i) => (
                 <g key={i}>
                   <circle cx={p.x} cy={p.y} r={4} fill="rgb(79,70,229)" />
-                  <title>{`${new Date(p.m.recorded_at).toLocaleString()}: ${p.m.value} ${p.m.unit ?? ''}`}</title>
+                  <title>{`${new Date(p.m.recorded_at).toLocaleString()}: ${p.m.value}`}</title>
                 </g>
               ))}
-              {unit && (
-                <text x={PAD_L} y={10} fontSize="10" fill="gray">{unit}</text>
-              )}
+
             </svg>
           </div>
           <p className="text-xs text-gray-500">
@@ -147,7 +145,7 @@ export function MetricsView() {
             {[...series].reverse().map((m: Metric) => (
               <li key={m.id} className="flex gap-2">
                 <span className="text-xs text-gray-500">{new Date(m.recorded_at).toLocaleString()}</span>
-                <span className="font-medium">{m.value} {m.unit ?? ''}</span>
+                <span className="font-medium">{m.value}</span>
               </li>
             ))}
           </ul>
