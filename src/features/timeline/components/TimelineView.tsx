@@ -1,23 +1,26 @@
 'use client';
 
-/* eslint-disable react-hooks/set-state-in-effect */
-
 import { useState, useEffect } from 'react';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
-import type { Tag } from '@/features/tags/types';
+import type { Event } from '../types';
 import { useTimeline } from '../hooks/useTimeline';
 import { useTags } from '@/features/tags/hooks/useTags';
+import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
+import { MetricsView } from './MetricsView';
 
 export function TimelineView() {
   const [range, setRange] = useState<DateRange>('today');
-  const [view, setView] = useState<'feed' | 'heatmap'>('feed');
+  const [view, setView] = useState<'feed' | 'heatmap' | 'metrics'>('feed');
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [metricName, setMetricName] = useState('');
+  const [metricValue, setMetricValue] = useState('');
+  const [metricUnit, setMetricUnit] = useState('');
   const formatTime = (v: string) => new Date(v).toLocaleTimeString();
-  const { entries, loading, addEvent, addInterruption, removeEvent, updateEvent, updateInterruption } = useTimeline(range);
+  const { entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption } = useTimeline(range);
   const { tags, createTag, attachTag, detachTag, tagsForEvents } = useTags();
 
   const [eventTagMap, setEventTagMap] = useState<Record<string, Tag[]>>({});
@@ -34,7 +37,6 @@ export function TimelineView() {
   // Load tags for current events
   useEffect(() => {
     const eventIds = entries.filter((e) => e.kind === 'event').map((e) => e.item.id);
-    if (eventIds.length === 0) { setEventTagMap({}); return; }
     void tagsForEvents(eventIds).then(setEventTagMap);
   }, [entries, tagsForEvents]);
 
@@ -66,6 +68,19 @@ export function TimelineView() {
     const saved = text;
     setText('');
     await addInterruption(saved);
+    setSubmitting(false);
+  }
+
+  async function handleMetric() {
+    if (submitting || !metricName.trim() || !metricValue.trim()) return;
+    setSubmitting(true);
+    const name = metricName;
+    const value = parseFloat(metricValue);
+    const unit = metricUnit;
+    setMetricName('');
+    setMetricValue('');
+    setMetricUnit('');
+    await addMetric(name, value, unit);
     setSubmitting(false);
   }
 
@@ -126,8 +141,8 @@ export function TimelineView() {
         .map((e) => {
           const t = eventTagMap[e.item.id] ?? [];
           const tagStr = t.length ? ' ' + t.map((x) => `#${x.name}`).join(' ') : '';
-          const notes = e.item.notes ? `\n  > ${e.item.notes}` : '';
-          return `- **${formatTime(e.at)}** ${e.item.title}${tagStr}${notes}`;
+          const notes = (e.item as Event).notes ? `\n  > ${(e.item as Event).notes}` : '';
+          return `- **${formatTime(e.at)}** ${(e.item as Event).title}${tagStr}${notes}`;
         })
         .join('\n');
     } else {
@@ -135,7 +150,7 @@ export function TimelineView() {
         .map((e) => {
           const t = eventTagMap[e.item.id] ?? [];
           const tagStr = t.length ? ` [${t.map((x) => x.name).join(', ')}]` : '';
-          return `${formatTime(e.at)} ${e.item.title}${tagStr}`;
+          return `${formatTime(e.at)} ${(e.item as Event).title}${tagStr}`;
         })
         .join('\n');
     }
@@ -173,15 +188,22 @@ export function TimelineView() {
             >
               Heatmap
             </button>
+            <button
+              type="button"
+              onClick={() => setView('metrics')}
+              className={`px-3 py-1 ${view === 'metrics' ? 'bg-black text-white' : 'bg-white'}`}
+            >
+              Metrics
+            </button>
           </div>
           <DateRangeButtons value={range} onChange={setRange} />
         </div>
       </div>
 
-      {view === 'heatmap' ? (
-        <HeatmapView />
-      ) : (<>
-
+      {view === 'heatmap' && <HeatmapView />}
+      {view === 'metrics' && <MetricsView />}
+      {view === 'feed' && (
+        <div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Filter tags:</span>
         {tags.map((t) => (
@@ -216,9 +238,31 @@ export function TimelineView() {
           disabled={submitting}
           placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line"
         />
+        <div className="flex flex-col gap-2">
         <div className="flex gap-2">
-          <Button type="button" onClick={handleEvent} disabled={submitting || !text.trim()}>Add event (Enter)</Button>
-          <Button type="button" variant="ghost" onClick={handleInterruption} disabled={submitting || !text.trim()}>Add interruption (Ctrl/Cmd+Enter)</Button>
+          <input
+            value={metricName}
+            onChange={(e) => setMetricName(e.target.value)}
+            placeholder="Metric name (e.g. mood)"
+            className="flex-1 rounded border px-3 py-2 text-sm"
+            disabled={submitting}
+          />
+          <input
+            type="number"
+            value={metricValue}
+            onChange={(e) => setMetricValue(e.target.value)}
+            placeholder="Value"
+            className="w-24 rounded border px-3 py-2 text-sm"
+            disabled={submitting}
+          />
+          <input
+            value={metricUnit}
+            onChange={(e) => setMetricUnit(e.target.value)}
+            placeholder="Unit"
+            className="w-20 rounded border px-3 py-2 text-sm"
+            disabled={submitting}
+          />
+          <Button type="button" onClick={handleMetric} disabled={submitting || !metricName.trim() || !metricValue.trim()}>Log metric</Button>
         </div>
       </div>
 
@@ -237,7 +281,7 @@ export function TimelineView() {
                   className="rounded border px-3 py-2 text-sm"
                 />
                 <div className="flex gap-2">
-                  <Button type="button" onClick={() => saveEdit(entry.kind, entry.item.id)}>Save</Button>
+                  <Button type="button" onClick={() => saveEdit(entry.kind as 'event' | 'interruption', entry.item.id)}>Save</Button>
                   <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Cancel</Button>
                 </div>
               </li>
@@ -248,7 +292,7 @@ export function TimelineView() {
             <li
               key={key}
               className={`flex flex-wrap items-center gap-2 border-l-2 pl-2 ${
-                entry.kind === 'event' ? 'border-black' : 'border-orange-500'
+                entry.kind === 'event' ? 'border-black' : entry.kind === 'metric' ? 'border-blue-500' : 'border-orange-500'
               }`}
             >
               {entry.kind === 'event' && (
@@ -259,7 +303,7 @@ export function TimelineView() {
                 />
               )}
               <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
-              <span>{entry.item.title}</span>
+              <span>{entry.kind === 'metric' ? `${entry.item.name}: ${entry.item.value} ${entry.item.unit ?? ''}`.trim() : entry.item.title}</span>
               {entry.kind === 'interruption' && entry.item.resolved_at ? (
                 <span className="text-xs text-orange-600">(resolved)</span>
               ) : null}
@@ -287,11 +331,17 @@ export function TimelineView() {
                   </select>
                 </div>
               )}
-              <Button variant="ghost" onClick={() => startEdit(key, entry.item.title, entry.item.occurred_at)} className="ml-auto">
-                edit
-              </Button>
+              {entry.kind !== 'metric' && (
+                <Button variant="ghost" onClick={() => startEdit(key, (entry.item as { title: string }).title, (entry.item as { occurred_at: string }).occurred_at)} className="ml-auto">
+                  edit
+                </Button>
+              )}
               {entry.kind === 'event' ? (
                 <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>
+                  delete
+                </Button>
+              ) : entry.kind === 'metric' ? (
+                <Button variant="danger" className="ml-auto" onClick={() => removeMetric(entry.item.id)}>
                   delete
                 </Button>
               ) : null}
@@ -327,7 +377,8 @@ export function TimelineView() {
           <Textarea value={exportedText} onChange={(e) => setExportedText(e.target.value)} rows={8} />
         )}
       </div>
-      </>
+        </div>
+      </div>
       )}
     </div>
   );

@@ -1,3 +1,9 @@
+2026-12-01 09:00 CET
+
+[Beam Free]: Added metric logging + Metrics view (line chart of a metric over time). Fixed heatmap infinite loop. Build + lint pass.
+
+---
+
 2026-12-01 08:40 CET
 
 [Beam Free]: Fixed heatmap infinite loop (unstable Date deps). Added Select all/Clear selection buttons for filtered export. Build + lint pass.

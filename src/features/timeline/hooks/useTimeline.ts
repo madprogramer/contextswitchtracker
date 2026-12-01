@@ -1,38 +1,44 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getDateBounds } from '@/lib/utils/date';
 import { formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
-import type { Event, Interruption } from '../types';
+import type { Event, Interruption, Metric } from '../types';
 
 export type TimelineEntry =
   | { kind: 'event'; at: string; item: Event }
-  | { kind: 'interruption'; at: string; item: Interruption };
+  | { kind: 'interruption'; at: string; item: Interruption }
+  | { kind: 'metric'; at: string; item: Metric };
 
 export function useTimeline(range: DateRange = 'today') {
   const supabase = createClient();
-  const bounds = getDateBounds(range);
   const [events, setEvents] = useState<Event[]>([]);
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
+  const [metrics, setMetrics] = useState<Metric[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    const bounds = getDateBounds(range);
     let eq = supabase.from('events').select('*').order('occurred_at', { ascending: false }).limit(200);
     let iq = supabase.from('interruptions').select('*').order('occurred_at', { ascending: false }).limit(200);
+    let mq = supabase.from('metrics').select('*').order('recorded_at', { ascending: false }).limit(200);
     if (bounds.from) {
       eq = eq.gte('occurred_at', bounds.from.toISOString());
       iq = iq.gte('occurred_at', bounds.from.toISOString());
+      mq = mq.gte('recorded_at', bounds.from.toISOString());
     }
     if (bounds.to) {
       eq = eq.lte('occurred_at', bounds.to.toISOString());
       iq = iq.lte('occurred_at', bounds.to.toISOString());
+      mq = mq.lte('recorded_at', bounds.to.toISOString());
     }
-    const [{ data: e }, { data: i }] = await Promise.all([eq, iq]);
+    const [{ data: e }, { data: i }, { data: m }] = await Promise.all([eq, iq, mq]);
     setEvents((e ?? []) as Event[]);
     setInterruptions((i ?? []) as Interruption[]);
+    setMetrics((m ?? []) as Metric[]);
     setLoading(false);
-  }, [supabase, bounds.from, bounds.to]);
+  }, [supabase, range]);
 
   useEffect(() => {
     void load();
@@ -62,6 +68,28 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setInterruptions((prev) => [data as Interruption, ...prev]);
   }
 
+  async function addMetric(name: string, value: number, unit?: string) {
+    if (!name.trim()) return;
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return;
+    const { data } = await supabase
+      .from('metrics')
+      .insert({ user_id: userData.user.id, name: name.trim(), value, unit: unit?.trim() || null, recorded_at: new Date().toISOString() })
+      .select()
+      .single();
+    if (data) setMetrics((prev) => [data as Metric, ...prev]);
+  }
+
+  async function removeEvent(id: string) {
+    await supabase.from('events').delete().eq('id', id);
+    setEvents((prev) => prev.filter((x) => x.id !== id));
+  }
+
+  async function removeMetric(id: string) {
+    await supabase.from('metrics').delete().eq('id', id);
+    setMetrics((prev) => prev.filter((x) => x.id !== id));
+  }
+
   async function updateEvent(id: string, title: string, occurredAt: string) {
     const { data } = await supabase
       .from('events')
@@ -82,15 +110,11 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setInterruptions((prev) => prev.map((i) => (i.id === id ? (data as Interruption) : i)));
   }
 
-  async function removeEvent(id: string) {
-    await supabase.from('events').delete().eq('id', id);
-    setEvents((prev) => prev.filter((x) => x.id !== id));
-  }
-
-  const entries: TimelineEntry[] = [
+  const entries = useMemo<TimelineEntry[]>(() => [
     ...events.map((e) => ({ kind: 'event' as const, at: e.occurred_at, item: e })),
     ...interruptions.map((i) => ({ kind: 'interruption' as const, at: i.occurred_at, item: i })),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+    ...metrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1)), [events, interruptions, metrics]);
 
-  return { events, interruptions, entries, loading, addEvent, addInterruption, removeEvent, updateEvent, updateInterruption, formatDateTime };
+  return { events, interruptions, metrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, formatDateTime };
 }

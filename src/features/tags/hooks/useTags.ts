@@ -51,7 +51,7 @@ export function useTags() {
     await supabase.from('event_tags').delete().eq('event_id', eventId).eq('tag_id', tagId);
   }
 
-  async function tagsForEvents(eventIds: string[]): Promise<Record<string, Tag[]>> {
+  const tagsForEvents = useCallback(async (eventIds: string[]): Promise<Record<string, Tag[]>> => {
     if (eventIds.length === 0) return {};
     const { data: links } = await supabase
       .from('event_tags')
@@ -67,7 +67,7 @@ export function useTags() {
       result[id] = tags.filter((t) => ids.includes(t.id));
     }
     return result;
-  }
+  }, [supabase, tags]);
 
   return { tags, loading, createTag, deleteTag, attachTag, detachTag, tagsForEvents, reload: load };
 }
