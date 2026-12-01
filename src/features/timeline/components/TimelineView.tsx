@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
@@ -12,6 +13,7 @@ import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
 
 export function TimelineView() {
+  const supabase = createClient();
   const [range, setRange] = useState<DateRange>('today');
   const [view, setView] = useState<'feed' | 'heatmap' | 'metrics'>('feed');
   const [sideTab, setSideTab] = useState<'interruptions' | 'metrics'>('interruptions');
@@ -53,6 +55,7 @@ export function TimelineView() {
   const [exportFormat, setExportFormat] = useState<'markdown' | 'text'>('markdown');
   const [exportedText, setExportedText] = useState('');
   const [showExport, setShowExport] = useState(false);
+  const [taskCreated, setTaskCreated] = useState<Set<string>>(new Set());
 
   const eventEntries = useMemo(() => entries.filter((e) => {
     if (e.kind !== 'event') return false;
@@ -169,6 +172,17 @@ export function TimelineView() {
     await detachTag(eventId, tagId);
     const updated = await tagsForEvents([eventId]);
     setEventTagMap((prev) => ({ ...prev, ...updated }));
+  }
+
+  async function handleCreateTaskFromEvent(event: Event) {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return;
+    const { error } = await supabase.from('tasks').insert({
+      user_id: userData.user.id,
+      title: event.title,
+      source_event_id: event.id,
+    });
+    if (!error) setTaskCreated((prev) => new Set(prev).add(event.id));
   }
 
   function generateExport() {
@@ -363,7 +377,10 @@ export function TimelineView() {
                         })()}
                       </select>
                     </div>
-                    <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })} className="ml-auto">edit</Button>
+                    <Button variant="ghost" onClick={() => void handleCreateTaskFromEvent(entry.item as Event)} disabled={taskCreated.has(entry.item.id)} className="ml-auto">
+                      {taskCreated.has(entry.item.id) ? 'task added' : '+ task'}
+                    </Button>
+                    <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })}>edit</Button>
                     <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>delete</Button>
                   </li>
                 );

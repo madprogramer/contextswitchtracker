@@ -1,0 +1,76 @@
+'use client';
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { useTasks } from '../hooks/useTasks';
+import type { Task } from '../types';
+
+export function TasksView() {
+  const { tasks, loading, addTask, toggleDone, removeTask, promoteToGoal } = useTasks();
+  const [title, setTitle] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [promoted, setPromoted] = useState<Set<string>>(new Set());
+
+  async function onAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting || !title.trim()) return;
+    setSubmitting(true);
+    const t = title;
+    setTitle('');
+    await addTask(t);
+    setSubmitting(false);
+  }
+
+  async function onPromote(task: Task) {
+    const res = await promoteToGoal(task);
+    if (res) setPromoted((prev) => new Set(prev).add(task.id));
+  }
+
+  if (loading) return <p>Loading…</p>;
+
+  const open = tasks.filter((t) => !t.done);
+  const done = tasks.filter((t) => t.done);
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Tasks</h1>
+      <p className="text-sm text-gray-500">Mini todos captured from events or added here. Promote any to today&apos;s goals when you want to commit to it.</p>
+
+      <form onSubmit={onAdd} className="flex gap-2">
+        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task…" disabled={submitting} />
+        <Button type="submit" disabled={submitting || !title.trim()}>Add</Button>
+      </form>
+
+      <ul className="space-y-2">
+        {open.map((task) => (
+          <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2">
+            <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
+            <span className="flex-1">{task.title}</span>
+            {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
+            <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
+              {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
+            </Button>
+            <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
+          </li>
+        ))}
+        {open.length === 0 && <li className="text-gray-500 text-sm">No open tasks.</li>}
+      </ul>
+
+      {done.length > 0 && (
+        <details className="space-y-2">
+          <summary className="cursor-pointer text-sm text-gray-600">Done ({done.length})</summary>
+          <ul className="space-y-2 mt-2">
+            {done.map((task) => (
+              <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2 opacity-70">
+                <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
+                <span className="flex-1 line-through">{task.title}</span>
+                <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}

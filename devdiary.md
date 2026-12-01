@@ -1,3 +1,14 @@
+2026-12-01 23:31 CET
+
+[Beam Free]: Added mini tasks/todos feature.
+- DB: `tasks` table migration (`20261201233000_tasks.sql`) with RLS, `source_event_id` FK to events; added to `database.types.ts`.
+- Feature: `src/features/tasks` (types, `useTasks` hook, `TasksView`) + `/tasks` page + nav link.
+- Timeline: event rows have `+ task` action to create a task from the event.
+- Tasks view supports add, done toggle, delete, and “Add to today’s goals” promotion.
+- Build + lint pass. User must run `supabase db push` for `20261201233000_tasks.sql`.
+
+---
+
 2026-12-01 23:27 CET
 
 [Beam Free]: Dropped metric `unit` from UI/hooks; moved interruptions and metrics into a right-side panel with tabs on the timeline Feed view (events remain main column). Build + lint pass.
