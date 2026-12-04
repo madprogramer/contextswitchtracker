@@ -29,6 +29,27 @@ Set goals, track progress, manage interruptions!
 - Auth: email/password.
 - RLS enabled on all tables; data scoped to `auth.uid()`.
 
+## Calendar (export / feed)
+
+### Single-item export (no secrets)
+- Timeline events and interruptions have **export .ics** buttons.
+- Tasks have **export .ics** (all-day).
+- Downloads a `.ics` file you can import into Apple/Google/Outlook calendar.
+
+### Personal calendar feed (subscribe URL)
+Use this to subscribe to CST from a calendar app.
+
+1. Ensure env vars are set in `.env.local` (do not commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+2. Apply migrations (`supabase db push`) so `calendar_feeds` exists.
+3. Run the app and open **Tasks** → “Calendar feed (subscribe)”.
+4. Click **Create calendar feed**, choose what to include (events/tasks/interruptions), then **Copy URL**.
+5. In your calendar app, add a new calendar subscription from that URL.
+
+Notes:
+- The feed URL contains a secret token. Treat it like a password; do not share or commit it.
+- Use **Rotate token** to revoke old URLs.
+- The feed endpoint is `/api/calendar/feed/[token]` and returns read-only ICS.
+
 ## Secrets
 
 Never commit `.env*`. Only `.env.example` is tracked.

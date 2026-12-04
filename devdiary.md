@@ -1,3 +1,9 @@
+2026-12-04 14:25 CET
+
+[Iceman Free]: Updated README with non-secret calendar setup/export/feed notes.
+
+---
+
 2026-12-04 14:20 CET
 
 [Iceman Free]: Implemented calendar export slice 2 (personal subscribable calendar feed).
