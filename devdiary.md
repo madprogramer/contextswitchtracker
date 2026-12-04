@@ -1,3 +1,15 @@
+2026-12-04 14:35 CET
+
+[Iceman Free]: Implemented calendar import/subscribe slice 3 (external ICS calendars).
+- DB migration: `supabase/migrations/20261204204000_calendar_subscriptions.sql` adds `calendar_subscriptions` (name/url/enabled/last_fetched_at, RLS owner-only). URLs may be private/secret.
+- Server route: `/api/calendar/subscriptions/events` fetches enabled ICS URLs server-side (auth required, http/https only, timeout), parses VEVENTs, returns upcoming events (no URLs leaked to client response).
+- ICS parser: `src/lib/utils/ics-parse.ts` (basic VEVENT unfold/DTSTART/DTEND/SUMMARY/UID parsing).
+- UI: Timeline has "External calendars (import/subscribe)" to add/remove/toggle subscriptions, refresh, and import items as CST events or tasks.
+- Docs: README updated with non-secret setup notes.
+- Build + lint pass. User must run `supabase db push` for `20261204204000_calendar_subscriptions.sql`.
+
+---
+
 2026-12-04 14:25 CET
 
 [Iceman Free]: Updated README with non-secret calendar setup/export/feed notes.

@@ -13,6 +13,7 @@ import { buildICS, downloadICS } from '@/lib/utils/ics';
 import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
+import { CalendarSubscriptions } from '@/features/calendar/components/CalendarSubscriptions';
 
 export function TimelineView() {
   const supabase = createClient();
@@ -587,6 +588,8 @@ export function TimelineView() {
           </aside>
         </div>
       )}
+
+      {view === 'feed' && <CalendarSubscriptions />}
     </div>
   );
 }

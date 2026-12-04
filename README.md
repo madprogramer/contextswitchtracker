@@ -50,6 +50,18 @@ Notes:
 - Use **Rotate token** to revoke old URLs.
 - The feed endpoint is `/api/calendar/feed/[token]` and returns read-only ICS.
 
+### External calendar subscriptions (import)
+Use this to follow events from other calendars in CST.
+
+1. Open **Timeline** → “External calendars (import/subscribe)”.
+2. Add a calendar name and its ICS URL (private Google/Outlook ICS URLs are secrets; stored in your account, fetched server-side only).
+3. Click **Refresh** to load upcoming events.
+4. Use **Import as event** or **Import as task** to copy an item into CST.
+
+Notes:
+- Only `http/https` URLs are accepted; fetched server-side with timeout.
+- Imported items are copied into CST (no live two-way sync in this slice).
+
 ## Secrets
 
 Never commit `.env*`. Only `.env.example` is tracked.

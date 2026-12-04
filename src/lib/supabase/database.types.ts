@@ -259,6 +259,49 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+
+      calendar_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          url: string;
+          color: string | null;
+          enabled: boolean;
+          last_fetched_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          url: string;
+          color?: string | null;
+          enabled?: boolean;
+          last_fetched_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          url?: string;
+          color?: string | null;
+          enabled?: boolean;
+          last_fetched_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       tags: {
         Row: {
           id: string;
