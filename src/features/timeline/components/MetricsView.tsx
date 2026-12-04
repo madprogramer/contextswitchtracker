@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useMetrics } from '../hooks/useMetrics';
+import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
 import type { Metric } from '../types';
 
 const W = 720;
@@ -55,6 +56,7 @@ function linearRegression(points: { t: number; v: number }[]) {
 
 export function MetricsView() {
   const { metrics, names, loading, renameMetric } = useMetrics();
+  const { definitions, categories, createDefinition, updateDefinition, reload: reloadDefs } = useMetricDefinitions();
   const [selected, setSelected] = useState<string>('');
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
@@ -62,6 +64,9 @@ export function MetricsView() {
   const [showTrend, setShowTrend] = useState(false);
   const [showAvg, setShowAvg] = useState(true);
   const [now, setNow] = useState<number>(0);
+  const [manage, setManage] = useState(false);
+  const [newDefName, setNewDefName] = useState('');
+  const [newDefCategory, setNewDefCategory] = useState('');
 
   const active = selected || (names.length ? names[0] : '');
 
@@ -205,6 +210,44 @@ export function MetricsView() {
           )}
         </div>
       </div>
+
+      <details className="rounded border p-3 bg-white">
+        <summary className="cursor-pointer text-sm font-medium">Manage metric definitions (rename / taxonomy)</summary>
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-wrap gap-2 items-center">
+            <input className="rounded border px-2 py-1 text-sm" placeholder="New metric name" value={newDefName} onChange={(e) => setNewDefName(e.target.value)} />
+            <input className="rounded border px-2 py-1 text-sm" placeholder="Category (optional)" list="metric-def-categories" value={newDefCategory} onChange={(e) => setNewDefCategory(e.target.value)} />
+            <datalist id="metric-def-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+            <button type="button" className="rounded border px-2 py-1 text-sm" onClick={async () => { if (!newDefName.trim()) return; await createDefinition(newDefName, newDefCategory || null); setNewDefName(''); setNewDefCategory(''); void reloadDefs(); }}>Add</button>
+            <button type="button" className="text-xs underline ml-auto" onClick={() => setManage((v) => !v)}>{manage ? 'Done editing' : 'Edit definitions'}</button>
+          </div>
+          {definitions.length === 0 ? <p className="text-xs text-gray-500">No definitions yet. They are created automatically when you log metrics, or add one here.</p> : (
+            <div className="space-y-2">
+              {(() => {
+                const groups = new Map<string, typeof definitions>();
+                for (const d of definitions) {
+                  const cat = d.category?.trim() || 'Uncategorized';
+                  (groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(d);
+                }
+                return Array.from(groups.entries()).map(([cat, items]) => (
+                  <div key={cat} className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gray-500 w-28 shrink-0">{cat}</span>
+                    {items.map((d) => manage ? (
+                      <div key={d.id} className="flex items-center gap-1 text-xs border rounded px-2 py-1 bg-gray-50">
+                        <input className="w-28 rounded border px-1 py-0.5 text-xs" defaultValue={d.name} onBlur={async (e) => { const name = e.target.value.trim(); if (name && name !== d.name) { await updateDefinition(d.id, { name }); await renameMetric(d.name, name); void reloadDefs(); } }} />
+                        <input className="w-24 rounded border px-1 py-0.5 text-xs" placeholder="category" defaultValue={d.category ?? ''} onBlur={async (e) => { const catVal = e.target.value.trim() || null; if (catVal !== (d.category ?? null)) { await updateDefinition(d.id, { category: catVal }); void reloadDefs(); } }} />
+                      </div>
+                    ) : (
+                      <span key={d.id} className="rounded border px-2 py-1 text-xs bg-white">{d.name}</span>
+                    ))}
+                  </div>
+                ));
+              })()}
+            </div>
+          )}
+          <p className="text-xs text-gray-400">Renaming a definition also renames logged metric values. Categories provide a lightweight taxonomy (like tags).</p>
+        </div>
+      </details>
 
       {names.length === 0 ? (
         <p className="text-gray-500">No metrics logged yet. Add one from the Feed view.</p>

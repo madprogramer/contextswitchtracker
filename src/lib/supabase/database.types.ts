@@ -142,6 +142,7 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          metric_definition_id: string | null;
           name: string;
           value: number | null;
           unit: string | null;
@@ -153,6 +154,7 @@ export interface Database {
         Insert: {
           id?: string;
           user_id: string;
+          metric_definition_id?: string | null;
           name: string;
           value?: number | null;
           unit?: string | null;
@@ -164,6 +166,7 @@ export interface Database {
         Update: {
           id?: string;
           user_id?: string;
+          metric_definition_id?: string | null;
           name?: string;
           value?: number | null;
           unit?: string | null;
@@ -171,6 +174,39 @@ export interface Database {
           recorded_at?: string;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      metric_definitions: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          category: string | null;
+          color: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          category?: string | null;
+          color?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          category?: string | null;
+          color?: string | null;
+          created_at?: string;
         };
         Relationships: {
           foreignKeyName: string;

@@ -71,13 +71,43 @@ export function useTimeline(range: DateRange = 'today') {
     if (data) setInterruptions((prev) => [data as Interruption, ...prev]);
   }
 
+  async function resolveMetricDefinition(name: string, userId: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const { data: found } = await supabase
+      .from('metric_definitions')
+      .select('*')
+      .eq('user_id', userId)
+      .ilike('name', trimmed)
+      .limit(1)
+      .maybeSingle();
+    if (found) return found as { id: string; name: string };
+    const { data: created, error } = await supabase
+      .from('metric_definitions')
+      .insert({ user_id: userId, name: trimmed })
+      .select()
+      .single();
+    if (!error && created) return created as { id: string; name: string };
+    // conflict fallback
+    const { data: found2 } = await supabase
+      .from('metric_definitions')
+      .select('*')
+      .eq('user_id', userId)
+      .ilike('name', trimmed)
+      .limit(1)
+      .maybeSingle();
+    return (found2 as { id: string; name: string } | null) ?? null;
+  }
+
   async function addMetric(name: string, value: number) {
     if (!name.trim()) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
+    const def = await resolveMetricDefinition(name, userData.user.id);
+    const canonicalName = def?.name ?? name.trim();
     const { data } = await supabase
       .from('metrics')
-      .insert({ user_id: userData.user.id, name: name.trim(), value, unit: null, recorded_at: new Date().toISOString() })
+      .insert({ user_id: userData.user.id, metric_definition_id: def?.id ?? null, name: canonicalName, value, unit: null, recorded_at: new Date().toISOString() })
       .select()
       .single();
     if (data) {
@@ -99,9 +129,12 @@ export function useTimeline(range: DateRange = 'today') {
   }
 
   async function updateMetric(id: string, name: string, value: number, recordedAt: string) {
+    const { data: userData } = await supabase.auth.getUser();
+    const def = userData.user ? await resolveMetricDefinition(name, userData.user.id) : null;
+    const canonicalName = def?.name ?? name.trim();
     const { data } = await supabase
       .from('metrics')
-      .update({ name: name.trim(), value, unit: null, recorded_at: recordedAt })
+      .update({ name: canonicalName, metric_definition_id: def?.id ?? null, value, unit: null, recorded_at: recordedAt })
       .eq('id', id)
       .select()
       .single();
@@ -115,6 +148,16 @@ export function useTimeline(range: DateRange = 'today') {
   async function renameMetric(oldName: string, newName: string) {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
+    const { data: userData } = await supabase.auth.getUser();
+    if (userData.user) {
+      // Update definition (trigger will sync metrics.name if migration applied); also update metrics directly for safety.
+      const { data: def } = await supabase.from('metric_definitions').select('id').eq('user_id', userData.user.id).ilike('name', oldName).limit(1).maybeSingle();
+      if (def?.id) {
+        await supabase.from('metric_definitions').update({ name: trimmed }).eq('id', def.id);
+      } else {
+        await resolveMetricDefinition(trimmed, userData.user.id);
+      }
+    }
     const { error } = await supabase.from('metrics').update({ name: trimmed }).eq('name', oldName);
     if (error) { console.error('renameMetric:', error.message); return; }
     setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));

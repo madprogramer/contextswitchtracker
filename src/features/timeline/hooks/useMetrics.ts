@@ -18,6 +18,13 @@ export function useMetrics() {
   async function renameMetric(oldName: string, newName: string) {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
+    const { data: userData } = await supabase.auth.getUser();
+    if (userData.user) {
+      const { data: def } = await supabase.from('metric_definitions').select('id').eq('user_id', userData.user.id).ilike('name', oldName).limit(1).maybeSingle();
+      if (def?.id) {
+        await supabase.from('metric_definitions').update({ name: trimmed }).eq('id', def.id);
+      }
+    }
     const { error } = await supabase.from('metrics').update({ name: trimmed }).eq('name', oldName);
     if (error) { console.error('renameMetric:', error.message); return; }
     setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));

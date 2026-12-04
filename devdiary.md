@@ -1,3 +1,15 @@
+2026-12-04 13:55 CET
+
+[Iceman Free]: Added metric definition schema + taxonomy groundwork (tags-like baseline).
+
+- DB migration: `supabase/migrations/20261204143000_metric_definitions.sql` adds `metric_definitions` (id,user_id,name,category,color,created_at), unique per user+lower(name), RLS; adds `metrics.metric_definition_id` FK; backfills definitions from existing metric names and links rows; trigger syncs metrics.name on definition rename.
+- App: `metric_definitions` types + `useMetricDefinitions` hook; metric logging resolves/creates canonical definition and stores `metric_definition_id`; rename updates definition + metrics names.
+- UI: Metrics view has "Manage metric definitions" (rename/category taxonomy) like tags; Timeline metric picker includes definitions; Commitments objective metric name has definition datalist.
+- Kept `metrics.name` as denormalized/backcompat; objectives still link by `metric_name` text (follow-up: link by definition id, merge/alias UI).
+- Build + lint pass. User must run `supabase db push` for `20261204143000_metric_definitions.sql`.
+
+---
+
 2026-12-04 13:46 CET
 
 [Iceman Free]: Executed metrics QoL steps 1-3 (schema/taxonomy deferred per Ahmet).

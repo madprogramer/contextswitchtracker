@@ -8,6 +8,7 @@ import type { DateRange } from '@/lib/utils/date';
 import type { Event, Interruption, Metric } from '../types';
 import { useTimeline } from '../hooks/useTimeline';
 import { useTags } from '@/features/tags/hooks/useTags';
+import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
 import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
@@ -27,16 +28,23 @@ export function TimelineView() {
 
   const { entries, loading, recentMetrics, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
+  const { definitions: metricDefs } = useMetricDefinitions();
 
   // Global recent-first metric names (not limited to selected date range).
   const recentMetricNames = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const m of recentMetrics) { // already desc
-      if (!seen.has(m.name)) { seen.add(m.name); out.push(m.name); }
+      const k = m.name.trim().toLowerCase();
+      if (!seen.has(k)) { seen.add(k); out.push(m.name); }
+    }
+    // include definitions not seen recently (taxonomy)
+    for (const d of metricDefs) {
+      const k = d.name.trim().toLowerCase();
+      if (!seen.has(k)) { seen.add(k); out.push(d.name); }
     }
     return out;
-  }, [recentMetrics]);
+  }, [recentMetrics, metricDefs]);
 
   const lastMetricValue = useMemo(() => {
     const map: Record<string, number | null> = {};

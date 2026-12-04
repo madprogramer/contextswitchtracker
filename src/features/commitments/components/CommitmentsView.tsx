@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { useTags } from '@/features/tags/hooks/useTags';
+import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
 import { today } from '@/lib/utils/date';
 import { useCommitments } from '../hooks/useCommitments';
 import type { Commitment, CommitmentPeriod, CommitmentType, CommitmentUpdate, ObjectiveDirection } from '../types';
@@ -17,6 +18,7 @@ function nextWeek() {
 
 export function CommitmentsView() {
   const { tags } = useTags();
+  const { definitions: metricDefs } = useMetricDefinitions();
   const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, hoursForPeriod, objectiveStatus, needsReview } = useCommitments();
   const [tab, setTab] = useState<CommitmentType>('time_allocation');
 
@@ -165,7 +167,10 @@ export function CommitmentsView() {
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <input className="rounded border px-2 py-2 text-sm" value={metricName} onChange={(e) => setMetricName(e.target.value)} placeholder="Metric name (e.g. mood)" />
+            <input className="rounded border px-2 py-2 text-sm" list="commitment-metric-names" value={metricName} onChange={(e) => setMetricName(e.target.value)} placeholder="Metric name (e.g. mood)" />
+            <datalist id="commitment-metric-names">
+              {metricDefs.map((d) => <option key={d.id} value={d.name} />)}
+            </datalist>
             <select className="rounded border px-2 py-2 text-sm" value={direction} onChange={(e) => setDirection(e.target.value as ObjectiveDirection)}>
               <option value="above">Above</option>
               <option value="below">Below</option>
