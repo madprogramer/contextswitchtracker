@@ -276,6 +276,117 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      commitments: {
+        Row: {
+          id: string;
+          user_id: string;
+          type: 'time_allocation' | 'objective';
+          title: string;
+          status: 'active' | 'paused' | 'done';
+          tag_id: string | null;
+          period: 'day' | 'week' | null;
+          target_minutes: number | null;
+          metric_name: string | null;
+          direction: 'above' | 'below' | 'between' | null;
+          target_value: number | null;
+          range_min: number | null;
+          range_max: number | null;
+          mission: string | null;
+          starts_on: string;
+          ends_on: string | null;
+          review_on: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          type: 'time_allocation' | 'objective';
+          title: string;
+          status?: 'active' | 'paused' | 'done';
+          tag_id?: string | null;
+          period?: 'day' | 'week' | null;
+          target_minutes?: number | null;
+          metric_name?: string | null;
+          direction?: 'above' | 'below' | 'between' | null;
+          target_value?: number | null;
+          range_min?: number | null;
+          range_max?: number | null;
+          mission?: string | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          review_on?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          type?: 'time_allocation' | 'objective';
+          title?: string;
+          status?: 'active' | 'paused' | 'done';
+          tag_id?: string | null;
+          period?: 'day' | 'week' | null;
+          target_minutes?: number | null;
+          metric_name?: string | null;
+          direction?: 'above' | 'below' | 'between' | null;
+          target_value?: number | null;
+          range_min?: number | null;
+          range_max?: number | null;
+          mission?: string | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          review_on?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      commitment_time_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          commitment_id: string;
+          minutes: number;
+          logged_on: string;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          commitment_id: string;
+          minutes: number;
+          logged_on?: string;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          commitment_id?: string;
+          minutes?: number;
+          logged_on?: string;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
     };
     Views: Record<string, never>,
     Functions: Record<string, never>,

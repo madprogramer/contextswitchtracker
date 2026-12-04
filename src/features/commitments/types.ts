@@ -1,0 +1,11 @@
+import type { Database } from '@/lib/supabase/database.types';
+
+export type Commitment = Database['public']['Tables']['commitments']['Row'];
+export type CommitmentInsert = Database['public']['Tables']['commitments']['Insert'];
+export type CommitmentUpdate = Database['public']['Tables']['commitments']['Update'];
+export type CommitmentTimeLog = Database['public']['Tables']['commitment_time_logs']['Row'];
+
+export type CommitmentType = 'time_allocation' | 'objective';
+export type CommitmentStatus = 'active' | 'paused' | 'done';
+export type CommitmentPeriod = 'day' | 'week';
+export type ObjectiveDirection = 'above' | 'below' | 'between';

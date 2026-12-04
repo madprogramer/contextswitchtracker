@@ -1,3 +1,32 @@
+2026-12-05 13:17 CET
+
+Ahmet: I wonder if I can easily add in a long-term goal tracker to CST?
+
+Unlike metrics which are measured at the instant I want two type of long-term goals to track:
+
+1. Time allocation
+2. Objective
+
+Time allocation is a commitment to spend a certain amount of time per day/week on something. It should be linked with the tags system. For example, about an hour a day committed to family is a good idea, right?
+
+As for Objective, this is a date for a metric. Where we want to either go above, below, or sustain between a tolerance threshold. Objectives are linked to missions (not currently an implemented feature). So if I want to advocate for my project Data Horde and data preservation, that's a mission where I would define metrics to achieve a given Objective. 
+
+To be clear these should be easy to review, edit and adapt for the next week. Objectives should have a point where they terminate and should be readjusted. Prompting the user to do so.
+
+Do they connect to the tasks system? Yes and no.
+
+Tasks are related to things to be done, and also promises to other people. Objectives, Time Allocation and similar goals do not terminate with a single action but rather the accumulation of many small actions. So it should live 'close' to the tasks system but not necessarily interact initially.
+
+2026-12-04 13:27 CET
+
+[Beam Free]: Added v1 long-term Commitments tracker (near Tasks).
+- DB: `commitments` + `commitment_time_logs` migration (`20261204133000_commitments.sql`), DB types updated.
+- UI: `/commitments` page + nav link; supports Time allocation (tag-linked, per day/week, target minutes, manual time logging, progress bar) and Objectives (metric-linked, above/below/between target, latest metric status).
+- Review flow: review/end dates, "needs review" banner, "Adapt for next week" / mark done actions.
+- Notes: time allocation uses manual logged minutes (no event duration model yet). Build + lint pass. User must run `supabase db push`.
+
+---
+
 2026-12-02 00:50 CET
 
 [Beam Free]: Fixed metrics missing recent entries.
@@ -66,7 +95,7 @@ Also would like to be able to organize / categorize related similar tags... hmmm
 
 2026-12-01 09:10 CET
 
-[Beam Free]: Fixed heatmap infinite loop; added select-all/clear export; metric logging + Metrics view; shortcuts shown on buttons + help line. Build + lint pass.
+[Iceman Free]: Fixed heatmap infinite loop; added select-all/clear export; metric logging + Metrics view; shortcuts shown on buttons + help line. Build + lint pass.
 
 ---
 
