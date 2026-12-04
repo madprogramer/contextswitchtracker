@@ -1,3 +1,19 @@
+2026-12-04 14:45 CET
+
+[Iceman Free]: TODOs / missing pieces (backlog).
+
+- [ ] Missions: first-class entity (commitments reference mission text only). Group objectives/time allocations/tasks; mission progress view.
+- [ ] Calendar sync depth: dedupe imported ICS items by UID (persist), handle updates/deletes, expand RRULE/recurring events, optional two-way sync.
+- [ ] Task scheduling: add due date/time/priority, calendar UID linkage, better task<->calendar flow.
+- [ ] Metric taxonomy follow-through: merge/alias duplicate definitions UI; link commitments objectives by metric_definition_id (not metric_name text); bulk recategorize.
+- [ ] Time allocation accuracy: support event duration/start-end (hour-bin is approximation).
+- [ ] Data portability/safety: full export/import/backup (JSON/CSV), restore, safer destructive-delete UX.
+- [ ] UX polish: visible error toasts, search, pagination beyond fixed limits, settings page.
+- [ ] Review/reminders: commitment review reminders (automation/email/push hook), not just in-app banner.
+- [ ] Quality/ops: automated tests/CI; rate limiting/monitoring for public calendar feed token endpoint.
+
+---
+
 2026-12-04 14:35 CET
 
 [Iceman Free]: Implemented calendar import/subscribe slice 3 (external ICS calendars).
