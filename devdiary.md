@@ -1,3 +1,15 @@
+2026-12-04 14:10 CET
+
+[Iceman Free]: Implemented calendar export slice 1 (single-item .ics download).
+- Added `src/lib/utils/ics.ts` (build ICS VEVENT + browser download helper).
+- Timeline feed: export event as `.ics` (includes notes/tags; 30 min default duration).
+- Timeline interruptions: export interruption as `.ics`.
+- Tasks: export task as all-day `.ics`.
+- No secrets. Next slices (not implemented): personal calendar feed with secret token, external calendar subscription/import.
+- Build + lint pass.
+
+---
+
 2026-12-04 20:01 CET
 
 Ahmet: I think another major feature missing is that I would also like to import/export to calendar w/ CST - tasks can help with this.

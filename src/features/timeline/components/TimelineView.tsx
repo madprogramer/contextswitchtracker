@@ -9,6 +9,7 @@ import type { Event, Interruption, Metric } from '../types';
 import { useTimeline } from '../hooks/useTimeline';
 import { useTags } from '@/features/tags/hooks/useTags';
 import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
+import { buildICS, downloadICS } from '@/lib/utils/ics';
 import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
@@ -426,6 +427,18 @@ export function TimelineView() {
                     <Button variant="ghost" onClick={() => void handleCreateTaskFromEvent(entry.item as Event)} disabled={taskCreated.has(entry.item.id)} className="ml-auto">
                       {taskCreated.has(entry.item.id) ? 'task added' : '+ task'}
                     </Button>
+                    <Button variant="ghost" onClick={() => {
+                      const e = entry.item as Event;
+                      const tagsForEvent = eventTagMap[e.id] ?? [];
+                      const desc = [e.notes, tagsForEvent.length ? `Tags: ${tagsForEvent.map((t) => t.name).join(', ')}` : null].filter(Boolean).join('\n');
+                      downloadICS(`cst-event-${e.id.slice(0, 8)}`, buildICS({
+                        uid: `cst-event-${e.id}@contextswitchtracker`,
+                        title: e.title,
+                        description: desc || null,
+                        start: e.occurred_at,
+                        end: new Date(new Date(e.occurred_at).getTime() + 30 * 60 * 1000).toISOString(),
+                      }));
+                    }}>export .ics</Button>
                     <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })}>edit</Button>
                     <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>delete</Button>
                   </li>
@@ -480,7 +493,17 @@ export function TimelineView() {
                         <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
                         <span>{(entry.item as Interruption).title}</span>
                         {(entry.item as Interruption).resolved_at ? <span className="text-xs text-orange-600">(resolved)</span> : null}
-                        <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })} className="ml-auto">edit</Button>
+                        <Button variant="ghost" onClick={() => {
+                          const i = entry.item as Interruption;
+                          downloadICS(`cst-interruption-${i.id.slice(0, 8)}`, buildICS({
+                            uid: `cst-interruption-${i.id}@contextswitchtracker`,
+                            title: `[Interruption] ${i.title}`,
+                            description: i.notes ?? null,
+                            start: i.occurred_at,
+                            end: new Date(new Date(i.occurred_at).getTime() + 15 * 60 * 1000).toISOString(),
+                          }));
+                        }} className="ml-auto">export .ics</Button>
+                        <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })}>edit</Button>
                       </li>
                     );
                   })}

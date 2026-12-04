@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { buildICS, downloadICS } from '@/lib/utils/ics';
 import { useTasks } from '../hooks/useTasks';
 import type { Task } from '../types';
 
@@ -61,6 +62,15 @@ export function TasksView() {
                   <span className="flex-1">{task.title}</span>
                   {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
                   <Button type="button" variant="ghost" onClick={() => { setEditingId(task.id); setEditTitle(task.title); }}>edit</Button>
+                  <Button type="button" variant="ghost" onClick={() => {
+                    downloadICS(`cst-task-${task.id.slice(0, 8)}`, buildICS({
+                      uid: `cst-task-${task.id}@contextswitchtracker`,
+                      title: task.title,
+                      description: task.source_event_id ? `CST task (from event ${task.source_event_id})` : 'CST task',
+                      start: task.created_at,
+                      allDay: true,
+                    }));
+                  }}>export .ics</Button>
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
                     {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
                   </Button>
