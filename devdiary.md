@@ -1,3 +1,14 @@
+2026-12-04 14:20 CET
+
+[Iceman Free]: Implemented calendar export slice 2 (personal subscribable calendar feed).
+- DB migration: `supabase/migrations/20261204201500_calendar_feed.sql` adds `calendar_feeds` (per-user secret token, enabled/include flags, RLS owner-only).
+- Public route: `/api/calendar/feed/[token]` returns ICS (events/tasks/interruptions by feed settings) using server admin Supabase client. Excluded from auth proxy matcher.
+- UI: `CalendarFeedSettings` on Tasks page (create/copy URL/rotate token/toggle includes). Token URL treated as secret.
+- Secret handling: uses `SUPABASE_SERVICE_ROLE_KEY` server-side only (`src/lib/supabase/admin.ts`); `.env.local` is gitignored. Do not commit secrets.
+- Build + lint pass. User must run `supabase db push` for `20261204201500_calendar_feed.sql`.
+
+---
+
 2026-12-04 14:10 CET
 
 [Iceman Free]: Implemented calendar export slice 1 (single-item .ics download).

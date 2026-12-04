@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { buildICS, downloadICS } from '@/lib/utils/ics';
+import { CalendarFeedSettings } from '@/features/calendar/components/CalendarFeedSettings';
 import { useTasks } from '../hooks/useTasks';
 import type { Task } from '../types';
 
@@ -97,6 +98,8 @@ export function TasksView() {
           </ul>
         </details>
       )}
+
+      <CalendarFeedSettings />
     </div>
   );
 }

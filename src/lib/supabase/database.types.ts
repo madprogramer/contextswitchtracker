@@ -216,6 +216,49 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+
+      calendar_feeds: {
+        Row: {
+          id: string;
+          user_id: string;
+          token: string;
+          enabled: boolean;
+          include_events: boolean;
+          include_tasks: boolean;
+          include_interruptions: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          token?: string;
+          enabled?: boolean;
+          include_events?: boolean;
+          include_tasks?: boolean;
+          include_interruptions?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          token?: string;
+          enabled?: boolean;
+          include_events?: boolean;
+          include_tasks?: boolean;
+          include_interruptions?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       tags: {
         Row: {
           id: string;
