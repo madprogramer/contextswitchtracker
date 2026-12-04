@@ -37,6 +37,15 @@ export function useTasks() {
     if (data) setTasks((prev) => prev.map((t) => (t.id === task.id ? (data as Task) : t)));
   }
 
+  async function updateTask(id: string, title: string) {
+    const t = title.trim();
+    if (!t) return null;
+    const { data, error } = await supabase.from('tasks').update({ title: t }).eq('id', id).select().single();
+    if (error) { console.error('updateTask:', error.message); return null; }
+    if (data) setTasks((prev) => prev.map((x) => (x.id === id ? (data as Task) : x)));
+    return (data as Task) ?? null;
+  }
+
   async function removeTask(id: string) {
     await supabase.from('tasks').delete().eq('id', id);
     setTasks((prev) => prev.filter((t) => t.id !== id));
@@ -63,5 +72,5 @@ export function useTasks() {
     return data;
   }
 
-  return { tasks, loading, addTask, toggleDone, removeTask, promoteToGoal, reload: load };
+  return { tasks, loading, addTask, toggleDone, updateTask, removeTask, promoteToGoal, reload: load };
 }

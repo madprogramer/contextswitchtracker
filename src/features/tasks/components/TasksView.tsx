@@ -7,10 +7,12 @@ import { useTasks } from '../hooks/useTasks';
 import type { Task } from '../types';
 
 export function TasksView() {
-  const { tasks, loading, addTask, toggleDone, removeTask, promoteToGoal } = useTasks();
+  const { tasks, loading, addTask, toggleDone, updateTask, removeTask, promoteToGoal } = useTasks();
   const [title, setTitle] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [promoted, setPromoted] = useState<Set<string>>(new Set());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
 
   async function onAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -43,17 +45,31 @@ export function TasksView() {
       </form>
 
       <ul className="space-y-2">
-        {open.map((task) => (
-          <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2">
-            <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
-            <span className="flex-1">{task.title}</span>
-            {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
-            <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
-              {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
-            </Button>
-            <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
-          </li>
-        ))}
+        {open.map((task) => {
+          const isEditing = editingId === task.id;
+          return (
+            <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2">
+              <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
+              {isEditing ? (
+                <>
+                  <input className="flex-1 min-w-[160px] rounded border px-2 py-1 text-sm" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void (async () => { await updateTask(task.id, editTitle); setEditingId(null); })(); } if (e.key === 'Escape') setEditingId(null); }} autoFocus />
+                  <Button type="button" onClick={async () => { await updateTask(task.id, editTitle); setEditingId(null); }}>Save</Button>
+                  <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1">{task.title}</span>
+                  {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
+                  <Button type="button" variant="ghost" onClick={() => { setEditingId(task.id); setEditTitle(task.title); }}>edit</Button>
+                  <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
+                    {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
+                  </Button>
+                  <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
+                </>
+              )}
+            </li>
+          );
+        })}
         {open.length === 0 && <li className="text-gray-500 text-sm">No open tasks.</li>}
       </ul>
 

@@ -1,3 +1,12 @@
+2026-12-04 13:58 CET
+
+[Iceman Free]: Fixed tasks not editable.
+- Added `updateTask` in `src/features/tasks/hooks/useTasks.ts`.
+- Added inline edit/save/cancel (Enter/Esc) in `src/features/tasks/components/TasksView.tsx`.
+- Build + lint pass.
+
+---
+
 2026-12-04 13:55 CET
 
 [Iceman Free]: Added metric definition schema + taxonomy groundwork (tags-like baseline).
