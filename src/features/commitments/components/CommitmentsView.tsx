@@ -17,7 +17,7 @@ function nextWeek() {
 
 export function CommitmentsView() {
   const { tags } = useTags();
-  const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, logTime, minutesForPeriod, objectiveStatus, needsReview } = useCommitments();
+  const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, hoursForPeriod, objectiveStatus, needsReview } = useCommitments();
   const [tab, setTab] = useState<CommitmentType>('time_allocation');
 
   // form
@@ -25,7 +25,7 @@ export function CommitmentsView() {
   const [mission, setMission] = useState('');
   const [tagId, setTagId] = useState('');
   const [period, setPeriod] = useState<CommitmentPeriod>('week');
-  const [targetMinutes, setTargetMinutes] = useState('60');
+  const [targetHours, setTargetHours] = useState('1');
   const [metricName, setMetricName] = useState('');
   const [direction, setDirection] = useState<ObjectiveDirection>('above');
   const [targetValue, setTargetValue] = useState('');
@@ -38,7 +38,7 @@ export function CommitmentsView() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
-  const [editTargetMinutes, setEditTargetMinutes] = useState('');
+  const [editTargetHours, setEditTargetHours] = useState('');
   const [editTargetValue, setEditTargetValue] = useState('');
   const [editRangeMin, setEditRangeMin] = useState('');
   const [editRangeMax, setEditRangeMax] = useState('');
@@ -46,7 +46,6 @@ export function CommitmentsView() {
   const [editEndsOn, setEditEndsOn] = useState('');
   const [editNotes, setEditNotes] = useState('');
 
-  const [logMinutes, setLogMinutes] = useState<Record<string, string>>({});
 
   const filtered = useMemo(() => commitments.filter((c) => c.type === tab), [commitments, tab]);
 
@@ -69,7 +68,7 @@ export function CommitmentsView() {
         ...base,
         tag_id: tagId || null,
         period,
-        target_minutes: targetMinutes ? parseInt(targetMinutes, 10) : null,
+        target_minutes: targetHours ? Math.round(parseFloat(targetHours) * 60) : null,
         metric_name: null, direction: null, target_value: null, range_min: null, range_max: null,
       });
     } else {
@@ -90,7 +89,7 @@ export function CommitmentsView() {
   function startEdit(c: Commitment) {
     setEditingId(c.id);
     setEditTitle(c.title);
-    setEditTargetMinutes(c.target_minutes?.toString() ?? '');
+    setEditTargetHours(c.target_minutes != null ? String(c.target_minutes / 60) : '');
     setEditTargetValue(c.target_value?.toString() ?? '');
     setEditRangeMin(c.range_min?.toString() ?? '');
     setEditRangeMax(c.range_max?.toString() ?? '');
@@ -107,7 +106,7 @@ export function CommitmentsView() {
       notes: editNotes.trim() || null,
     };
     if (c.type === 'time_allocation') {
-      patch.target_minutes = editTargetMinutes ? parseInt(editTargetMinutes, 10) : null;
+      patch.target_minutes = editTargetHours ? Math.round(parseFloat(editTargetHours) * 60) : null;
     } else {
       if (c.direction !== 'between') patch.target_value = editTargetValue ? parseFloat(editTargetValue) : null;
       else { patch.range_min = editRangeMin ? parseFloat(editRangeMin) : null; patch.range_max = editRangeMax ? parseFloat(editRangeMax) : null; }
@@ -155,14 +154,14 @@ export function CommitmentsView() {
         {tab === 'time_allocation' ? (
           <div className="flex flex-wrap gap-2">
             <select className="rounded border px-2 py-2 text-sm" value={tagId} onChange={(e) => setTagId(e.target.value)}>
-              <option value="">Link tag (optional)</option>
+              <option value="">Link tag (required for tracking)</option>
               {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
             <select className="rounded border px-2 py-2 text-sm" value={period} onChange={(e) => setPeriod(e.target.value as CommitmentPeriod)}>
               <option value="day">Per day</option>
               <option value="week">Per week</option>
             </select>
-            <input className="rounded border px-2 py-2 text-sm w-32" type="number" min={1} value={targetMinutes} onChange={(e) => setTargetMinutes(e.target.value)} placeholder="Minutes" />
+            <input className="rounded border px-2 py-2 text-sm w-32" type="number" min={0.5} step={0.5} value={targetHours} onChange={(e) => setTargetHours(e.target.value)} placeholder="Hours" />
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -193,9 +192,9 @@ export function CommitmentsView() {
       <ul className="space-y-3">
         {filtered.map((c) => {
           const isEditing = editingId === c.id;
-          const mins = c.type === 'time_allocation' ? minutesForPeriod(c) : 0;
-          const target = c.target_minutes ?? 0;
-          const pct = target > 0 ? Math.min(100, Math.round((mins / target) * 100)) : 0;
+          const hrs = c.type === 'time_allocation' ? hoursForPeriod(c) : 0;
+          const targetHrs = (c.target_minutes ?? 0) / 60;
+          const pct = targetHrs > 0 ? Math.min(100, Math.round((hrs / targetHrs) * 100)) : 0;
           const objStatus = c.type === 'objective' ? objectiveStatus(c) : null;
           const latest = c.metric_name ? metricLatest[c.metric_name] : null;
           const due = c.status === 'active' && ((c.review_on && c.review_on <= today()) || (c.ends_on && c.ends_on <= today()));
@@ -211,17 +210,14 @@ export function CommitmentsView() {
               {c.type === 'time_allocation' ? (
                 <div className="space-y-1">
                   <p className="text-sm text-gray-700">
-                    {c.period === 'day' ? 'Daily' : 'Weekly'} target: {c.target_minutes ?? 0} min
+                    {c.period === 'day' ? 'Daily' : 'Weekly'} target: {(c.target_minutes ?? 0) / 60} hr
                     {c.tag_id ? ` · tag: ${tags.find((t) => t.id === c.tag_id)?.name ?? 'linked'}` : ''}
                   </p>
                   <div className="h-2 bg-gray-200 rounded overflow-hidden">
                     <div className="h-2 bg-green-600" style={{ width: `${pct}%` }} />
                   </div>
-                  <p className="text-xs text-gray-500">{mins} / {target} min ({pct}%) this {c.period === 'day' ? 'day' : 'week'}</p>
-                  <div className="flex gap-2 items-center flex-wrap">
-                    <input className="rounded border px-2 py-1 text-sm w-24" type="number" min={1} placeholder="Minutes" value={logMinutes[c.id] ?? ''} onChange={(e) => setLogMinutes((p) => ({ ...p, [c.id]: e.target.value }))} />
-                    <Button type="button" variant="ghost" onClick={async () => { const v = parseInt(logMinutes[c.id] ?? '', 10); if (!v) return; await logTime(c.id, v); setLogMinutes((p) => ({ ...p, [c.id]: '' })); }}>Log time</Button>
-                  </div>
+                  <p className="text-xs text-gray-500">{hrs} / {targetHrs} hr ({pct}%) this {c.period === 'day' ? 'day' : 'week'}</p>
+                  <p className="text-xs text-gray-400">Calculated from tagged events: each event counts its hour bin (e.g. 10:44 → 10:00–11:00). Multiple events in same hour = 1 hour.</p>
                 </div>
               ) : (
                 <div className="space-y-1 text-sm">
@@ -234,7 +230,7 @@ export function CommitmentsView() {
                 <div className="space-y-2 border-t pt-2">
                   <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
                   {c.type === 'time_allocation' ? (
-                    <input className="rounded border px-2 py-2 text-sm w-32" type="number" min={1} value={editTargetMinutes} onChange={(e) => setEditTargetMinutes(e.target.value)} placeholder="Target minutes" />
+                    <input className="rounded border px-2 py-2 text-sm w-32" type="number" min={0.5} step={0.5} value={editTargetHours} onChange={(e) => setEditTargetHours(e.target.value)} placeholder="Target hours" />
                   ) : c.direction !== 'between' ? (
                     <input className="rounded border px-2 py-2 text-sm w-32" type="number" value={editTargetValue} onChange={(e) => setEditTargetValue(e.target.value)} placeholder="Target" />
                   ) : (

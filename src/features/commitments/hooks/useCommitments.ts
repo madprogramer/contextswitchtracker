@@ -4,11 +4,14 @@ import { createClient } from '@/lib/supabase/client';
 import { today, toLocalDateString } from '@/lib/utils/date';
 import type { Commitment, CommitmentInsert, CommitmentTimeLog, CommitmentUpdate } from '../types';
 
+type EventRow = { id: string; occurred_at: string };
+
 export function useCommitments() {
   const supabase = createClient();
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [timeLogs, setTimeLogs] = useState<CommitmentTimeLog[]>([]);
   const [metricLatest, setMetricLatest] = useState<Record<string, number | null>>({});
+  const [tagEventHours, setTagEventHours] = useState<Record<string, string[]>>({}); // tag_id -> ["YYYY-MM-DDTHH", ...]
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -18,13 +21,33 @@ export function useCommitments() {
     since.setDate(since.getDate() - 30);
     const sinceStr = toLocalDateString(since);
 
-    const [{ data: cs }, { data: logs }] = await Promise.all([
+    const [{ data: cs }, { data: events }] = await Promise.all([
       supabase.from('commitments').select('*').order('created_at', { ascending: false }),
-      supabase.from('commitment_time_logs').select('*').gte('logged_on', sinceStr).order('logged_on', { ascending: false }),
+      supabase.from('events').select('id, occurred_at').gte('occurred_at', new Date(sinceStr + 'T00:00:00').toISOString()).order('occurred_at', { ascending: false }).limit(2000),
     ]);
     const list = (cs ?? []) as Commitment[];
     setCommitments(list);
-    setTimeLogs((logs ?? []) as CommitmentTimeLog[]);
+    setTimeLogs([]);
+
+    const evs = (events ?? []) as EventRow[];
+    const eventIds = evs.map((e) => e.id);
+    const hoursByTag: Record<string, string[]> = {};
+    if (eventIds.length > 0) {
+      const { data: links } = await supabase.from('event_tags').select('event_id, tag_id').in('event_id', eventIds);
+      const eventById = new Map(evs.map((e) => [e.id, e]));
+      for (const l of (links ?? []) as { event_id: string; tag_id: string }[]) {
+        const ev = eventById.get(l.event_id);
+        if (!ev) continue;
+        // Hour-bin: floor to local hour. A single event at 10:44 counts as the 10:00-11:00 hour.
+        // Multiple events in the same hour bin count once. Extensible later (e.g. duration weighting).
+        const d = new Date(ev.occurred_at);
+        const key = `${toLocalDateString(d)}T${String(d.getHours()).padStart(2, '0')}`;
+        (hoursByTag[l.tag_id] ??= []).push(key);
+      }
+    }
+    // dedupe
+    for (const k of Object.keys(hoursByTag)) hoursByTag[k] = Array.from(new Set(hoursByTag[k]));
+    setTagEventHours(hoursByTag);
 
     const metricNames = Array.from(new Set(list.filter((c) => c.type === 'objective' && c.metric_name).map((c) => c.metric_name as string)));
     const entries = await Promise.all(metricNames.map(async (name) => {
@@ -60,34 +83,23 @@ export function useCommitments() {
     setTimeLogs((prev) => prev.filter((l) => l.commitment_id !== id));
   }
 
-  async function logTime(commitmentId: string, minutes: number, note?: string) {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return null;
-    const { data, error } = await supabase.from('commitment_time_logs').insert({
-      user_id: userData.user.id,
-      commitment_id: commitmentId,
-      minutes,
-      logged_on: today(),
-      note: note?.trim() || null,
-    }).select().single();
-    if (error) { console.error('logTime:', error.message); return null; }
-    if (data) setTimeLogs((prev) => [data as CommitmentTimeLog, ...prev]);
-    return (data as CommitmentTimeLog) ?? null;
+  async function logTime() {
+    // Deprecated: time allocation is now computed from tagged event hour-bins.
+    return null;
   }
 
-  function minutesForPeriod(c: Commitment): number {
-    const now = new Date();
-    const from = new Date(now);
+  function hoursForPeriod(c: Commitment): number {
+    if (!c.tag_id) return 0;
+    const bins = tagEventHours[c.tag_id] ?? [];
+    const t = today();
     if (c.period === 'day') {
-      // today only
-      const t = today();
-      return timeLogs.filter((l) => l.commitment_id === c.id && l.logged_on === t).reduce((s, l) => s + l.minutes, 0);
+      return bins.filter((b) => b.startsWith(t + 'T')).length;
     }
     // week = last 7 days
+    const from = new Date();
     from.setDate(from.getDate() - 6);
     const fromStr = toLocalDateString(from);
-    const toStr = today();
-    return timeLogs.filter((l) => l.commitment_id === c.id && l.logged_on >= fromStr && l.logged_on <= toStr).reduce((s, l) => s + l.minutes, 0);
+    return bins.filter((b) => b.slice(0, 10) >= fromStr && b.slice(0, 10) <= t).length;
   }
 
   function objectiveStatus(c: Commitment): 'on_track' | 'off_track' | 'no_data' {
@@ -108,5 +120,5 @@ export function useCommitments() {
     return commitments.filter((c) => c.status === 'active' && ((c.review_on && c.review_on <= t) || (c.ends_on && c.ends_on <= t)));
   }, [commitments]);
 
-  return { commitments, timeLogs, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, logTime, minutesForPeriod, objectiveStatus, needsReview, reload: load };
+  return { commitments, timeLogs, metricLatest, tagEventHours, loading, addCommitment, updateCommitment, removeCommitment, logTime, hoursForPeriod, objectiveStatus, needsReview, reload: load };
 }

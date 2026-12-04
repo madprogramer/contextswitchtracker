@@ -1,3 +1,11 @@
+2026-12-04 13:30 CET
+
+[Iceman Free]: Updated time allocation commitments to auto-calculate from tagged event hour-bins (no manual minute logging).
+- Progress = count of distinct local hour bins containing >=1 tagged event in period (day/week). Example: 10:44 => 10:00-11:00 bin; 10:44 + 10:36 => still 1 bin.
+- UI now inputs target hours; shows computed hours/target and documents binning rule. Extensible later (e.g. duration weighting, finer bins).
+- Hook computes bins from `events` + `event_tags`. Build + lint pass.
+
+---
 2026-12-05 13:17 CET
 
 Ahmet: I wonder if I can easily add in a long-term goal tracker to CST?
