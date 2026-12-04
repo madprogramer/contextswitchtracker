@@ -70,6 +70,28 @@ export function MetricsView() {
 
   const active = selected || (names.length ? names[0] : '');
 
+  const defByLower = useMemo(() => {
+    const m: Record<string, { category: string | null; name: string }> = {};
+    for (const d of definitions) m[d.name.trim().toLowerCase()] = d;
+    return m;
+  }, [definitions]);
+
+  const activeDef = defByLower[active.trim().toLowerCase()];
+
+  const groupedNames = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const n of names) {
+      const cat = defByLower[n.trim().toLowerCase()]?.category?.trim() || 'Uncategorized';
+      (groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(n);
+    }
+    // stable order: categorized first, Uncategorized last
+    return Array.from(groups.entries()).sort((a, b) => {
+      if (a[0] === 'Uncategorized') return 1;
+      if (b[0] === 'Uncategorized') return -1;
+      return a[0].localeCompare(b[0]);
+    });
+  }, [names, defByLower]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync cutoff to current time when range/metric changes
     setNow(Date.now());
@@ -194,10 +216,13 @@ export function MetricsView() {
             }}
             className="rounded border px-2 py-1 text-sm"
           >
-            {names.map((n) => (
-              <option key={n} value={n}>{n}</option>
+            {groupedNames.length <= 1 ? names.map((n) => <option key={n} value={n}>{n}</option>) : groupedNames.map(([cat, items]) => (
+              <optgroup key={cat} label={cat}>
+                {items.map((n) => <option key={n} value={n}>{n}</option>)}
+              </optgroup>
             ))}
           </select>
+          {activeDef?.category && <span className="text-xs rounded bg-gray-100 px-2 py-1 text-gray-600">{activeDef.category}</span>}
           {active && !renaming && (
             <button type="button" className="text-xs underline" onClick={() => { setRenameValue(active); setRenaming(true); }}>Rename</button>
           )}

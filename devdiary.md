@@ -1,3 +1,12 @@
+2026-12-04 14:02 CET
+
+[Iceman Free]: Made metric taxonomy visible in logging/viewing.
+- Metrics view: metric selector grouped by category (optgroups) + category badge for active metric.
+- Timeline metric side panel: quick picks grouped by taxonomy category; recent metric entries show category badge.
+- Metric definition/category still managed in Metrics view (tags-like). Build + lint pass.
+
+---
+
 2026-12-04 13:58 CET
 
 [Iceman Free]: Fixed tasks not editable.

@@ -46,6 +46,25 @@ export function TimelineView() {
     return out;
   }, [recentMetrics, metricDefs]);
 
+  const metricDefByLower = useMemo(() => {
+    const m: Record<string, { category: string | null }> = {};
+    for (const d of metricDefs) m[d.name.trim().toLowerCase()] = d;
+    return m;
+  }, [metricDefs]);
+
+  const groupedMetricNames = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const n of recentMetricNames) {
+      const cat = metricDefByLower[n.trim().toLowerCase()]?.category?.trim() || 'Uncategorized';
+      (groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(n);
+    }
+    return Array.from(groups.entries()).sort((a, b) => {
+      if (a[0] === 'Uncategorized') return 1;
+      if (b[0] === 'Uncategorized') return -1;
+      return a[0].localeCompare(b[0]);
+    });
+  }, [recentMetricNames, metricDefByLower]);
+
   const lastMetricValue = useMemo(() => {
     const map: Record<string, number | null> = {};
     for (const m of recentMetrics) {
@@ -473,12 +492,17 @@ export function TimelineView() {
             {sideTab === 'metrics' && (
               <div className="space-y-2">
                 {recentMetricNames.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-xs text-gray-500">Quick (recent):</span>
-                    {recentMetricNames.slice(0, 12).map((name) => (
-                      <button key={name} type="button" onClick={() => applyPreset(name)} className={`rounded border px-2 py-0.5 text-xs hover:bg-gray-100 ${metricName === name ? 'bg-black text-white' : 'bg-white'}`} title={lastMetricValue[name] != null ? `Last: ${lastMetricValue[name]}` : undefined}>
-                        {name}{lastMetricValue[name] != null ? <span className="ml-1 opacity-70">{lastMetricValue[name]}</span> : null}
-                      </button>
+                  <div className="space-y-1">
+                    <span className="text-xs text-gray-500">Quick (recent, by taxonomy):</span>
+                    {groupedMetricNames.map(([cat, items]) => (
+                      <div key={cat} className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-gray-400 w-20 shrink-0 truncate" title={cat}>{cat}</span>
+                        {items.slice(0, 8).map((name) => (
+                          <button key={name} type="button" onClick={() => applyPreset(name)} className={`rounded border px-2 py-0.5 text-xs hover:bg-gray-100 ${metricName === name ? 'bg-black text-white' : 'bg-white'}`} title={lastMetricValue[name] != null ? `Last: ${lastMetricValue[name]}` : undefined}>
+                            {name}{lastMetricValue[name] != null ? <span className="ml-1 opacity-70">{lastMetricValue[name]}</span> : null}
+                          </button>
+                        ))}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -525,6 +549,9 @@ export function TimelineView() {
                       <li key={key} className="flex flex-wrap items-center gap-2 border-l-2 border-blue-500 pl-2 text-sm">
                         <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
                         <span>{(entry.item as Metric).name}: {(entry.item as Metric).value}</span>
+                        {metricDefByLower[(entry.item as Metric).name.trim().toLowerCase()]?.category && (
+                          <span className="text-[10px] rounded bg-gray-100 px-1.5 py-0.5 text-gray-500">{metricDefByLower[(entry.item as Metric).name.trim().toLowerCase()]?.category}</span>
+                        )}
                         <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })} className="ml-auto">edit</Button>
                         <Button variant="danger" onClick={() => removeMetric(entry.item.id)}>delete</Button>
                       </li>
