@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Metric } from '../types';
 
@@ -23,7 +23,22 @@ export function useMetrics() {
     setMetrics((prev) => prev.map((m) => (m.name === oldName ? { ...m, name: trimmed } : m)));
   }
 
-  const names = Array.from(new Set(metrics.map((m) => m.name))).sort();
+  // Recent-first: metrics are stored chronologically, so scan from end.
+  const names = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (let i = metrics.length - 1; i >= 0; i--) {
+      const n = metrics[i].name;
+      if (!seen.has(n)) { seen.add(n); out.push(n); }
+    }
+    return out;
+  }, [metrics]);
 
-  return { metrics, names, loading, renameMetric };
+  const latestByName = useMemo(() => {
+    const map: Record<string, Metric> = {};
+    for (const m of metrics) map[m.name] = m; // chronological => last wins
+    return map;
+  }, [metrics]);
+
+  return { metrics, names, loading, renameMetric, latestByName };
 }

@@ -1,3 +1,44 @@
+2026-12-04 13:46 CET
+
+[Iceman Free]: Executed metrics QoL steps 1-3 (schema/taxonomy deferred per Ahmet).
+
+- Entry (Timeline side panel): global recent-first metric names (from recent metrics, not selected range), datalist autocomplete, quick chips show last value, name kept after logging for quick re-entry, Enter submits value. Rename dropdown uses recent-first names.
+- Metrics view: defaults to most recently logged metric (recent-first names), range toggle (7d/30d/90d/all), summary stats (latest/delta/7-pt avg/min/max/points/last updated).
+- Forecast/viz: optional 7-point moving average + optional linear trend/forecast line (rough 7d/30d projection, slope shown), clearly labeled as rough signal.
+- Files: `src/features/timeline/hooks/useMetrics.ts`, `src/features/timeline/components/TimelineView.tsx`, `src/features/timeline/components/MetricsView.tsx`.
+- Build + lint pass. Next: metric schema/taxonomy (tags-like model) after design confirmation.
+
+---
+
+2026-12-04 13:44 CET
+
+[Big Pickle]: Metrics QoL/feasibility plan (recorded; steps 1-3 executed by Iceman Free below).
+
+1. Data entry / consistency (no schema change):
+- Global recent-first metric names (from most recently logged metrics, not selected date range) + default to last used.
+- Name autocomplete/datalist on metric input to reduce typos/fragmented series.
+- Normalize names on save (trim/collapse whitespace); consider case-insensitive match/suggestion to avoid `Mood` vs `mood`.
+- Quick re-log flow: keep last metric selected, show last value, one-click “log again”, Enter-to-submit.
+- Inline edit/delete in Metrics view (parity with side panel).
+
+2. Visualization (Metrics view):
+- Keep current chart but default to most recently logged metric + show last-updated time.
+- Summary strip: latest, delta vs previous, 7-point avg, min/max.
+- Range toggle: 7d / 30d / 90d / all (client-side filter).
+- Optional rolling-average overlay (7-point/7-day).
+
+3. Forecasting (basic, client-side, labeled as rough):
+- Linear trend (least-squares) projection over selected range, next 7/30 days (dashed).
+- Moving-average forecast + simple variance band.
+- Goal ETA when an Objective target exists for the metric (“at current trend reaches target around…”); require minimum N points and show weak-trend warning.
+
+Ahmet comments:
+- (1) Global recent-first metric names is good, BUT also wants rename + taxonomies (needs more design/work; likely metric definitions/taxonomy model, not just UI).
+- (2) Metrics View is okay.
+- (3) Basic forecasting is good.
+
+---
+
 2026-12-04 13:30 CET
 
 [Iceman Free]: Updated time allocation commitments to auto-calculate from tagged event hour-bins (no manual minute logging).
@@ -27,7 +68,7 @@ Tasks are related to things to be done, and also promises to other people. Objec
 
 2026-12-04 13:27 CET
 
-[Beam Free]: Added v1 long-term Commitments tracker (near Tasks).
+[Iceman Free]: Added v1 long-term Commitments tracker (near Tasks).
 - DB: `commitments` + `commitment_time_logs` migration (`20261204133000_commitments.sql`), DB types updated.
 - UI: `/commitments` page + nav link; supports Time allocation (tag-linked, per day/week, target minutes, manual time logging, progress bar) and Objectives (metric-linked, above/below/between target, latest metric status).
 - Review flow: review/end dates, "needs review" banner, "Adapt for next week" / mark done actions.

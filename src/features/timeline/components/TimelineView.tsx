@@ -28,18 +28,28 @@ export function TimelineView() {
   const { entries, loading, recentMetrics, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
 
-  const metricPresets = useMemo(() => {
+  // Global recent-first metric names (not limited to selected date range).
+  const recentMetricNames = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
-    for (const m of entries) {
-      if (m.kind !== 'metric') continue;
-      if (!seen.has(m.item.name)) { seen.add(m.item.name); out.push(m.item.name); }
+    for (const m of recentMetrics) { // already desc
+      if (!seen.has(m.name)) { seen.add(m.name); out.push(m.name); }
     }
-    return out.slice(0, 12);
-  }, [entries]);
+    return out;
+  }, [recentMetrics]);
+
+  const lastMetricValue = useMemo(() => {
+    const map: Record<string, number | null> = {};
+    for (const m of recentMetrics) {
+      if (!(m.name in map)) map[m.name] = m.value;
+    }
+    return map;
+  }, [recentMetrics]);
 
   function applyPreset(name: string) {
     setMetricName(name);
+    const v = lastMetricValue[name];
+    if (v != null && metricValue.trim() === '') setMetricValue(String(v));
   }
 
   const [eventTagMap, setEventTagMap] = useState<Record<string, Tag[]>>({});
@@ -117,10 +127,9 @@ export function TimelineView() {
   async function handleMetric() {
     if (submitting || !metricName.trim() || !metricValue.trim()) return;
     setSubmitting(true);
-    const name = metricName;
+    const name = metricName.trim();
     const value = parseFloat(metricValue);
-    setMetricName('');
-    setMetricValue('');
+    setMetricValue(''); // keep name for quick re-logging
     await addMetric(name, value);
     setSubmitting(false);
   }
@@ -455,25 +464,31 @@ export function TimelineView() {
 
             {sideTab === 'metrics' && (
               <div className="space-y-2">
-                {metricPresets.length > 0 && (
+                {recentMetricNames.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-xs text-gray-500">Quick:</span>
-                    {metricPresets.map((name) => (
-                      <button key={name} type="button" onClick={() => applyPreset(name)} className="rounded border px-2 py-0.5 text-xs bg-white hover:bg-gray-100">{name}</button>
+                    <span className="text-xs text-gray-500">Quick (recent):</span>
+                    {recentMetricNames.slice(0, 12).map((name) => (
+                      <button key={name} type="button" onClick={() => applyPreset(name)} className={`rounded border px-2 py-0.5 text-xs hover:bg-gray-100 ${metricName === name ? 'bg-black text-white' : 'bg-white'}`} title={lastMetricValue[name] != null ? `Last: ${lastMetricValue[name]}` : undefined}>
+                        {name}{lastMetricValue[name] != null ? <span className="ml-1 opacity-70">{lastMetricValue[name]}</span> : null}
+                      </button>
                     ))}
                   </div>
                 )}
                 <div className="flex gap-2 flex-wrap">
-                  <input value={metricName} onChange={(e) => setMetricName(e.target.value)} placeholder="Metric name" className="flex-1 min-w-[100px] rounded border px-2 py-1 text-sm" disabled={submitting} />
-                  <input type="number" value={metricValue} onChange={(e) => setMetricValue(e.target.value)} placeholder="Value" className="w-20 rounded border px-2 py-1 text-sm" disabled={submitting} />
+                  <input list="metric-name-suggestions" value={metricName} onChange={(e) => setMetricName(e.target.value)} placeholder="Metric name" className="flex-1 min-w-[100px] rounded border px-2 py-1 text-sm" disabled={submitting} />
+                  <datalist id="metric-name-suggestions">
+                    {recentMetricNames.map((n) => <option key={n} value={n} />)}
+                  </datalist>
+                  <input type="number" step="any" value={metricValue} onChange={(e) => setMetricValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleMetric(); } }} placeholder="Value" className="w-20 rounded border px-2 py-1 text-sm" disabled={submitting} />
                   <Button type="button" onClick={handleMetric} disabled={submitting || !metricName.trim() || !metricValue.trim()}>Log</Button>
                 </div>
+                <p className="text-xs text-gray-400">Name stays after logging for quick re-entry. Recent names are global.</p>
                 <details className="text-xs">
                   <summary className="cursor-pointer text-gray-500">Rename metric</summary>
                   <div className="flex gap-2 flex-wrap mt-2">
                     <select className="rounded border px-2 py-1 text-xs" value={metricRenameFrom} onChange={(e) => setMetricRenameFrom(e.target.value)}>
                       <option value="">Select metric…</option>
-                      {Array.from(new Set(metricEntries.map((e) => (e.item as Metric).name))).sort().map((n) => <option key={n} value={n}>{n}</option>)}
+                      {recentMetricNames.map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                     <input className="rounded border px-2 py-1 text-xs flex-1 min-w-[80px]" placeholder="New name" value={metricRenameTo} onChange={(e) => setMetricRenameTo(e.target.value)} />
                     <Button type="button" variant="ghost" onClick={async () => { await renameMetric(metricRenameFrom, metricRenameTo); setMetricRenameFrom(''); setMetricRenameTo(''); }} disabled={!metricRenameFrom || !metricRenameTo.trim()}>Rename</Button>
