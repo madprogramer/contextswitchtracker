@@ -1,3 +1,21 @@
+2026-12-04 20:01 CET
+
+Ahmet: I think another major feature missing is that I would also like to import/export to calendar w/ CST - tasks can help with this.
+
+Import: I should be able to subscribe to calendars to follow what events I have.
+
+I should be able to export either single events to calendar and/or maintain a calendar feed.
+
+---
+
+2026-12-04 20:01 CET
+
+Ahmet: I think another major feature missing is that I would also like to import/export to calendar w/ CST - tasks can help with this.
+
+Import: I should be able to subscribe to calendars to follow what events I have.
+
+I should be able to export either single events to calendar and/or maintain a calendar feed.
+
 2026-12-04 14:02 CET
 
 [Iceman Free]: Made metric taxonomy visible in logging/viewing.
