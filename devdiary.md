@@ -1,3 +1,14 @@
+2026-12-05 17:12 CET
+
+[Iceman Free]: Started CI/CD (CI first).
+- Added GitHub Actions CI workflow `.github/workflows/ci.yml` (PR/push to main): npm ci, lint, typecheck, build.
+- Added `.nvmrc` (Node 22) and `typecheck` script (`tsc --noEmit`).
+- CI uses placeholder NEXT_PUBLIC_SUPABASE_* values only (no real secrets; SUPABASE_SERVICE_ROLE_KEY not used).
+- Verified locally: lint/typecheck/build pass with placeholders.
+- CD/migration automation still pending (target decision needed).
+
+---
+
 2026-12-05 17:08 CET
 
 [Iceman Free]: CI/CD setup - brief requirements analysis.
