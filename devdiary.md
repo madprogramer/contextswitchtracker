@@ -1,3 +1,30 @@
+2026-12-05 17:08 CET
+
+[Iceman Free]: CI/CD setup - brief requirements analysis.
+
+Current state:
+- No CI/CD: no `.github/workflows/`, no Dockerfile/vercel config, no test script. Scripts: dev/build/start/lint only.
+- Local-first (no Vercel deploy noted earlier). Supabase migrations manual (`supabase db push`).
+- Secrets/env: NEXT_PUBLIC_SUPABASE_URL/ANON_KEY + server-only SUPABASE_SERVICE_ROLE_KEY (needed by calendar feed runtime). `.env.local` gitignored.
+
+CI (minimum, recommended first):
+- GitHub Actions on PR/push to main: `npm ci` -> `npm run lint` -> `npm run build` (add `tsc --noEmit` script later).
+- Pin Node LTS (`.nvmrc`/engines); local is v25.8.0.
+- CI env: safe NEXT_PUBLIC_* for build; never expose SUPABASE_SERVICE_ROLE_KEY to CI.
+- Add tests later (currently none).
+
+CD (decision needed):
+- A) local-only: CI only.
+- B) Vercel/hosted Next: deploy main with runtime secrets.
+- C) self-hosted/Docker: Dockerfile + image deploy.
+
+Supabase migrations:
+- Separate gated step (`supabase db push`) with Supabase CLI + token/project ref secrets; review RLS/secret-bearing migrations.
+
+Risks/gaps: no tests, no rate limiting/monitoring on public token feed endpoint, node version drift, secret handling.
+
+---
+
 2026-12-04 14:45 CET
 
 [Iceman Free]: TODOs / missing pieces (backlog).
