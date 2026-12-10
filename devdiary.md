@@ -1,3 +1,7 @@
+2026-12-10 17:34 CET
+
+Ahmet: Goals should also respect the CalDav standard like tasks BUT ALSO EXTEND! Because we have the falsifiability criteria etc. This is a FUTURE CONCERN. To later be addressed.
+
 2026-12-10 17:29 CET
 
 Ahmet: Let's update tasks to match the CalDav standard. We will resolve any concerns about updating previous issues.
