@@ -1,3 +1,42 @@
+2026-12-10 17:01 CET
+
+Ahmet: Idea, I want to be able to import tasks from Trello, Vikunja etc. If there were a standard for this that task might be very easy- as well as exporting out. I will investigate this possibility and if non-existent maybe that's worth creating a second project out of.
+
+For now, make a plan and please add to devdiary.md this is probably a long-term goal.
+
+[DeepSeek V4.1 Flash Free]: Long-term goal — task interoperability (import/export). Plan only; no code changed.
+
+**Landscape (checked 2026-12)**
+- There is **no single cross-app "task interchange standard"**. The closest are:
+  - **iCalendar VTODO (RFC 5545)** — the de-facto task format. Used by Vikunja (CalDAV, still alpha), Nextcloud Tasks, Tasks.org, Apple Reminders, Thunderbird, 2Do, DAVx5. Properties: `SUMMARY`, `DESCRIPTION`, `DUE`, `PRIORITY`, `STATUS`, `COMPLETED`, `PERCENT-COMPLETE`, `CATEGORIES`, `RELATED-TO;RELTYPE=PARENT`, `UID`, `SEQUENCE`.
+  - **CalDAV (RFC 4791)** — the sync protocol around VTODO: collections = projects/lists, ETags + `sync-token` for deltas. The only realistic path to true two-way sync.
+  - **todo.txt** — one line per task (`(A)`, `@context`, `+project`, `due:`, `x 2026-01-01`). Trivial to parse, lossy, but very durable.
+  - **CSV** — universal container, vendor-specific columns.
+- Vendor-specific: **Trello** has no open standard (JSON board export without auth + REST API with key/token; lists ≈ statuses, labels = tags, checklists = subtasks). **Vikunja** has REST + CalDAV. Todoist / Microsoft To Do / Google Tasks / Jira are proprietary APIs only.
+
+**Recommendation: canonical model + adapters, not one "universal" file**
+- Grow the CST task model slightly (notes, due date, priority, completed_at, list/project, labels, parent/subtasks, position, `origin` + `origin_ref`, stable `uid`) and treat every external format as a projection:
+  - CST ↔ VTODO (lossless-ish), CST ↔ todo.txt (lossy), CST ↔ CSV (mapped), later CST ↔ CalDAV collections, CST ← Trello/Vikunja REST.
+- Why VTODO first: `src/lib/utils/ics.ts` / `ics-parse.ts` already handle iCalendar escaping, folding and parsing for events; VTODO reuses that machinery.
+- Existing **JSON export** (`/api/export/<token>`) already gives "get data out for AI"; task interop is about *round-trippable, vendor-shaped* formats.
+
+**Phases**
+1. **Model** (1 migration): add `notes`, `due_at`, `priority`, `completed_at`, `uid` (unique per user), `source`/`source_ref`, `parent_id`, `list_id` to `tasks`; add `task_lists`; decide labels (reuse tags vs `text[]`). Keep `done` for compatibility.
+2. **Export** (small): single-task `.ics` VTODO + bulk VTODO file, todo.txt, CSV. Wire into Tasks view and the token endpoint (`?format=ics|todotxt|csv`).
+3. **Import** (medium): paste/upload → parse VTODO / todo.txt / CSV → preview with column/field mapping → dedupe by `uid` (fallback: normalized title + date) → insert. Must be idempotent (re-import ≠ duplicates).
+4. **CalDAV client** (large): server URL + username + app token (encrypted at rest, server-side only), PROPFIND discovery, sync-token deltas, ETags + `If-Match` write-back, explicit conflict policy. Unlocks Vikunja, Nextcloud, Tasks.org, Fastmail.
+5. **Vendor importers** (medium each): Trello board JSON first (no auth, safest), then Trello REST, Vikunja REST, later Todoist/Notion on demand.
+6. **Possible second project**: a standalone interop service/CLI (like `todo-bridge`) exporting the same schema + VTODO/todo.txt/CSV adapters and round-trip fixtures. Realistic differentiator is a *lossless superset* (subtasks, checklists, recurrence, time logs) with lossy projections — not another JSON dialect.
+
+**Risks / constraints**
+- Credentials: Trello/CalDAV tokens and app passwords are secrets; store encrypted (needs an env key), never send to CI, never expose to the browser.
+- ICS handling: `RRULE` recurrence, `DUE;TZID` vs `VALUE=DATE`, alarms — preserve dates/timezones, drop what CST can't model yet.
+- Two-way sync is the hard part: deletes/tombstones, conflict resolution, offline queue, rate limits. **Import-only first** (copy into CST, no sync), consistent with the existing calendar-import decision.
+- Dedupe + idempotency must land before any write-back.
+- Subtasks: Trello checklists → tasks; needs `parent_id` decided up front, otherwise imports flatten irreversibly.
+
+**Next step when picked up:** VTODO export + import round-trip (~1 session on top of existing ICS helpers), then read-only CalDAV. Revisit once Ahmet's standard investigation concludes — if no standard emerges, the standalone converter project in phase 6 is the natural fork.
+
 2026-12-10 16:57 CET
 
 Ahmet: Can we export information for AI/data-processing. This could be data export or an mcp server or something else idk, but like interactable after having collected the schedule data on CST? Let's start with an MVP and build on that.
