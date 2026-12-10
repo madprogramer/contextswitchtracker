@@ -8,6 +8,12 @@ const OUTCOME_STYLES: Record<CommitmentOutcome, string> = {
   no_data: 'bg-gray-100 text-gray-500',
 };
 
+const OUTCOME_DOT: Record<CommitmentOutcome, string> = {
+  satisfied: 'bg-green-500',
+  broken: 'bg-red-500',
+  no_data: 'bg-gray-300',
+};
+
 const OUTCOME_LABEL: Record<CommitmentOutcome, string> = {
   satisfied: 'satisfied',
   broken: 'broken',
@@ -22,6 +28,10 @@ function formatValue(c: Commitment, h: CommitmentHistory) {
   }
   if (h.metric_value != null) return `${c.metric_name ?? 'metric'} = ${h.metric_value}`;
   return 'no metric';
+}
+
+function formatDay(date: string) {
+  return new Date(date + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function formatChangeValue(value: unknown) {
@@ -49,7 +59,6 @@ export function CommitmentHistoryPanel({
   const satisfied = history.filter((h) => h.outcome === 'satisfied').length;
   const broken = history.filter((h) => h.outcome === 'broken').length;
   const noData = history.filter((h) => h.outcome === 'no_data').length;
-  const recent = history.slice(0, 30);
 
   return (
     <details className="rounded border bg-white/60 p-2 text-sm">
@@ -59,17 +68,27 @@ export function CommitmentHistoryPanel({
       </summary>
 
       <div className="mt-2 space-y-3">
-        <ul className="space-y-1">
-          {recent.map((h) => (
-            <li key={`${h.commitment_id}-${h.date}`} className="flex flex-wrap items-center gap-2">
-              <span className="w-24 text-xs text-gray-500">{h.date}</span>
-              <span className="flex-1 min-w-[120px] text-xs">{formatValue(commitment, h)}</span>
-              <span className={`rounded px-2 py-0.5 text-xs ${OUTCOME_STYLES[h.outcome]}`}>{OUTCOME_LABEL[h.outcome]}</span>
-            </li>
-          ))}
-          {recent.length === 0 && <li className="text-xs text-gray-500">No daily history yet. It fills in as days pass.</li>}
-        </ul>
-        {history.length > recent.length && <p className="text-xs text-gray-400">Showing latest {recent.length} of {history.length} days.</p>}
+        {history.length === 0 ? (
+          <p className="text-xs text-gray-500">No daily history yet. It fills in as days pass.</p>
+        ) : (
+          <div className="max-h-72 overflow-auto">
+            <ol className="relative ml-2 space-y-2 border-l-2 border-gray-200 pl-4">
+              {history.map((h) => (
+                <li key={`${h.commitment_id}-${h.date}`} className="relative">
+                  <span className={`absolute -left-[21px] top-2 h-2 w-2 rounded-full ring-2 ring-white ${OUTCOME_DOT[h.outcome]}`} />
+                  <div className="flex flex-wrap items-center gap-2 rounded border bg-white px-2 py-1">
+                    <span className="w-24 shrink-0 text-xs text-gray-500">{formatDay(h.date)}</span>
+                    <span className="flex-1 min-w-[120px] text-xs">{formatValue(commitment, h)}</span>
+                    <span className={`rounded px-2 py-0.5 text-xs ${OUTCOME_STYLES[h.outcome]}`}>{OUTCOME_LABEL[h.outcome]}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        {commitment.type === 'objective' && (
+          <p className="text-[11px] text-gray-400">Values carry forward from the last observation until a new one is logged.</p>
+        )}
 
         {revisions.length > 0 && (
           <div className="border-t pt-2">

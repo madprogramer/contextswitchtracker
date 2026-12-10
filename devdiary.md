@@ -1,3 +1,14 @@
+
+2026-12-10 15:53 CET
+
+Ahmet: Re: behaviour, I would like a timeline view like the log view for History (daily). Instead of (no data) use last observation carried forward.
+
+[DeepSeek V4.1 Flash Free]: Commitment history is now a timeline log + LOCF objectives.
+- History panel renders as a vertical timeline (date dot coloured by outcome, card per day: date · value/target · satisfied|broken|no data), newest first, inside a scrollable area — same visual language as the timeline feed instead of a dense table.
+- Objectives now use last observation carried forward: the newest metric value on or before each day is used, seeded with the last observation before the 90-day window, so a metric logged once keeps evaluating on later days instead of (no data).
+- Stored history rows are re-evaluated on load when the LOCF value/outcome changes, while the target snapshot recorded on that day is preserved (so historical rows still reflect the target in effect then).
+- Time allocations unchanged (distinct tagged hour bins; weekly = rolling 7 days). Lint/typecheck/build pass.
+
 2026-12-10 15:45 CET
 
 Ahmet: Commitments are a bit weird, they should have a history function to see objectives, metrics etc. and how they were updated over time. Indication of target satisfied/broken is also valuable. Preferred granularity is daily.

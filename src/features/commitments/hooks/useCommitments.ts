@@ -79,32 +79,52 @@ export function useCommitments() {
     }
     setTagDayHours(tagHours);
 
-    // Metric history over the same window, plus latest overall value per metric.
+    // Metric history over the same window (as-of lookup), plus latest overall value per metric.
     const metricNames = Array.from(new Set(list.filter((c) => c.type === 'objective' && c.metric_name).map((c) => c.metric_name as string)));
-    let metricDays: Record<string, Record<string, number>> = {};
+    const metricPoints: Record<string, { date: string; value: number }[]> = {};
+    const metricCarryIn: Record<string, number | null> = {};
     if (metricNames.length > 0) {
-      const [{ data: mh }, latest] = await Promise.all([
+      const [{ data: mh }, latest, before] = await Promise.all([
         supabase.from('metrics').select('name, value, recorded_at').in('name', metricNames).gte('recorded_at', sinceIso).order('recorded_at', { ascending: true }).limit(5000),
         Promise.all(metricNames.map(async (name) => {
           const { data } = await supabase.from('metrics').select('value').eq('name', name).order('recorded_at', { ascending: false }).limit(1);
           const v = (data?.[0] as { value: number | null } | undefined)?.value ?? null;
           return [name, v] as const;
         })),
+        Promise.all(metricNames.map(async (name) => {
+          // Seed for days before the window: last observation before it (LOCF).
+          const { data } = await supabase.from('metrics').select('value').eq('name', name).lt('recorded_at', sinceIso).order('recorded_at', { ascending: false }).limit(1);
+          const v = (data?.[0] as { value: number | null } | undefined)?.value ?? null;
+          return [name, v] as const;
+        })),
       ]);
-      const byDay: Record<string, Record<string, number>> = {};
       for (const m of (mh ?? []) as MetricRow[]) {
         if (m.value == null) continue;
-        const date = toLocalDateString(new Date(m.recorded_at));
-        (byDay[m.name] ??= {})[date] = m.value; // ascending => last value of day wins
+        (metricPoints[m.name] ??= []).push({ date: toLocalDateString(new Date(m.recorded_at)), value: m.value });
       }
-      metricDays = byDay;
+      for (const [name, v] of before) metricCarryIn[name] = v;
       setMetricLatest(Object.fromEntries(latest));
     } else {
       setMetricLatest({});
     }
 
-    // Fill missing daily history + refresh today's row.
-    const existing = new Set(((hist ?? []) as CommitmentHistory[]).map((h) => `${h.commitment_id}|${h.date}`));
+    // Last observation carried forward: newest value on/before the given date.
+    const valueAsOf = (name: string, date: string): number | null => {
+      const pts = metricPoints[name] ?? [];
+      let lo = 0;
+      let hi = pts.length - 1;
+      let found: number | null = null;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (pts[mid].date <= date) { found = pts[mid].value; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      return found ?? metricCarryIn[name] ?? null;
+    };
+
+    // Fill/refresh daily history. Recompute outcomes so LOCF corrections apply to stored rows,
+    // but keep the target snapshot recorded on the original day.
+    const existingMap = new Map(((hist ?? []) as CommitmentHistory[]).map((h) => [`${h.commitment_id}|${h.date}`, h]));
     const t = today();
     const rows: CommitmentHistory[] = [];
     for (const c of list) {
@@ -113,14 +133,25 @@ export function useCommitments() {
       let guard = 0;
       while (date <= t && guard < HISTORY_DAYS + 1) {
         const key = `${c.id}|${date}`;
-        if (!existing.has(key) || date === t) {
-          const row = evaluateDay(c, date, tagHours, metricDays);
+        const prev = existingMap.get(key);
+        const row = evaluateDay(c, date, tagHours, valueAsOf);
+        const changed = !prev
+          || date === t
+          || prev.outcome !== row.outcome
+          || prev.metric_value !== row.metric_value
+          || prev.progress_minutes !== row.progress_minutes;
+        if (changed) {
           rows.push({
+            ...row,
+            // Preserve the target snapshot recorded on that day.
+            target_minutes: prev ? prev.target_minutes : row.target_minutes,
+            target_value: prev ? prev.target_value : row.target_value,
+            range_min: prev ? prev.range_min : row.range_min,
+            range_max: prev ? prev.range_max : row.range_max,
             id: `${c.id}-${date}`,
             user_id: userId,
-            created_at: new Date().toISOString(),
+            created_at: prev?.created_at ?? new Date().toISOString(),
             updated_at: new Date().toISOString(),
-            ...row,
           });
         }
         date = shiftDate(date, 1);
@@ -286,7 +317,7 @@ function evaluateDay(
   c: Commitment,
   date: string,
   tagDayHours: Record<string, Record<string, number>>,
-  metricByDay: Record<string, Record<string, number>>,
+  valueAsOf: (name: string, date: string) => number | null,
 ): Omit<CommitmentHistory, 'id' | 'user_id' | 'created_at' | 'updated_at'> {
   if (c.type === 'time_allocation') {
     const byDay = c.tag_id ? tagDayHours[c.tag_id] ?? {} : {};
@@ -311,7 +342,8 @@ function evaluateDay(
     };
   }
 
-  const value = c.metric_name ? metricByDay[c.metric_name]?.[date] : undefined;
+  // Last observation carried forward: use the newest metric value on/before this day.
+  const value = c.metric_name ? valueAsOf(c.metric_name, date) : null;
   const outcome: CommitmentOutcome = value == null ? 'no_data' : evaluateObjective(c, value);
   return {
     commitment_id: c.id,
