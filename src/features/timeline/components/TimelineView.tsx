@@ -15,6 +15,19 @@ import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
 import { CalendarSubscriptions } from '@/features/calendar/components/CalendarSubscriptions';
 
+/**
+ * Picks inline `#tags` out of free text (must start a word, so URL fragments
+ * like `example.com#anchor` are ignored). Case-insensitive, de-duplicated.
+ */
+function parseHashTags(text: string): string[] {
+  const out: string[] = [];
+  for (const match of text.matchAll(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu)) {
+    const name = match[1];
+    if (!out.some((x) => x.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  return out;
+}
+
 export function TimelineView() {
   const supabase = createClient();
   const [range, setRange] = useState<DateRange>('today');
@@ -83,6 +96,7 @@ export function TimelineView() {
   const [eventTagMap, setEventTagMap] = useState<Record<string, Tag[]>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [tagFilter, setTagFilter] = useState<Set<string>>(new Set());
+  const [pendingTagIds, setPendingTagIds] = useState<Set<string>>(new Set());
   const [textFilter, setTextFilter] = useState('');
   const [newTagName, setNewTagName] = useState('');
   const [newTagCategory, setNewTagCategory] = useState('');
@@ -150,8 +164,45 @@ export function TimelineView() {
     setSubmitting(true);
     const saved = text;
     setText('');
-    await addEvent(saved);
+    const event = await addEvent(saved);
+    if (event) await applyTagsToNewEvent(event, saved);
     setSubmitting(false);
+  }
+
+  /** Tags picked above + inline #tokens (auto-created when new). */
+  async function applyTagsToNewEvent(event: Event, rawText: string) {
+    const resolved: Tag[] = [];
+    const seen = new Set<string>();
+
+    for (const id of pendingTagIds) {
+      const t = tags.find((x) => x.id === id);
+      if (t && !seen.has(t.id)) {
+        seen.add(t.id);
+        resolved.push(t);
+      }
+    }
+
+    for (const token of parseHashTags(rawText)) {
+      const existing = tags.find((t) => t.name.toLowerCase() === token.toLowerCase());
+      if (existing) {
+        if (!seen.has(existing.id)) {
+          seen.add(existing.id);
+          resolved.push(existing);
+        }
+        continue;
+      }
+      const created = await createTag(token);
+      if (created && !seen.has(created.id)) {
+        seen.add(created.id);
+        resolved.push(created);
+      }
+    }
+
+    for (const t of resolved) await attachTag(event.id, t.id);
+    if (resolved.length > 0) {
+      setEventTagMap((prev) => ({ ...prev, [event.id]: resolved }));
+    }
+    if (pendingTagIds.size > 0) setPendingTagIds(new Set());
   }
 
   async function handleInterruption() {
@@ -198,6 +249,15 @@ export function TimelineView() {
 
   function toggleTagFilter(tagId: string) {
     setTagFilter((prev) => {
+      const next = new Set(prev);
+      if (next.has(tagId)) next.delete(tagId);
+      else next.add(tagId);
+      return next;
+    });
+  }
+
+  function togglePendingTag(tagId: string) {
+    setPendingTagIds((prev) => {
       const next = new Set(prev);
       if (next.has(tagId)) next.delete(tagId);
       else next.add(tagId);
@@ -381,13 +441,35 @@ export function TimelineView() {
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onKeyDown}
                 disabled={submitting}
-                placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line"
+                placeholder="Type here… Enter = event, Ctrl/Cmd+Enter = interruption, Shift+Enter = new line. Use #tag to tag it."
               />
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-xs text-gray-500 mr-1">Tag next event:</span>
+                {tags.length === 0 && (
+                  <span className="text-xs text-gray-400">no tags yet — type #tag in the text to create one</span>
+                )}
+                {tags.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => togglePendingTag(t.id)}
+                    title={t.category ?? undefined}
+                    className={`rounded border px-2 py-0.5 text-xs ${pendingTagIds.has(t.id) ? 'bg-black text-white' : 'bg-white'}`}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+                {pendingTagIds.size > 0 && (
+                  <button type="button" onClick={() => setPendingTagIds(new Set())} className="text-xs underline text-gray-500">
+                    clear
+                  </button>
+                )}
+              </div>
               <div className="flex gap-2">
                 <Button type="button" onClick={handleEvent} disabled={submitting || !text.trim()}>Add event (Enter)</Button>
                 <Button type="button" variant="ghost" onClick={handleInterruption} disabled={submitting || !text.trim()}>Add interruption (Ctrl/Cmd+Enter)</Button>
               </div>
-              <p className="text-xs text-gray-500">Shortcuts: Enter = event · Ctrl/Cmd+Enter = interruption · Ctrl/Cmd+Shift+Enter = metric · Shift+Enter = new line</p>
+              <p className="text-xs text-gray-500">Shortcuts: Enter = event · Ctrl/Cmd+Enter = interruption · Ctrl/Cmd+Shift+Enter = metric · Shift+Enter = new line. Selected tags and any <code>#tag</code> in the text are attached to the new event.</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 rounded border bg-gray-50 p-2">

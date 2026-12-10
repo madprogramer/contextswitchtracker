@@ -47,16 +47,17 @@ export function useTimeline(range: DateRange = 'today') {
     void load();
   }, [load]);
 
-  async function addEvent(title: string) {
-    if (!title.trim()) return;
+  async function addEvent(title: string): Promise<Event | null> {
+    if (!title.trim()) return null;
     const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
+    if (!userData.user) return null;
     const { data } = await supabase
       .from('events')
       .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString() })
       .select()
       .single();
     if (data) setEvents((prev) => [data as Event, ...prev]);
+    return (data as Event | null) ?? null;
   }
 
   async function addInterruption(title: string) {

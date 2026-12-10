@@ -1,3 +1,16 @@
+2026-12-10 17:16 CET
+
+Ahmet: Any possibility to tag while adding event instead of tagging afterwards?
+
+[DeepSeek V4.1 Flash Free]: Tags can now be attached at creation time, two ways.
+- Chip picker under the composer: "Tag next event:" toggles any tag (click to select, black = active, `clear` to reset). Selected tags are attached to the event when it is added and then cleared, so they don't leak into the next entry.
+- Inline `#tag` tokens in the text are parsed on submit (must start a word, so `example.com#anchor` is ignored; case-insensitive, de-duplicated). Existing tags match by name; unknown ones are created on the fly, then attached.
+- `useTimeline.addEvent` now returns the inserted event so the tags can be linked immediately; `eventTagMap` is updated optimistically for that event.
+- Interruptions/metrics stay untaggable (unchanged). Placeholder + shortcut hint mention `#tag`.
+- No schema change (`event_tags` already existed). Lint/typecheck/build pass.
+
+---
+
 2026-12-10 17:05 CET
 
 Ahmet: Is there any project whose goal is to bring standards together? Like between iCalendar VTODO and CalDAV? If that doesn't exist, please indicate in the diary
