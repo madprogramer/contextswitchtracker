@@ -3,7 +3,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
-import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime } from '@/lib/utils/date';
+import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime, formatStamp } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import type { Event, Interruption, Metric } from '../types';
 import { useTimeline } from '../hooks/useTimeline';
@@ -26,7 +26,6 @@ export function TimelineView() {
   const [metricValue, setMetricValue] = useState('');
   const [metricRenameFrom, setMetricRenameFrom] = useState('');
   const [metricRenameTo, setMetricRenameTo] = useState('');
-  const formatTime = (v: string) => new Date(v).toLocaleTimeString();
 
   const { entries, loading, recentMetrics, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
@@ -84,6 +83,7 @@ export function TimelineView() {
   const [eventTagMap, setEventTagMap] = useState<Record<string, Tag[]>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [tagFilter, setTagFilter] = useState<Set<string>>(new Set());
+  const [textFilter, setTextFilter] = useState('');
   const [newTagName, setNewTagName] = useState('');
   const [newTagCategory, setNewTagCategory] = useState('');
   const [editingTagCats, setEditingTagCats] = useState(false);
@@ -98,12 +98,22 @@ export function TimelineView() {
   const [showExport, setShowExport] = useState(false);
   const [taskCreated, setTaskCreated] = useState<Set<string>>(new Set());
 
-  const eventEntries = useMemo(() => entries.filter((e) => {
-    if (e.kind !== 'event') return false;
-    if (tagFilter.size === 0) return true;
-    const t = eventTagMap[e.item.id] ?? [];
-    return t.some((tag) => tagFilter.has(tag.id));
-  }), [entries, tagFilter, eventTagMap]);
+  const eventEntries = useMemo(() => {
+    const query = textFilter.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (e.kind !== 'event') return false;
+      if (tagFilter.size > 0) {
+        const t = eventTagMap[e.item.id] ?? [];
+        if (!t.some((tag) => tagFilter.has(tag.id))) return false;
+      }
+      if (query) {
+        const ev = e.item as Event;
+        const haystack = `${ev.title}\n${ev.notes ?? ''}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [entries, tagFilter, textFilter, eventTagMap]);
   const interruptionEntries = useMemo(() => entries.filter((e) => e.kind === 'interruption'), [entries]);
   const metricEntries = useMemo(() => recentMetrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })), [recentMetrics]);
 
@@ -235,8 +245,11 @@ export function TimelineView() {
         .map((e) => {
           const t = eventTagMap[e.item.id] ?? [];
           const tagStr = t.length ? ' ' + t.map((x) => `#${x.name}`).join(' ') : '';
-          const notes = (e.item as Event).notes ? `\n  > ${(e.item as Event).notes}` : '';
-          return `- **${formatTime(e.at)}** ${(e.item as Event).title}${tagStr}${notes}`;
+          const noteText = (e.item as Event).notes;
+          const notes = noteText
+            ? '\n' + noteText.split('\n').map((line) => `  > ${line}`).join('\n')
+            : '';
+          return `- **${formatStamp(e.at)}** ${(e.item as Event).title}${tagStr}${notes}`;
         })
         .join('\n');
     } else {
@@ -244,7 +257,11 @@ export function TimelineView() {
         .map((e) => {
           const t = eventTagMap[e.item.id] ?? [];
           const tagStr = t.length ? ` [${t.map((x) => x.name).join(', ')}]` : '';
-          return `${formatTime(e.at)} ${(e.item as Event).title}${tagStr}`;
+          const noteText = (e.item as Event).notes;
+          const notes = noteText
+            ? '\n' + noteText.split('\n').map((line) => `    ${line}`).join('\n')
+            : '';
+          return `${formatStamp(e.at)} ${(e.item as Event).title}${tagStr}${notes}`;
         })
         .join('\n');
     }
@@ -373,6 +390,27 @@ export function TimelineView() {
               <p className="text-xs text-gray-500">Shortcuts: Enter = event · Ctrl/Cmd+Enter = interruption · Ctrl/Cmd+Shift+Enter = metric · Shift+Enter = new line</p>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 rounded border bg-gray-50 p-2">
+              <input
+                className="flex-1 min-w-[160px] rounded border px-2 py-1 text-sm"
+                placeholder="Filter events by text…"
+                value={textFilter}
+                onChange={(e) => setTextFilter(e.target.value)}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={eventEntries.length === 0}
+                onClick={() => setSelectedIds(new Set(eventEntries.map((e) => e.item.id)))}
+              >
+                Select all ({eventEntries.length})
+              </Button>
+              <Button type="button" variant="ghost" disabled={selectedIds.size === 0} onClick={() => setSelectedIds(new Set())}>
+                Clear selection
+              </Button>
+              <span className="text-xs text-gray-500">{selectedIds.size} selected</span>
+            </div>
+
             <ul className="space-y-2">
               {eventEntries.map((entry) => {
                 const key = `${entry.kind}-${entry.item.id}`;
@@ -451,8 +489,6 @@ export function TimelineView() {
             <div className="rounded border p-3 space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-medium">Export selected ({selectedIds.size})</span>
-                <Button type="button" variant="ghost" onClick={() => { const ids = eventEntries.map((e) => e.item.id); setSelectedIds(new Set(ids)); }}>Select all filtered</Button>
-                <Button type="button" variant="ghost" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
                 <select value={exportFormat} onChange={(e) => setExportFormat(e.target.value as 'markdown' | 'text')} className="rounded border px-2 py-1 text-sm">
                   <option value="markdown">Markdown</option>
                   <option value="text">Plain text</option>

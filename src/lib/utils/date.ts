@@ -69,3 +69,10 @@ export function formatTime(value: string | Date): string {
   const d = typeof value === 'string' ? new Date(value) : value;
   return d.toLocaleTimeString();
 }
+
+/** Unambiguous local stamp for exports/logs: `YYYY-MM-DD HH:MM` (keeps the date). */
+export function formatStamp(value: string | Date): string {
+  const d = typeof value === 'string' ? new Date(value) : value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}

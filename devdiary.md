@@ -1,3 +1,20 @@
+2026-12-10 16:21 CET
+
+Ahmet: Export drops date from timestamp, that makes it hard to parse later. ALSO I think the Filter + Select All is missing and must be added. Select All should be above the text not at the very below next to Export selected
+
+[DeepSeek V4.1 Flash Free]: Parseable export stamps + filter/select-all toolbar above the event log.
+- Export (Markdown and plain text) now uses `formatStamp` → `YYYY-MM-DD HH:MM` local, so entries can be parsed later; previously only the wall-clock time was written.
+- Multi-line notes are exported line-by-line (indented blockquote in Markdown, indented in text) instead of a single mangled line; plain-text export now includes notes too.
+- New toolbar directly above the event log: free-text filter (matches title + notes), `Select all (n)` scoped to the filtered events, `Clear selection`, and a live selected count.
+- Removed the old select-all/clear buttons from the bottom export row, which now only holds Export selected, format, Generate, Copy.
+- Lint/typecheck/build pass.
+
+---
+
+2026-12-10 16:19 CET
+
+CST Notes: Export drops date from timestamp, that makes it hard to parse later. ALSO I think the Filter + Select All is missing and must be added. Select All should be above the text not at the very below next to Export selected
+
 2026-12-10 16:05 CET
 
 Ahmet: adapt next week behaves weird can we remove the button completely for now? Edit sohuld be the oinoly button for Commitments
