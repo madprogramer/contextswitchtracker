@@ -1,3 +1,16 @@
+2026-12-10 16:05 CET
+
+Ahmet: adapt next week behaves weird can we remove the button completely for now? Edit sohuld be the oinoly button for Commitments
+
+[DeepSeek V4.1 Flash Free]: Removed the adapt-next-week action; edit is the only commitment action.
+- Dropped the "adapt next week" button and its helper (it rewrote `starts_on`/`review_on`, which reset progress windows unexpectedly).
+- Commitments cards now expose a single `edit` button; "done"/"activate"/"delete" moved inside the edit panel.
+- Edit panel gained a status select (active/paused/done) alongside target, review/end dates and notes.
+- The "needs review" banner is now informational with an `edit` shortcut instead of adapt/mark-done buttons.
+- Lint/typecheck/build pass.
+
+---
+
 
 2026-12-10 15:53 CET
 

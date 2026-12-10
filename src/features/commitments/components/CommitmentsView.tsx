@@ -9,7 +9,7 @@ import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefiniti
 import { today } from '@/lib/utils/date';
 import { useCommitments } from '../hooks/useCommitments';
 import { CommitmentHistoryPanel } from './CommitmentHistoryPanel';
-import type { Commitment, CommitmentPeriod, CommitmentType, CommitmentUpdate, ObjectiveDirection } from '../types';
+import type { Commitment, CommitmentPeriod, CommitmentStatus, CommitmentType, CommitmentUpdate, ObjectiveDirection } from '../types';
 
 function nextWeek() {
   const d = new Date();
@@ -41,6 +41,7 @@ export function CommitmentsView() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [editStatus, setEditStatus] = useState<CommitmentStatus>('active');
   const [editTargetHours, setEditTargetHours] = useState('');
   const [editTargetValue, setEditTargetValue] = useState('');
   const [editRangeMin, setEditRangeMin] = useState('');
@@ -92,6 +93,7 @@ export function CommitmentsView() {
   function startEdit(c: Commitment) {
     setEditingId(c.id);
     setEditTitle(c.title);
+    setEditStatus(c.status);
     setEditTargetHours(c.target_minutes != null ? String(c.target_minutes / 60) : '');
     setEditTargetValue(c.target_value?.toString() ?? '');
     setEditRangeMin(c.range_min?.toString() ?? '');
@@ -104,6 +106,7 @@ export function CommitmentsView() {
   async function saveEdit(c: Commitment) {
     const patch: CommitmentUpdate = {
       title: editTitle.trim() || c.title,
+      status: editStatus,
       review_on: editReviewOn || null,
       ends_on: editEndsOn || null,
       notes: editNotes.trim() || null,
@@ -118,17 +121,13 @@ export function CommitmentsView() {
     setEditingId(null);
   }
 
-  async function adaptNextWeek(c: Commitment) {
-    await updateCommitment(c.id, { starts_on: today(), review_on: nextWeek(), status: 'active' });
-  }
-
   if (loading) return <p>Loading…</p>;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Commitments</h1>
-        <p className="text-sm text-gray-500">Long-term time allocations and objectives. Review and adapt them for the next week. Lives near tasks, but tracks accumulation (not one-off todos).</p>
+        <p className="text-sm text-gray-500">Long-term time allocations and objectives. Edit a commitment to change its target, status, or review date. Lives near tasks, but tracks accumulation (not one-off todos).</p>
       </div>
 
       {needsReview.length > 0 && (
@@ -138,8 +137,7 @@ export function CommitmentsView() {
             <div key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
               <span>{c.title}</span>
               <span className="text-xs text-gray-500">{c.ends_on ? `ended ${c.ends_on}` : `review ${c.review_on}`}</span>
-              <Button type="button" variant="ghost" onClick={() => void adaptNextWeek(c)}>Adapt for next week</Button>
-              <Button type="button" variant="ghost" onClick={() => void updateCommitment(c.id, { status: 'done' })}>Mark done</Button>
+              <Button type="button" variant="ghost" onClick={() => startEdit(c)}>edit</Button>
             </div>
           ))}
         </div>
@@ -241,6 +239,14 @@ export function CommitmentsView() {
               {isEditing ? (
                 <div className="space-y-2 border-t pt-2">
                   <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <select className="rounded border px-2 py-2 text-sm" value={editStatus} onChange={(e) => setEditStatus(e.target.value as CommitmentStatus)}>
+                      <option value="active">active</option>
+                      <option value="paused">paused</option>
+                      <option value="done">done</option>
+                    </select>
+                    <span className="text-xs text-gray-500">Extend the review date to keep it active.</span>
+                  </div>
                   {c.type === 'time_allocation' ? (
                     <input className="rounded border px-2 py-2 text-sm w-32" type="number" min={0.5} step={0.5} value={editTargetHours} onChange={(e) => setEditTargetHours(e.target.value)} placeholder="Target hours" />
                   ) : c.direction !== 'between' ? (
@@ -256,9 +262,17 @@ export function CommitmentsView() {
                     <label className="text-xs text-gray-500">Ends on <input type="date" className="rounded border px-2 py-1 text-sm ml-1" value={editEndsOn} onChange={(e) => setEditEndsOn(e.target.value)} /></label>
                   </div>
                   <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Notes" rows={2} />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button type="button" onClick={() => void saveEdit(c)}>Save</Button>
                     <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="ml-auto"
+                      onClick={() => { void removeCommitment(c.id); setEditingId(null); }}
+                    >
+                      delete
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -267,10 +281,6 @@ export function CommitmentsView() {
                   {c.ends_on && <span className="text-xs text-gray-500">ends {c.ends_on}</span>}
                   {c.notes && <span className="whitespace-pre-wrap break-words text-xs text-gray-500">{c.notes}</span>}
                   <Button type="button" variant="ghost" onClick={() => startEdit(c)} className="ml-auto">edit</Button>
-                  <Button type="button" variant="ghost" onClick={() => void adaptNextWeek(c)}>adapt next week</Button>
-                  {c.status !== 'done' && <Button type="button" variant="ghost" onClick={() => void updateCommitment(c.id, { status: 'done' })}>done</Button>}
-                  {c.status !== 'active' && <Button type="button" variant="ghost" onClick={() => void updateCommitment(c.id, { status: 'active' })}>activate</Button>}
-                  <Button type="button" variant="danger" onClick={() => void removeCommitment(c.id)}>delete</Button>
                 </div>
               )}
             </li>
