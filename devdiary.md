@@ -1,3 +1,28 @@
+2026-12-10 16:57 CET
+
+Ahmet: Can we export information for AI/data-processing. This could be data export or an mcp server or something else idk, but like interactable after having collected the schedule data on CST? Let's start with an MVP and build on that.
+
+Additionally metrics should be easy to export to Excel so I can update older tables I have lying around. Like date on left, metric/value on right side.
+
+[DeepSeek V4.1 Flash Free]: MVP data export = tokenized JSON bundle; metrics → Excel-ready CSV.
+- New migration `20261210180000_export_tokens.sql`: `export_tokens` (one secret token per user, `enabled`, `rotated_at`), RLS owner-only.
+- New `GET /api/export/<token>` (admin client, token-authenticated like the calendar feed; excluded from proxy auth): returns `{ schema: "cst.export.v1", generated_at, filters, counts, errors?, data }` with goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions. Supports `?days=N` and `?datasets=a,b`. `event_tags` is scoped via `events!inner(user_id)` since it has no `user_id`.
+- New **Data** nav page (`/data`): create/enable/rotate the export token, copy/open the URL, optional day limit, curl/Python snippets, and a list of included datasets. Chose JSON export over an MCP server for the MVP — an MCP server can wrap this same endpoint later.
+- Metrics view: `Export CSV (date, value)` (two columns, one row per observation, `YYYY-MM-DD HH:MM`) and `Export CSV (all metrics by day)` (daily pivot, last value of the day wins). Exports fetch all rows (not just the view's 500) and use UTF-8 + BOM so Excel parses them correctly; new `src/lib/utils/csv.ts` helper.
+- README documents both flows. Lint/typecheck/build pass. User must run `supabase db push`.
+
+---
+
+2026-12-10 16:49 CET
+
+Ahmet: 
+
+Credit to Lucas from work, he's also the 3rd person to see CST after me roommate Cem.
+
+Can we export information for AI/data-processing. This could be data export or an mcp server or something else idk, but like interactable after having collected the schedule data on CST? Let's start with an MVP and build on that.
+
+Additionally metrics should be easy to export to Excel so I can update older tables I have lying around. Like date on left, metric/value on right side.
+
 2026-12-10 16:21 CET
 
 Ahmet: Export drops date from timestamp, that makes it hard to parse later. ALSO I think the Filter + Select All is missing and must be added. Select All should be above the text not at the very below next to Export selected

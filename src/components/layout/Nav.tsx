@@ -22,6 +22,7 @@ export function Nav() {
       <Link href="/tasks">Tasks</Link>
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>
+      <Link href="/data">Data</Link>
       <button onClick={signOut} className="ml-auto underline">Sign out</button>
     </nav>
   );

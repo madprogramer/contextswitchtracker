@@ -596,6 +596,39 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      export_tokens: {
+        Row: {
+          id: string;
+          user_id: string;
+          token: string;
+          enabled: boolean;
+          created_at: string;
+          rotated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          token: string;
+          enabled?: boolean;
+          created_at?: string;
+          rotated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          token?: string;
+          enabled?: boolean;
+          created_at?: string;
+          rotated_at?: string | null;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
     };
     Views: Record<string, never>,
     Functions: Record<string, never>,

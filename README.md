@@ -62,6 +62,36 @@ Notes:
 - Only `http/https` URLs are accepted; fetched server-side with timeout.
 - Imported items are copied into CST (no live two-way sync in this slice).
 
+## Data export (scripts / AI)
+
+Two ways to get your data out, both read-only.
+
+### JSON bundle for scripts and AI
+`GET /api/export/<token>` returns one JSON document with your goals, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history and commitment edits.
+
+1. Run migrations (`supabase db push`) so `export_tokens` exists.
+2. Open **Data** in the nav → **Create export token**.
+3. Copy the URL (it contains a secret token) and feed it to a script/notebook/model.
+
+Query parameters:
+- `?days=90` — only time-based rows (events, interruptions, metrics, tasks, history) from the last N days; defaults to everything.
+- `?datasets=events,metrics,tasks` — subset of the bundle.
+
+Response shape: `{ schema: "cst.export.v1", generated_at, filters, counts, data: { <dataset>: [...] } }`. Rows are raw table rows with ISO-8601 (UTC) timestamps, so you can join them by id.
+
+```bash
+curl -s "http://localhost:3000/api/export/<token>?days=30&datasets=events,metrics" > cst.json
+```
+
+Treat the URL as a secret; it grants read access. **Rotate token** to revoke.
+
+### Metrics → Excel / CSV
+In **Timeline → Metrics**:
+- **Export CSV (date, value)** — two columns (`date`, metric name) for the selected metric, one row per observation (`YYYY-MM-DD HH:MM`).
+- **Export CSV (all metrics by day)** — one row per day, one column per metric; if you logged a metric more than once that day, the last value of the day is used.
+
+Files are UTF-8 with a BOM so Excel opens them without mangling characters, and CSV quoting handles commas/newlines in names.
+
 ## Secrets
 
 Never commit `.env*`. Only `.env.example` is tracked.

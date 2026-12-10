@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { formatStamp, toLocalDateString } from '@/lib/utils/date';
+import { downloadTextFile, toExcelCSV } from '@/lib/utils/csv';
 import { useMetrics } from '../hooks/useMetrics';
 import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
 import type { Metric } from '../types';
@@ -55,6 +58,7 @@ function linearRegression(points: { t: number; v: number }[]) {
 }
 
 export function MetricsView() {
+  const supabase = createClient();
   const { metrics, names, loading, renameMetric } = useMetrics();
   const { definitions, categories, createDefinition, updateDefinition, reload: reloadDefs } = useMetricDefinitions();
   const [selected, setSelected] = useState<string>('');
@@ -198,6 +202,49 @@ export function MetricsView() {
     return { points, pathD, avgPath, trendLine, yTicks, xTicks, spanMs, xFor, yFor };
   }, [series, showTrend, showAvg]);
 
+  /** Fetches every observation (the view itself only loads the latest 500). */
+  async function fetchAllMetrics(): Promise<Metric[]> {
+    const { data } = await supabase
+      .from('metrics')
+      .select('*')
+      .order('recorded_at', { ascending: true })
+      .limit(50000);
+    return (data ?? []) as Metric[];
+  }
+
+  async function exportMetricCsv(name: string) {
+    const all = await fetchAllMetrics();
+    const rows = all
+      .filter((m) => m.name === name && m.value != null)
+      .map((m) => [formatStamp(m.recorded_at), m.value as number]);
+    downloadTextFile(
+      `metrics-${name.replace(/[^\w.-]+/g, '-')}.csv`,
+      toExcelCSV([['date', name], ...rows]),
+    );
+  }
+
+  async function exportAllMetricsCsv() {
+    const all = await fetchAllMetrics();
+    // One row per local day, one column per metric: the last value logged that day wins.
+    const byDay = new Map<string, Record<string, number>>();
+    const metricNames: string[] = [];
+    for (const m of all) {
+      if (m.value == null) continue;
+      if (!metricNames.includes(m.name)) metricNames.push(m.name);
+      const date = toLocalDateString(new Date(m.recorded_at));
+      const row = byDay.get(date) ?? {};
+      row[m.name] = m.value;
+      byDay.set(date, row);
+    }
+    const dates = Array.from(byDay.keys()).sort();
+    const header = ['date', ...metricNames];
+    const rows = dates.map((date) => {
+      const row = byDay.get(date) ?? {};
+      return [date, ...metricNames.map((n) => row[n] ?? '')];
+    });
+    downloadTextFile('metrics-by-day.csv', toExcelCSV([header, ...rows]));
+  }
+
   if (loading) return <p>Loading…</p>;
 
   return (
@@ -287,6 +334,24 @@ export function MetricsView() {
             ))}
             <label className="ml-2 flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={showAvg} onChange={(e) => setShowAvg(e.target.checked)} />7-pt avg</label>
             <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={showTrend} onChange={(e) => setShowTrend(e.target.checked)} />Trend/forecast</label>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs bg-white"
+                onClick={() => void exportMetricCsv(active)}
+                title="Two columns: date, value"
+              >
+                Export CSV (date, value)
+              </button>
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs bg-white"
+                onClick={() => void exportAllMetricsCsv()}
+                title="One row per day, one column per metric"
+              >
+                Export CSV (all metrics by day)
+              </button>
+            </div>
           </div>
 
           {stats && (
