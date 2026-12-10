@@ -1,3 +1,19 @@
+2026-12-10 15:42 CET
+
+Ahmet: Need to allow free-form editing as opposed to single-line for copying, allocating notes. This is particularly an issue because some notes are like draft for articles, copies, content ideas etc.
+
+[Iceman Free]: Enabled free-form multi-line editing for tasks/notes.
+- Tasks add form and inline edit now use multi-line `Textarea` (Enter = newline, Ctrl/Cmd+Enter = add/save, Esc cancels). Add form has Ctrl/Cmd+Enter hint.
+- Task display preserves line breaks (`whitespace-pre-wrap break-words`), list rows align to top for long content.
+- Timeline event/interruption titles and goal title/criterion/notes, commitment mission/notes also preserve line breaks when displayed.
+- No schema change (`text` columns already support newlines). Lint/typecheck/build pass.
+
+---
+
+2026-12-10 15:39 CET
+
+Ahmet: Need to allow free-form editing as opposed to single-line for copying, allocating notes. This is particularly an issue because some notes are like draft for articles, copies, content ideas etc.
+
 2026-12-05 17:12 CET
 
 [Iceman Free]: Started CI/CD (CI first).

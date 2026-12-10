@@ -394,7 +394,7 @@ export function TimelineView() {
                   <li key={key} className="flex flex-wrap items-center gap-2 border-l-2 border-black pl-2">
                     <input type="checkbox" checked={selectedIds.has(entry.item.id)} onChange={() => toggleSelect(entry.item.id)} />
                     <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
-                    <span>{(entry.item as Event).title}</span>
+                    <span className="whitespace-pre-wrap break-words">{(entry.item as Event).title}</span>
                     <div className="flex flex-wrap items-center gap-1">
                       {tagsForEvent.map((t) => (
                         <span key={t.id} className="rounded bg-gray-200 px-2 py-0.5 text-xs flex items-center gap-1">
@@ -492,7 +492,7 @@ export function TimelineView() {
                     return (
                       <li key={key} className="flex flex-wrap items-center gap-2 border-l-2 border-orange-500 pl-2 text-sm">
                         <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
-                        <span>{(entry.item as Interruption).title}</span>
+                        <span className="whitespace-pre-wrap break-words">{(entry.item as Interruption).title}</span>
                         {(entry.item as Interruption).resolved_at ? <span className="text-xs text-orange-600">(resolved)</span> : null}
                         <Button variant="ghost" onClick={() => {
                           const i = entry.item as Interruption;

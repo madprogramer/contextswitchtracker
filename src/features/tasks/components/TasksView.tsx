@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
 import { buildICS, downloadICS } from '@/lib/utils/ics';
 import { CalendarFeedSettings } from '@/features/calendar/components/CalendarFeedSettings';
 import { useTasks } from '../hooks/useTasks';
@@ -41,26 +41,53 @@ export function TasksView() {
       <h1 className="text-2xl font-semibold">Tasks</h1>
       <p className="text-sm text-gray-500">Mini todos captured from events or added here. Promote any to today&apos;s goals when you want to commit to it.</p>
 
-      <form onSubmit={onAdd} className="flex gap-2">
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task…" disabled={submitting} />
-        <Button type="submit" disabled={submitting || !title.trim()}>Add</Button>
+      <form onSubmit={onAdd} className="space-y-2 rounded border p-3">
+        <Textarea
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="New task or free-form note… (Shift+Enter for new line)"
+          rows={2}
+          disabled={submitting}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              void onAdd(e);
+            }
+          }}
+        />
+        <div className="flex items-center gap-2">
+          <Button type="submit" disabled={submitting || !title.trim()}>Add</Button>
+          <span className="text-xs text-gray-500">Ctrl/Cmd+Enter to add</span>
+        </div>
       </form>
 
       <ul className="space-y-2">
         {open.map((task) => {
           const isEditing = editingId === task.id;
           return (
-            <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2">
-              <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
+            <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2">
+              <input type="checkbox" className="mt-1" checked={task.done} onChange={() => void toggleDone(task)} />
               {isEditing ? (
                 <>
-                  <input className="flex-1 min-w-[160px] rounded border px-2 py-1 text-sm" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void (async () => { await updateTask(task.id, editTitle); setEditingId(null); })(); } if (e.key === 'Escape') setEditingId(null); }} autoFocus />
+                  <Textarea
+                    className="flex-1 min-w-[200px]"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault();
+                        void (async () => { await updateTask(task.id, editTitle); setEditingId(null); })();
+                      }
+                      if (e.key === 'Escape') setEditingId(null);
+                    }}
+                    autoFocus
+                  />
                   <Button type="button" onClick={async () => { await updateTask(task.id, editTitle); setEditingId(null); }}>Save</Button>
                   <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
                 </>
               ) : (
                 <>
-                  <span className="flex-1">{task.title}</span>
+                  <span className="flex-1 min-w-[200px] whitespace-pre-wrap break-words">{task.title}</span>
                   {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
                   <Button type="button" variant="ghost" onClick={() => { setEditingId(task.id); setEditTitle(task.title); }}>edit</Button>
                   <Button type="button" variant="ghost" onClick={() => {
@@ -89,9 +116,9 @@ export function TasksView() {
           <summary className="cursor-pointer text-sm text-gray-600">Done ({done.length})</summary>
           <ul className="space-y-2 mt-2">
             {done.map((task) => (
-              <li key={task.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2 opacity-70">
-                <input type="checkbox" checked={task.done} onChange={() => void toggleDone(task)} />
-                <span className="flex-1 line-through">{task.title}</span>
+              <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70">
+                <input type="checkbox" className="mt-1" checked={task.done} onChange={() => void toggleDone(task)} />
+                <span className="flex-1 min-w-[200px] whitespace-pre-wrap break-words line-through">{task.title}</span>
                 <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
               </li>
             ))}

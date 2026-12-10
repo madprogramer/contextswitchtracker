@@ -173,15 +173,15 @@ export function GoalsView() {
                 <span className={`font-medium ${STATUS_COLORS[status]}`}>
                   [{status}]
                 </span>
-                <span className={status === 'done' ? 'line-through text-gray-400' : ''}>
+                <span className={`whitespace-pre-wrap break-words ${status === 'done' ? 'line-through text-gray-400' : ''}`}>
                   {g.title}
                 </span>
                 <span className="ml-auto text-xs text-gray-400">{g.date}</span>
               </div>
               {g.criterion && (
-                <p className="text-sm text-gray-600">Done when: {g.criterion}</p>
+                <p className="whitespace-pre-wrap break-words text-sm text-gray-600">Done when: {g.criterion}</p>
               )}
-              {g.notes && <p className="text-sm text-gray-500">{g.notes}</p>}
+              {g.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-500">{g.notes}</p>}
               {g.carried_from && (
                 <p className="text-xs text-orange-600">carried over from previous goal</p>
               )}

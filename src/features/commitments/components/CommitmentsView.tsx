@@ -208,7 +208,7 @@ export function CommitmentsView() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{c.title}</span>
                 <span className="text-xs rounded bg-gray-100 px-2 py-0.5">{c.status}</span>
-                {c.mission && <span className="text-xs text-gray-500">mission: {c.mission}</span>}
+                {c.mission && <span className="whitespace-pre-wrap break-words text-xs text-gray-500">mission: {c.mission}</span>}
                 {due && <span className="text-xs text-amber-700">needs review</span>}
               </div>
 
@@ -258,7 +258,7 @@ export function CommitmentsView() {
                 <div className="flex flex-wrap gap-2 items-center">
                   {c.review_on && <span className="text-xs text-gray-500">review {c.review_on}</span>}
                   {c.ends_on && <span className="text-xs text-gray-500">ends {c.ends_on}</span>}
-                  {c.notes && <span className="text-xs text-gray-500">{c.notes}</span>}
+                  {c.notes && <span className="whitespace-pre-wrap break-words text-xs text-gray-500">{c.notes}</span>}
                   <Button type="button" variant="ghost" onClick={() => startEdit(c)} className="ml-auto">edit</Button>
                   <Button type="button" variant="ghost" onClick={() => void adaptNextWeek(c)}>adapt next week</Button>
                   {c.status !== 'done' && <Button type="button" variant="ghost" onClick={() => void updateCommitment(c.id, { status: 'done' })}>done</Button>}
