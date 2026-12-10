@@ -509,6 +509,93 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      commitment_history: {
+        Row: {
+          id: string;
+          user_id: string;
+          commitment_id: string;
+          date: string;
+          kind: 'time_allocation' | 'objective';
+          outcome: 'satisfied' | 'broken' | 'no_data';
+          metric_value: number | null;
+          progress_minutes: number | null;
+          target_minutes: number | null;
+          target_value: number | null;
+          range_min: number | null;
+          range_max: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          commitment_id: string;
+          date: string;
+          kind: 'time_allocation' | 'objective';
+          outcome: 'satisfied' | 'broken' | 'no_data';
+          metric_value?: number | null;
+          progress_minutes?: number | null;
+          target_minutes?: number | null;
+          target_value?: number | null;
+          range_min?: number | null;
+          range_max?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          commitment_id?: string;
+          date?: string;
+          kind?: 'time_allocation' | 'objective';
+          outcome?: 'satisfied' | 'broken' | 'no_data';
+          metric_value?: number | null;
+          progress_minutes?: number | null;
+          target_minutes?: number | null;
+          target_value?: number | null;
+          range_min?: number | null;
+          range_max?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      commitment_revisions: {
+        Row: {
+          id: string;
+          user_id: string;
+          commitment_id: string;
+          changed_at: string;
+          changes: Json;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          commitment_id: string;
+          changed_at?: string;
+          changes: Json;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          commitment_id?: string;
+          changed_at?: string;
+          changes?: Json;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
     };
     Views: Record<string, never>,
     Functions: Record<string, never>,

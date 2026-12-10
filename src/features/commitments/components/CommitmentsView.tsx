@@ -8,6 +8,7 @@ import { useTags } from '@/features/tags/hooks/useTags';
 import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefinitions';
 import { today } from '@/lib/utils/date';
 import { useCommitments } from '../hooks/useCommitments';
+import { CommitmentHistoryPanel } from './CommitmentHistoryPanel';
 import type { Commitment, CommitmentPeriod, CommitmentType, CommitmentUpdate, ObjectiveDirection } from '../types';
 
 function nextWeek() {
@@ -19,7 +20,7 @@ function nextWeek() {
 export function CommitmentsView() {
   const { tags } = useTags();
   const { definitions: metricDefs } = useMetricDefinitions();
-  const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, hoursForPeriod, objectiveStatus, needsReview } = useCommitments();
+  const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, hoursForPeriod, objectiveStatus, needsReview, historyByCommitment, revisionsByCommitment } = useCommitments();
   const [tab, setTab] = useState<CommitmentType>('time_allocation');
 
   // form
@@ -227,9 +228,15 @@ export function CommitmentsView() {
               ) : (
                 <div className="space-y-1 text-sm">
                   <p>Metric: <span className="font-medium">{c.metric_name || '—'}</span> · {c.direction === 'between' ? `between ${c.range_min ?? '—'} and ${c.range_max ?? '—'}` : `${c.direction} ${c.target_value ?? '—'}`}</p>
-                  <p>Latest: <span className="font-medium">{latest ?? 'no data'}</span> {objStatus && <span className={`ml-2 text-xs rounded px-2 py-0.5 ${objStatus === 'on_track' ? 'bg-green-100 text-green-700' : objStatus === 'off_track' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>{objStatus.replace('_', ' ')}</span>}</p>
+                  <p>Latest: <span className="font-medium">{latest ?? 'no data'}</span> {objStatus && <span className={`ml-2 text-xs rounded px-2 py-0.5 ${objStatus === 'satisfied' ? 'bg-green-100 text-green-700' : objStatus === 'broken' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>{objStatus.replace('_', ' ')}</span>}</p>
                 </div>
               )}
+
+              <CommitmentHistoryPanel
+                commitment={c}
+                history={historyByCommitment[c.id] ?? []}
+                revisions={revisionsByCommitment[c.id] ?? []}
+              />
 
               {isEditing ? (
                 <div className="space-y-2 border-t pt-2">

@@ -1,8 +1,18 @@
+2026-12-10 15:45 CET
+
+Ahmet: Commitments are a bit weird, they should have a history function to see objectives, metrics etc. and how they were updated over time. Indication of target satisfied/broken is also valuable. Preferred granularity is daily.
+
+[DeepSeek V4.1 Flash Free]: Added commitment history (daily) + edit log.
+- DB migration `20261210160000_commitment_history.sql`: `commitment_history` (daily per commitment: outcome satisfied/broken/no_data, metric_value, progress_minutes, target snapshot) and `commitment_revisions` (jsonb diff of edits). RLS owner-only.
+- Hook: loads 90 days of metric history + tagged event hour bins; evaluates each commitment per local day (objectives: last metric value that day vs direction/target; time allocations: distinct hour bins per day, weekly = rolling 7 days); fills missing days and refreshes today's row; records a revision on each update.
+- UI: per-commitment "History (daily)" panel with satisfied/broken/no-data counts, latest 30 daily rows, and recent edits (field from → to).
+- Build/typecheck/lint pass. User must run `supabase db push`.
+
 2026-12-10 15:42 CET
 
 Ahmet: Need to allow free-form editing as opposed to single-line for copying, allocating notes. This is particularly an issue because some notes are like draft for articles, copies, content ideas etc.
 
-[Iceman Free]: Enabled free-form multi-line editing for tasks/notes.
+[DeepSeek V4.1 Flash Free]: Enabled free-form multi-line editing for tasks/notes.
 - Tasks add form and inline edit now use multi-line `Textarea` (Enter = newline, Ctrl/Cmd+Enter = add/save, Esc cancels). Add form has Ctrl/Cmd+Enter hint.
 - Task display preserves line breaks (`whitespace-pre-wrap break-words`), list rows align to top for long content.
 - Timeline event/interruption titles and goal title/criterion/notes, commitment mission/notes also preserve line breaks when displayed.
