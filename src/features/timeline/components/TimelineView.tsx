@@ -289,6 +289,7 @@ export function TimelineView() {
     if (!userData.user) return;
     const { error } = await supabase.from('tasks').insert({
       user_id: userData.user.id,
+      uid: `cst-task-${crypto.randomUUID()}@contextswitchtracker`,
       title: event.title,
       source_event_id: event.id,
     });

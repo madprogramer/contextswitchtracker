@@ -115,19 +115,24 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   if (feed.include_tasks) {
     const { data: tasks } = await admin
       .from('tasks')
-      .select('id,title,done,created_at,source_event_id')
+      .select('id,uid,title,notes,due_at,priority,status,percent_complete,completed_at,sequence,created_at,source_event_id')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(500);
     for (const t of tasks ?? []) {
-      const prefix = t.done ? '✓ ' : '';
-      lines.push(...vevent({
-        uid: `cst-task-${t.id}@contextswitchtracker`,
-        title: `${prefix}${t.title as string}`,
-        description: t.source_event_id ? `CST task (from event ${t.source_event_id})` : 'CST task',
-        start: t.created_at as string,
-        allDay: true,
-      }));
+      const todo: string[] = ['BEGIN:VTODO', `UID:${escapeICS((t.uid as string) || `cst-task-${t.id}@contextswitchtracker`)}`];
+      todo.push(`DTSTAMP:${formatICSDateUTC(new Date())}`);
+      todo.push(`SEQUENCE:${(t.sequence as number | null) ?? 0}`);
+      todo.push(`SUMMARY:${escapeICS(t.title as string)}`);
+      if (t.notes) todo.push(`DESCRIPTION:${escapeICS(t.notes as string)}`);
+      if (t.due_at) todo.push(`DUE:${formatICSDateUTC(new Date(t.due_at as string))}`);
+      if (t.completed_at) todo.push(`COMPLETED:${formatICSDateUTC(new Date(t.completed_at as string))}`);
+      if (t.priority != null && (t.priority as number) > 0) todo.push(`PRIORITY:${t.priority}`);
+      todo.push(`STATUS:${(t.status as string | null) ?? (t.completed_at ? 'COMPLETED' : 'NEEDS-ACTION')}`);
+      if (t.percent_complete != null) todo.push(`PERCENT-COMPLETE:${t.percent_complete}`);
+      if (t.source_event_id) todo.push(`X-CST-SOURCE-EVENT:${escapeICS(t.source_event_id as string)}`);
+      todo.push('END:VTODO');
+      lines.push(...todo);
     }
   }
 

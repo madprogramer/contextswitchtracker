@@ -92,6 +92,30 @@ In **Timeline → Metrics**:
 
 Files are UTF-8 with a BOM so Excel opens them without mangling characters, and CSV quoting handles commas/newlines in names.
 
+## Tasks (CalDAV / VTODO)
+
+CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections):
+
+| CST | VTODO / CalDAV |
+|---|---|
+| `uid` | `UID` (stable, unique per user) |
+| `title` | `SUMMARY` |
+| `notes` | `DESCRIPTION` |
+| `due_at` | `DUE` (UTC) |
+| `priority` (0–9) | `PRIORITY` (0 = undefined, 1 = highest) |
+| `status` | `STATUS` (`NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED`) |
+| `completed_at` / `percent_complete` | `COMPLETED` / `PERCENT-COMPLETE` |
+| `list_id` (`task_lists`) | collection / `CATEGORIES` |
+| `parent_id` | `RELATED-TO;RELTYPE=PARENT` (subtasks) |
+| `sequence` | `SEQUENCE` |
+
+- **Export**: per-task `export .ics` and **Export visible (.ics)** emit real `VTODO` components (not `VEVENT`), importable by Nextcloud Tasks, Vikunja, Tasks.org, Thunderbird, etc.
+- **Import**: **Import tasks (.ics / VTODO)** accepts a file or pasted iCalendar; existing `UID`s are skipped, so re-import is idempotent, and `RELATED-TO` parents are linked after insert.
+- **Feed**: the calendar feed (`/api/calendar/feed/[token]`) now publishes tasks as `VTODO` with their UID/status/priority/due date.
+- Nested `task_lists` are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
+
+Apply the migration (`supabase db push`, `20261210190000_tasks_caldav.sql`) — it backfills UIDs/status for existing tasks.
+
 ## Secrets
 
 Never commit `.env*`. Only `.env.example` is tracked.

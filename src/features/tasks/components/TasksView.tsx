@@ -1,28 +1,103 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
-import { buildICS, downloadICS } from '@/lib/utils/ics';
+import { downloadICS } from '@/lib/utils/ics';
+import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
+import { toLocalDateString } from '@/lib/utils/date';
 import { CalendarFeedSettings } from '@/features/calendar/components/CalendarFeedSettings';
 import { useTasks } from '../hooks/useTasks';
-import type { Task } from '../types';
+import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
+
+function dueInputToIso(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(`${value}T23:59:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function isoToDueInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : toLocalDateString(d);
+}
+
+function toVTodo(task: Task, lists: TaskList[]): VTodoInput {
+  const list = lists.find((l) => l.id === task.list_id);
+  return {
+    uid: task.uid,
+    title: task.title,
+    notes: task.notes,
+    dtstart: task.dtstart_at,
+    due: task.due_at,
+    priority: task.priority,
+    status: task.status,
+    percentComplete: task.percent_complete,
+    completedAt: task.completed_at,
+    categories: list ? [list.name] : [],
+    sequence: task.sequence,
+  };
+}
+
+const PRIORITY_LABEL: Record<number, string> = {
+  1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'P5', 6: 'P6', 7: 'P7', 8: 'P8', 9: 'P9',
+};
 
 export function TasksView() {
-  const { tasks, loading, addTask, toggleDone, updateTask, removeTask, promoteToGoal } = useTasks();
+  const { tasks, lists, loading, addTask, createList, toggleDone, updateTask, removeTask, importVTodos, promoteToGoal } = useTasks();
+
+  // add form
   const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
+  const [due, setDue] = useState('');
+  const [priority, setPriority] = useState(0);
+  const [listId, setListId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [newListName, setNewListName] = useState('');
+
+  // list filter / editing
+  const [filterList, setFilterList] = useState('');
   const [promoted, setPromoted] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editDue, setEditDue] = useState('');
+  const [editPriority, setEditPriority] = useState(0);
+  const [editStatus, setEditStatus] = useState<TaskStatus>('NEEDS-ACTION');
+  const [editListId, setEditListId] = useState('');
+
+  // import
+  const [importPreview, setImportPreview] = useState<{ name: string; todos: ParsedVTodo[] } | null>(null);
+  const [importResult, setImportResult] = useState('');
+  const [pasteIcs, setPasteIcs] = useState('');
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- snapshot for overdue checks
+    setNow(Date.now());
+  }, []);
+
+  const listName = useMemo(() => {
+    const map = new Map(lists.map((l) => [l.id, l.name]));
+    return (id: string | null) => (id ? map.get(id) ?? 'list' : null);
+  }, [lists]);
 
   async function onAdd(e: React.FormEvent) {
     e.preventDefault();
     if (submitting || !title.trim()) return;
     setSubmitting(true);
-    const t = title;
+    const draft = {
+      title,
+      notes,
+      due_at: dueInputToIso(due),
+      priority,
+      list_id: listId || null,
+    };
     setTitle('');
-    await addTask(t);
+    setNotes('');
+    setDue('');
+    setPriority(0);
+    await addTask(draft);
     setSubmitting(false);
   }
 
@@ -31,15 +106,98 @@ export function TasksView() {
     if (res) setPromoted((prev) => new Set(prev).add(task.id));
   }
 
+  function startEdit(task: Task) {
+    setEditingId(task.id);
+    setEditTitle(task.title);
+    setEditNotes(task.notes ?? '');
+    setEditDue(isoToDueInput(task.due_at));
+    setEditPriority(task.priority);
+    setEditStatus(task.status);
+    setEditListId(task.list_id ?? '');
+  }
+
+  async function saveEdit(task: Task) {
+    await updateTask(task.id, {
+      title: editTitle,
+      notes: editNotes.trim() || null,
+      due_at: dueInputToIso(editDue),
+      priority: editPriority,
+      status: editStatus,
+      list_id: editListId || null,
+    });
+    setEditingId(null);
+  }
+
+  function exportTask(task: Task) {
+    downloadICS(`cst-task-${task.uid.slice(-8)}`, buildVTodoCalendar([toVTodo(task, lists)]));
+  }
+
+  function exportAll() {
+    downloadICS('cst-tasks', buildVTodoCalendar(visible.map((t) => toVTodo(t, lists))));
+  }
+
+  async function onImportFile(file: File) {
+    const text = await file.text();
+    const todos = parseVTodos(text);
+    setImportPreview({ name: file.name, todos });
+    setImportResult('');
+  }
+
+  function parsePasted() {
+    const todos = parseVTodos(pasteIcs);
+    setImportPreview({ name: 'pasted text', todos });
+    setImportResult('');
+  }
+
+  async function confirmImport() {
+    if (!importPreview) return;
+    const { imported, skipped } = await importVTodos(importPreview.todos);
+    setImportResult(`Imported ${imported} task(s); skipped ${skipped} (already present or incomplete).`);
+    setImportPreview(null);
+    setPasteIcs('');
+  }
+
   if (loading) return <p>Loading…</p>;
 
-  const open = tasks.filter((t) => !t.done);
-  const done = tasks.filter((t) => t.done);
+  const open = tasks.filter((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED');
+  const done = tasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
+  const matchesFilter = (t: Task) => !filterList || t.list_id === filterList;
+  const visible = open.filter(matchesFilter);
+
+  function statusBadge(task: Task) {
+    if (task.status === 'IN-PROCESS') return <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">in process</span>;
+    if (task.status === 'CANCELLED') return <span className="rounded bg-gray-200 px-2 py-0.5 text-xs text-gray-600">cancelled</span>;
+    return null;
+  }
+
+  function dueBadge(task: Task) {
+    if (!task.due_at) return null;
+    const d = new Date(task.due_at);
+    const overdue = task.status !== 'COMPLETED' && task.status !== 'CANCELLED' && now > 0 && d.getTime() < now;
+    return (
+      <span className={`rounded px-2 py-0.5 text-xs ${overdue ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>
+        due {d.toLocaleDateString()}
+      </span>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Tasks</h1>
-      <p className="text-sm text-gray-500">Mini todos captured from events or added here. Promote any to today&apos;s goals when you want to commit to it.</p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold">Tasks</h1>
+          <p className="text-sm text-gray-500">
+            Mini todos captured from events or added here. CalDAV/VTODO-shaped: UID, status, priority, due date, and lists map to standard fields.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="rounded border px-2 py-1 text-sm" value={filterList} onChange={(e) => setFilterList(e.target.value)}>
+            <option value="">All lists</option>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
+        </div>
+      </div>
 
       <form onSubmit={onAdd} className="space-y-2 rounded border p-3">
         <Textarea
@@ -55,76 +213,179 @@ export function TasksView() {
             }
           }}
         />
-        <div className="flex items-center gap-2">
+        <Textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Description / notes (optional, becomes VTODO DESCRIPTION)"
+          rows={2}
+          disabled={submitting}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs text-gray-500">
+            Due
+            <input type="date" className="ml-1 rounded border px-2 py-1 text-sm" value={due} onChange={(e) => setDue(e.target.value)} />
+          </label>
+          <select className="rounded border px-2 py-1 text-sm" value={priority} onChange={(e) => setPriority(Number(e.target.value))} title="RFC 5545 PRIORITY">
+            {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          <select className="rounded border px-2 py-1 text-sm" value={listId} onChange={(e) => setListId(e.target.value)}>
+            <option value="">No list</option>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
           <Button type="submit" disabled={submitting || !title.trim()}>Add</Button>
           <span className="text-xs text-gray-500">Ctrl/Cmd+Enter to add</span>
         </div>
       </form>
 
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input
+          className="rounded border px-2 py-1 text-sm"
+          placeholder="New list / project name"
+          value={newListName}
+          onChange={(e) => setNewListName(e.target.value)}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!newListName.trim()}
+          onClick={async () => { await createList(newListName); setNewListName(''); }}
+        >
+          + list
+        </Button>
+        <span className="text-xs text-gray-500">Lists become VTODO collections (CalDAV) / categories on export.</span>
+      </div>
+
       <ul className="space-y-2">
-        {open.map((task) => {
+        {visible.map((task) => {
           const isEditing = editingId === task.id;
           return (
             <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2">
-              <input type="checkbox" className="mt-1" checked={task.done} onChange={() => void toggleDone(task)} />
+              <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
               {isEditing ? (
-                <>
+                <div className="flex-1 min-w-[240px] space-y-2">
                   <Textarea
-                    className="flex-1 min-w-[200px]"
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                         e.preventDefault();
-                        void (async () => { await updateTask(task.id, editTitle); setEditingId(null); })();
+                        void saveEdit(task);
                       }
                       if (e.key === 'Escape') setEditingId(null);
                     }}
                     autoFocus
                   />
-                  <Button type="button" onClick={async () => { await updateTask(task.id, editTitle); setEditingId(null); }}>Save</Button>
-                  <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
-                </>
+                  <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Notes" rows={2} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-xs text-gray-500">
+                      Due
+                      <input type="date" className="ml-1 rounded border px-2 py-1 text-sm" value={editDue} onChange={(e) => setEditDue(e.target.value)} />
+                    </label>
+                    <select className="rounded border px-2 py-1 text-sm" value={editPriority} onChange={(e) => setEditPriority(Number(e.target.value))}>
+                      {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    </select>
+                    <select className="rounded border px-2 py-1 text-sm" value={editStatus} onChange={(e) => setEditStatus(e.target.value as TaskStatus)}>
+                      {TASK_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </select>
+                    <select className="rounded border px-2 py-1 text-sm" value={editListId} onChange={(e) => setEditListId(e.target.value)}>
+                      <option value="">No list</option>
+                      {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" onClick={() => void saveEdit(task)}>Save</Button>
+                    <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                    <Button type="button" variant="danger" className="ml-auto" onClick={() => { void removeTask(task.id); setEditingId(null); }}>delete</Button>
+                  </div>
+                </div>
               ) : (
                 <>
-                  <span className="flex-1 min-w-[200px] whitespace-pre-wrap break-words">{task.title}</span>
-                  {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
-                  <Button type="button" variant="ghost" onClick={() => { setEditingId(task.id); setEditTitle(task.title); }}>edit</Button>
-                  <Button type="button" variant="ghost" onClick={() => {
-                    downloadICS(`cst-task-${task.id.slice(0, 8)}`, buildICS({
-                      uid: `cst-task-${task.id}@contextswitchtracker`,
-                      title: task.title,
-                      description: task.source_event_id ? `CST task (from event ${task.source_event_id})` : 'CST task',
-                      start: task.created_at,
-                      allDay: true,
-                    }));
-                  }}>export .ics</Button>
+                  <div className="flex-1 min-w-[200px] space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="whitespace-pre-wrap break-words">{task.title}</span>
+                      {task.priority > 0 && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{PRIORITY_LABEL[task.priority] ?? `P${task.priority}`}</span>}
+                      {statusBadge(task)}
+                      {dueBadge(task)}
+                      {listName(task.list_id) && <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{listName(task.list_id)}</span>}
+                      {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
+                    </div>
+                    {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
+                    <p className="text-[11px] text-gray-400 font-mono break-all">{task.uid}</p>
+                  </div>
+                  <Button type="button" variant="ghost" onClick={() => startEdit(task)}>edit</Button>
+                  <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
                     {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
                   </Button>
-                  <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
                 </>
               )}
             </li>
           );
         })}
-        {open.length === 0 && <li className="text-gray-500 text-sm">No open tasks.</li>}
+        {visible.length === 0 && <li className="text-gray-500 text-sm">No open tasks.</li>}
       </ul>
 
-      {done.length > 0 && (
+      {done.filter(matchesFilter).length > 0 && (
         <details className="space-y-2">
-          <summary className="cursor-pointer text-sm text-gray-600">Done ({done.length})</summary>
+          <summary className="cursor-pointer text-sm text-gray-600">Done / cancelled ({done.filter(matchesFilter).length})</summary>
           <ul className="space-y-2 mt-2">
-            {done.map((task) => (
+            {done.filter(matchesFilter).map((task) => (
               <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70">
-                <input type="checkbox" className="mt-1" checked={task.done} onChange={() => void toggleDone(task)} />
-                <span className="flex-1 min-w-[200px] whitespace-pre-wrap break-words line-through">{task.title}</span>
+                <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
+                <span className={`flex-1 min-w-[200px] whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
+                {task.completed_at && <span className="text-xs text-gray-400">completed {new Date(task.completed_at).toLocaleDateString()}</span>}
+                <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
                 <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
               </li>
             ))}
           </ul>
         </details>
       )}
+
+      <details className="rounded border p-3 space-y-2">
+        <summary className="cursor-pointer text-sm font-medium">Import tasks (.ics / VTODO)</summary>
+        <p className="text-xs text-gray-500">
+          Accepts any iCalendar file containing VTODO components (Nextcloud Tasks, Vikunja, Tasks.org, Reminders exports). Matching UIDs are skipped, so re-importing is safe.
+        </p>
+        <input
+          type="file"
+          accept=".ics,text/calendar"
+          className="text-xs"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void onImportFile(file);
+            e.target.value = '';
+          }}
+        />
+        <details className="text-xs">
+          <summary className="cursor-pointer text-gray-600">…or paste iCalendar text</summary>
+          <Textarea className="mt-2 font-mono text-xs" rows={6} value={pasteIcs} onChange={(e) => setPasteIcs(e.target.value)} placeholder="BEGIN:VCALENDAR…" />
+          <Button type="button" variant="ghost" className="mt-2" onClick={parsePasted} disabled={!pasteIcs.trim()}>Parse</Button>
+        </details>
+
+        {importPreview && (
+          <div className="space-y-2 rounded border bg-gray-50 p-2">
+            <p className="text-sm">
+              {importPreview.todos.length} VTODO(s) found in {importPreview.name}.
+            </p>
+            {importPreview.todos.length > 0 && (
+              <ul className="max-h-40 space-y-1 overflow-auto text-xs">
+                {importPreview.todos.slice(0, 20).map((t) => (
+                  <li key={t.uid}>
+                    <span className="text-gray-400">{t.uid.slice(0, 18)}…</span> {t.title}
+                    {t.due && <span className="text-gray-500"> · due {new Date(t.due).toLocaleDateString()}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2">
+              <Button type="button" onClick={() => void confirmImport()} disabled={importPreview.todos.length === 0}>Import</Button>
+              <Button type="button" variant="ghost" onClick={() => setImportPreview(null)}>Cancel</Button>
+            </div>
+          </div>
+        )}
+        {importResult && <p className="text-sm text-green-700">{importResult}</p>}
+      </details>
 
       <CalendarFeedSettings />
     </div>

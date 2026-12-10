@@ -1,3 +1,28 @@
+2026-12-10 17:29 CET
+
+Ahmet: Let's update tasks to match the CalDav standard. We will resolve any concerns about updating previous issues.
+
+[DeepSeek V4.1 Flash Free]: Tasks are now VTODO-shaped (RFC 5545 + RFC 4791), with export, import and feed support.
+- Migration `20261210190000_tasks_caldav.sql`: tasks gain `uid` (unique per user), `notes`, `due_at`, `dtstart_at`, `priority` (0–9), `status` (NEEDS-ACTION/IN-PROCESS/COMPLETED/CANCELLED), `percent_complete`, `completed_at`, `list_id`, `parent_id`, `sequence`; new `task_lists` table (CalDAV collections) with RLS. Existing rows are backfilled (`uid = cst-task-<id>@contextswitchtracker`, status from `done`, `completed_at` from `updated_at`), so nothing breaks; `done` stays as a convenience flag kept in sync by the app.
+- `src/lib/utils/vtodo.ts`: spec-correct VTODO builder (TEXT escaping, 75-octet line folding, UTC dates, `CATEGORIES`, `RELATED-TO;RELTYPE=PARENT`, `SEQUENCE`) and a VTODO parser (parameter-aware splitting, date/date-time, priority/status/percent, quoted params, escaped commas). Round-trip verified with a Node script.
+- Tasks UI: add form has due date, RFC 5545 priority, list, and description; rows show priority/status/due (overdue in red)/list/UID; edit panel edits all of them plus status (which keeps `done`/`percent_complete`/`completed_at` consistent); done/cancelled are separated; **Export visible (.ics)** and per-task export now emit VTODO (were VEVENT all-day); **Import tasks (.ics / VTODO)** accepts a file or pasted text, previews, then imports with UID de-duplication (idempotent) and parent-before-child ordering.
+- Calendar feed `/api/calendar/feed/[token]` now publishes tasks as `VTODO` (UID/status/priority/due/percent) instead of all-day `VEVENT`s.
+- Timeline "+ task" inserts now include a UID (the column is NOT NULL after backfill).
+- README documents the field mapping. Lint/typecheck/build pass. User must run `supabase db push` (also pending: export tokens + commitment history).
+
+### Concerns to resolve when revisiting
+- Bidirectional sync is still out of scope: no ETags/tombstones yet, so CST ↔ CalDAV write-back needs a proper sync pass.
+- `done` and `status` are duplicated state; the app keeps them in sync, but a DB trigger would be safer than trusting every call site.
+- `dtstart_at`/`sequence` are stored and exported but not yet editable in the UI; sub-tasks (`parent_id`) parse on import but are not surfaced as a tree/movable via drag yet.
+- Lists are flat (no nesting) and deleting a list leaves tasks list-less by design.
+
+---
+
+2026-12-10 17:24 CET
+
+Ahmet: Let's update tasks to match the CalDav standard.
+We will resolve any concerns about updating previous issues.
+
 2026-12-10 17:16 CET
 
 Ahmet: Any possibility to tag while adding event instead of tagging afterwards?
