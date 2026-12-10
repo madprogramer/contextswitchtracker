@@ -1,3 +1,23 @@
+2026-12-10 17:05 CET
+
+Ahmet: Is there any project whose goal is to bring standards together? Like between iCalendar VTODO and CalDAV? If that doesn't exist, please indicate in the diary
+
+[DeepSeek V4.1 Flash Free]: It exists — and it is now an RFC. No gap for us to fill here.
+- **CalConnect TC-TASKS** (Calendaring and Scheduling Consortium technical committee) was chartered exactly for this: extend the iCalendar/VTODO object model and define how CalDAV servers act on tasks. Output: a CalConnect "Task Architecture" plus the task extensions spec (CC 11001), which went to the IETF.
+- **That spec is now RFC 10051, "Task Extensions to iCalendar"** (Proposed Standard, Oct 2026, updates RFC 5545, 32 pp.; Adrian Apthorp / DHL, Michael Douglass / Bedework; IETF CALEXT WG, formerly `draft-ietf-calext-ical-tasks`).
+  - Adds a task architecture (organizer/assignee/candidate/observer, task lists, process logic).
+  - `ESTIMATED-DURATION` (how long a task should take, separate from `DTSTART`/`DUE`).
+  - `VSTATUS` component + `REASON`/`SUBSTATE` for granular status history (`IN-PROCESS`, `FAILED`, suspended…), new `FAILED` PARTSTAT.
+  - **`TASK-MODE`** (`AUTOMATIC-COMPLETION`, `AUTOMATIC-FAILURE`, `AUTOMATIC`, `SERVER`, `CLIENT`) telling a server to auto-update task status from attendee replies/deadlines.
+  - CalDAV side: `CALDAV:supported-task-mode-set` (advertised per calendar home/collection) — this is the VTODO↔CalDAV glue; clients must not send `TASK-MODE` unless advertised, servers return 403 + `CALDAV:supported-task-mode` on unsupported values.
+  - Builds on RFC 9253 (`LINK`, `REFID`, `RELATED-TO` parent/child + `DEPENDS-ON`, `CONCEPT`), RFC 9073 (`PARTICIPANT`), iTIP RFC 5546.
+- Important framing correction to my earlier plan: **iCalendar/VTODO and CalDAV are not competing standards** — VTODO is the data model, CalDAV is the transport that carries it. So "bringing them together" is about a task *profile* + server behaviours, which is exactly RFC 10051, not a bridge project.
+- Adoption is the real gap: as of this note Vikunja's CalDAV is alpha and maps basic fields, Nextcloud Tasks / Tasks.org / Apple Reminders implement the RFC 5545 VTODO subset, and no mainstream client advertises `supported-task-mode-set` yet. So: implement plain RFC 5545 VTODO now, preserve unknown properties, and add RFC 10051 fields (`ESTIMATED-DURATION`, `VSTATUS`, `TASK-MODE`) only where a peer supports them.
+- Plan deltas: phase 2 export = RFC 5545 VTODO baseline (round-trip unknown props untouched); phase 4 CalDAV = check `CALDAV:supported-task-mode-set` before sending `TASK-MODE`; phase 6 standalone project should target a **conformance/round-trip fixture toolkit** for VTODO + RFC 10051 (validator + converter), not a new format.
+- Links: `rfc-editor.org/rfc/rfc10051.html`, `calconnect.org/about/technical-committees/tc-tasks`, `standards.calconnect.org/cc/cc11001-2024.pdf`, `devguide.calconnect.org/tasks`.
+
+---
+
 2026-12-10 17:01 CET
 
 Ahmet: Idea, I want to be able to import tasks from Trello, Vikunja etc. If there were a standard for this that task might be very easy- as well as exporting out. I will investigate this possibility and if non-existent maybe that's worth creating a second project out of.
