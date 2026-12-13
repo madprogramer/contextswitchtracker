@@ -1,3 +1,29 @@
+2026-12-13 15:17 CET
+
+Ahmet: Please also read Devdiary to see if there are any other feature requirements connected to this. Go ahead and actually open some issues on GitHub to follow up on those feature requirements.
+
+Ahmet: (on `gh` missing) We cloned with a git token in my .ssh, is GitHub's issue tracker non-standard git? If so, is there an alternative way to track issues? -> chose GitHub Issues via `gh`.
+
+[OpenCode claude-opus-5-5]: Opened GitHub issues for "broadcast my schedule" + related devdiary requirements. No app code changed.
+- Tooling: GitHub Issues are not part of git (API only; SSH key covers git push/pull only). Installed `gh` via Homebrew; Ahmet ran `gh auth login` (token in macOS keychain, nothing in repo).
+- Findings that shaped the issues: no calendar/agenda view exists; `CalendarFeedSettings` is the last section of the Tasks page; feed writes floating local times without TZID, has no date window (newest 500), omits task `dtstart_at`, exports events as fixed 30 min / interruptions 15 min; tasks are date-only in the UI (due saved 23:59); Dashboard shows no tasks; only full-detail secret token URLs exist (no free/busy / privacy-level sharing).
+- Issues (labels: calendar, tasks, sharing, security, epic, future):
+  - #10 Epic: broadcast my schedule quickly (links all below + suggested order)
+  - #1 Calendar view (agenda + week) for tasks, events, external calendars
+  - #2 Make calendar export / "share schedule" prominent
+  - #3 Share links with privacy levels (busy / titles / full) - **secret-leak risk**: current feed/export URLs expose notes + interruptions to anyone holding them; don't hand the personal feed URL to others until this lands
+  - #4 Tasks time-of-day scheduling (DTSTART, SEQUENCE) - from 2026-12-04 backlog + 2026-12-10 VTODO concerns
+  - #5 Event duration / end time - from 2026-12-04 backlog (time allocation accuracy)
+  - #6 Feed hardening: timezones, date window, rate limiting - from 2026-12-04/05 backlog
+  - #7 Tasks more prominent (dashboard card, quick-add, overdue badge)
+  - #8 External calendar sync depth (UID dedupe, RRULE, overlay + conflicts) - from 2026-12-04 backlog + task interop plan
+  - #9 Goals as VTODO with CST extensions - Ahmet's 2026-12-10 FUTURE CONCERN, labelled `future`
+- Suggested order: #6 -> #2/#7 -> #4/#5 -> #1 -> #3 -> #8 -> #9.
+
+2026-12-13 15:02 CET
+
+Ahmet: I want to be able to broadcast my schedule to people more quickly, so calendar export and tasks ought to be more prominent. A calendar view might help with this.
+
 2026-12-10 17:34 CET
 
 Ahmet: Goals should also respect the CalDav standard like tasks BUT ALSO EXTEND! Because we have the falsifiability criteria etc. This is a FUTURE CONCERN. To later be addressed.
