@@ -182,6 +182,12 @@ export const TASK_COLUMNS =
   'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,updated_at';
 /** Task columns incl. the traffic light (needs migration 20261213160000_calendar_privacy). */
 export const TASK_COLUMNS_WITH_PRIVACY = `${TASK_COLUMNS},privacy`;
+/**
+ * Browser queries read the owner's own rows (RLS) and use `*` so they keep working
+ * while a migration adding optional columns (privacy, all-day flags) is not pushed yet.
+ * Server routes must list columns explicitly and fail closed instead.
+ */
+export const CLIENT_TASK_COLUMNS = '*';
 
 export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event'): ScheduleEvent {
   return {

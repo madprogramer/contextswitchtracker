@@ -115,8 +115,8 @@ export function ScheduleExport() {
       {(error || lightsError) && <p className="text-xs text-red-700">Could not load everything: {[error, lightsError].filter(Boolean).join('; ')}</p>}
 
       <div className="flex flex-wrap gap-2 items-center">
-        <Button type="button" onClick={downloadIcs} disabled={loading || lightsLoading || items.length === 0}>Download .ics ({items.length})</Button>
-        <Button type="button" onClick={() => void copyText()} disabled={loading || lightsLoading}>{copied ? 'Copied' : 'Copy text'}</Button>
+        <Button type="button" onClick={downloadIcs} disabled={loading || lightsLoading || !!lightsError || items.length === 0}>Download .ics ({items.length})</Button>
+        <Button type="button" onClick={() => void copyText()} disabled={loading || lightsLoading || !!lightsError}>{copied ? 'Copied' : 'Copy text'}</Button>
         <select className="rounded border px-2 py-1 text-xs" value={format} onChange={(e) => { setFormat(e.target.value as 'text' | 'markdown'); setDraft(null); }}>
           <option value="text">Plain text</option>
           <option value="markdown">Markdown</option>
@@ -126,7 +126,7 @@ export function ScheduleExport() {
 
       <textarea
         className="w-full rounded border p-2 font-mono text-xs min-h-40"
-        value={loading || lightsLoading ? 'Loading…' : text}
+        value={loading || lightsLoading ? 'Loading…' : lightsError ? 'Day lights could not be loaded, so export is blocked to avoid showing more than allowed.' : text}
         onChange={(e) => setDraft(e.target.value)}
         aria-label="Schedule text (editable before copying)"
       />

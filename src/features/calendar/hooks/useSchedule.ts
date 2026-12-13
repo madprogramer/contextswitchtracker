@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   EVENT_COLUMNS,
-  TASK_COLUMNS_WITH_PRIVACY as TASK_COLUMNS,
+  CLIENT_TASK_COLUMNS as TASK_COLUMNS,
   eventFromRow,
   isOpenTask,
   sortSchedule,

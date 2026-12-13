@@ -7,7 +7,7 @@ import { TrafficLight } from '@/components/ui/TrafficLight';
 import { toLocalDateString } from '@/lib/utils/date';
 import { DayLight } from './DayLights';
 import { createClient } from '@/lib/supabase/client';
-import { TASK_COLUMNS_WITH_PRIVACY as TASK_COLUMNS, scheduleToText, taskFromRow, type ScheduleTask } from '@/lib/utils/schedule';
+import { CLIENT_TASK_COLUMNS as TASK_COLUMNS, scheduleToText, taskFromRow, type ScheduleTask } from '@/lib/utils/schedule';
 import { useSchedule } from '../hooks/useSchedule';
 import { rangeLabel, scheduleBounds } from '../rangePresets';
 

@@ -9,6 +9,7 @@ export function useDayPrivacy(from: string, to: string) {
   const [levels, setLevels] = useState<Map<string, PrivacyLevel>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [migrationPending, setMigrationPending] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.from('day_privacy').select('date,level').gte('date', from).lte('date', to);
@@ -17,13 +18,21 @@ export function useDayPrivacy(from: string, to: string) {
       if (isPrivacyLevel(row.level)) next.set(row.date, row.level);
     }
     setLevels(next);
-    setError(err ? err.message : null);
+    // Table not created yet (migration pending) = no lights set, which is accurate (all green).
+    // Any other error is surfaced so callers can fail closed.
+    const missing = !!err && /schema cache|does not exist/i.test(err.message);
+    setMigrationPending(missing);
+    setError(err && !missing ? err.message : null);
     setLoading(false);
   }, [supabase, from, to]);
 
   useEffect(() => { void load(); }, [load]);
 
   async function setDayLevel(date: string, level: PrivacyLevel) {
+    if (migrationPending) {
+      setError('Day lights need the privacy migration: run `supabase db push`.');
+      return;
+    }
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const prev = levels;
@@ -45,5 +54,5 @@ export function useDayPrivacy(from: string, to: string) {
 
   const levelFor = (date: string): PrivacyLevel => levels.get(date) ?? 'full';
 
-  return { levels, levelFor, setDayLevel, loading, error, reload: load };
+  return { levels, levelFor, setDayLevel, loading, error, migrationPending, reload: load };
 }
