@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { guardTokenRequest, recordTokenMiss, tokenFingerprint } from '@/lib/server/token-endpoint';
 import { feedWindow, icsResponse, loadFeedItems, unavailable } from '@/lib/server/calendar-feed';
-import { scheduleToICS } from '@/lib/utils/schedule';
+import { deriveEventEnds, scheduleToICS } from '@/lib/utils/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +48,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   }
 
   const timeZone = typeof (feed as Record<string, unknown>).time_zone === 'string' ? ((feed as Record<string, unknown>).time_zone as string) : null;
-  const body = scheduleToICS(items, { name: 'Context Switch Tracker', refreshMinutes: 15, timeZone });
-  return icsResponse(req, body, items, 'contextswitchtracker.ics');
+  const withEnds = deriveEventEnds(items, timeZone ?? 'UTC');
+  const body = scheduleToICS(withEnds, { name: 'Context Switch Tracker', refreshMinutes: 15, timeZone });
+  return icsResponse(req, body, withEnds, 'contextswitchtracker.ics');
 }

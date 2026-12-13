@@ -4,6 +4,7 @@ import type { createAdminClient } from '@/lib/supabase/admin';
 import { weakEtag } from './token-endpoint';
 import {
   EVENT_COLUMNS,
+  INTERRUPTION_COLUMNS,
   FEED_WINDOW,
   eventFromRow,
   isPrivacyLevel,
@@ -57,14 +58,14 @@ export async function loadFeedItems(
   const timed = async (table: 'events' | 'interruptions') => {
     const { data, error } = await admin
       .from(table)
-      .select(EVENT_COLUMNS)
+      .select(table === 'interruptions' ? INTERRUPTION_COLUMNS : EVENT_COLUMNS)
       .eq('user_id', userId)
       .gte('occurred_at', since)
       .lte('occurred_at', until)
       .order('occurred_at', { ascending: true })
       .limit(ROW_LIMIT);
     if (error) errors.push(`${table}: ${error.message}`);
-    return (data ?? []).map((row) => eventFromRow(row as Record<string, unknown>, table === 'events' ? 'event' : 'interruption'));
+    return (data ?? []).map((row) => eventFromRow(row as unknown as Record<string, unknown>, table === 'events' ? 'event' : 'interruption'));
   };
 
   const tasks = async () => {

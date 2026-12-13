@@ -6,7 +6,7 @@
  * Used both server-side (calendar feed) and client-side (Calendar page,
  * Dashboard), so it must stay free of Supabase/browser dependencies.
  */
-import { buildCalendar, buildVEvent, escapeText, localDateIn, type CalendarOptions } from './ical';
+import { buildCalendar, buildVEvent, escapeText, localDateIn, zonedParts, zonedToUtc, type CalendarOptions } from './ical';
 
 export { localDateIn };
 import { buildVTodo, type VTodoStatus } from './vtodo';
@@ -25,6 +25,66 @@ export const FEED_WINDOW = {
   futureDefault: 180,
   futureMax: 730,
 } as const;
+
+/* ---------- durations (#5, option A: derived, no schema) ---------- */
+
+export const DURATION_RULES = {
+  /** An event lasts until the next event starts, but never longer than this. */
+  maxEventMinutes: 120,
+  /** Two events at (almost) the same instant still get a visible block. */
+  minEventMinutes: 5,
+  /** Interruptions end when resolved, if that is within this cap. */
+  maxInterruptionMinutes: 240,
+} as const;
+
+const MINUTE = 60 * 1000;
+
+function endOfLocalDayMs(startMs: number, timeZone: string) {
+  const p = zonedParts(startMs, timeZone);
+  return zonedToUtc(p.y, p.mo, p.d + 1, 0, 0, 0, timeZone);
+}
+
+/**
+ * Timeline events are point-in-time markers; an event "lasts" until the next
+ * event (the original CST model: intervals are derived from consecutive
+ * markers). Capped at `maxEventMinutes` and at the end of the local day; the
+ * last event of a stretch gets the default block. Interruptions run until
+ * `resolved_at` (capped) or get the default block. Tasks are unchanged.
+ */
+export function deriveEventEnds(items: ScheduleItem[], timeZone: string): ScheduleItem[] {
+  const events = items
+    .filter((i): i is ScheduleEvent => i.kind === 'event')
+    .map((e) => ({ e, start: Date.parse(e.start) }))
+    .sort((a, b) => a.start - b.start);
+  const ends = new Map<string, string>();
+  events.forEach(({ e, start }, idx) => {
+    const next = events.slice(idx + 1).find((n) => n.start > start);
+    const dayEnd = endOfLocalDayMs(start, timeZone);
+    let end = next && next.start - start <= DURATION_RULES.maxEventMinutes * MINUTE
+      ? next.start
+      : start + EVENT_DEFAULT_MINUTES * MINUTE;
+    end = Math.min(end, dayEnd);
+    end = Math.max(end, start + DURATION_RULES.minEventMinutes * MINUTE);
+    ends.set(e.id, new Date(end).toISOString());
+  });
+  return items.map((item) => {
+    if (item.kind === 'event') return { ...item, end: ends.get(item.id) ?? null };
+    if (item.kind === 'interruption') {
+      const start = Date.parse(item.start);
+      const resolved = item.resolvedAt ? Date.parse(item.resolvedAt) : NaN;
+      const ok = Number.isFinite(resolved) && resolved > start && resolved - start <= DURATION_RULES.maxInterruptionMinutes * MINUTE;
+      return { ...item, end: new Date(ok ? resolved : start + INTERRUPTION_DEFAULT_MINUTES * MINUTE).toISOString() };
+    }
+    return item;
+  });
+}
+
+/** End of an event/interruption: derived if available, else the fixed default block. */
+export function eventEnd(item: ScheduleEvent): Date {
+  if (item.end) return new Date(item.end);
+  const minutes = item.kind === 'interruption' ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES;
+  return new Date(Date.parse(item.start) + minutes * MINUTE);
+}
 
 /* ---------- privacy ("traffic light") ---------- */
 
@@ -131,6 +191,10 @@ export type ScheduleEvent = {
   updatedAt?: string | null;
   /** Overrides the default `cst-<kind>-<id>@…` UID (set by `applyPrivacy`). */
   uid?: string;
+  /** Derived end (see `deriveEventEnds`); falls back to the fixed default block. */
+  end?: string | null;
+  /** Interruptions only. */
+  resolvedAt?: string | null;
   /** Set by `applyPrivacy`. */
   level?: PrivacyLevel;
 };
@@ -168,6 +232,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 export const EVENT_COLUMNS = 'id,title,notes,occurred_at,updated_at';
+export const INTERRUPTION_COLUMNS = 'id,title,notes,occurred_at,updated_at,resolved_at';
 export const TASK_COLUMNS =
   'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,updated_at';
 /** Task columns incl. the traffic light (needs migration 20261213160000_calendar_privacy). */
@@ -187,6 +252,7 @@ export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event')
     notes: str(row.notes),
     start: str(row.occurred_at) ?? new Date(0).toISOString(),
     updatedAt: str(row.updated_at),
+    resolvedAt: kind === 'interruption' ? str(row.resolved_at) : null,
   };
 }
 
@@ -285,6 +351,7 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
       title: displayTitle(item),
       description: includeNotes ? item.notes : null,
       start: item.start,
+      end: item.end ?? null,
       defaultDurationMinutes: interruption ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES,
       dtstamp: item.updatedAt,
       extra: item.level === 'busy' ? [...classFor('busy'), 'TRANSP:OPAQUE'] : classFor(item.level),
@@ -324,9 +391,7 @@ function describe(item: ScheduleItem, markdown: boolean): string {
     return `${box}${when ? `${when} ` : ''}${item.title}${prio}`;
   }
   const start = new Date(item.start);
-  const end = new Date(
-    start.getTime() + (item.kind === 'interruption' ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES) * 60000,
-  );
+  const end = eventEnd(item);
   return `${localTime(start)}–${localTime(end)} ${displayTitle(item)}`;
 }
 

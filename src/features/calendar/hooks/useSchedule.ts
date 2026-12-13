@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   EVENT_COLUMNS,
+  INTERRUPTION_COLUMNS,
+  deriveEventEnds,
   CLIENT_TASK_COLUMNS as TASK_COLUMNS,
   eventFromRow,
   isOpenTask,
@@ -54,7 +56,7 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     const timed = (table: 'events' | 'interruptions') =>
       supabase
         .from(table)
-        .select(EVENT_COLUMNS)
+        .select(table === 'interruptions' ? INTERRUPTION_COLUMNS : EVENT_COLUMNS)
         .gte('occurred_at', fromIso)
         .lte('occurred_at', toIso)
         .order('occurred_at', { ascending: true })
@@ -81,8 +83,8 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     ]);
 
     const next: ScheduleItem[] = [];
-    if (ev) next.push(...collect(ev).map((r) => eventFromRow(r as Row, 'event')));
-    if (intr) next.push(...collect(intr).map((r) => eventFromRow(r as Row, 'interruption')));
+    if (ev) next.push(...collect(ev).map((r) => eventFromRow(r as unknown as Row, 'event')));
+    if (intr) next.push(...collect(intr).map((r) => eventFromRow(r as unknown as Row, 'interruption')));
 
     const taskMap = new Map<string, ScheduleTask>();
     for (const res of [byDue, byStart, undated]) {
@@ -96,7 +98,8 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     }
     next.push(...taskMap.values());
 
-    setItems(sortSchedule(next));
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    setItems(sortSchedule(deriveEventEnds(next, tz)));
     setError(errors.length > 0 ? errors.join('; ') : null);
     setLoading(false);
   }, [supabase, fromIso, toIso, tasks, events, interruptions, unscheduledTasks]);

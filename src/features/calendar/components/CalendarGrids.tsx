@@ -172,7 +172,7 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
           ))}
         </div>
         <p className="mt-1 text-[11px] text-gray-400">
-          Items before {pad(HOUR_START)}:00 or after {HOUR_END}:00 are pinned to the edges. Events are 30-min and interruptions 15-min blocks until real durations land (#5).
+          Items before {pad(HOUR_START)}:00 or after {HOUR_END}:00 are pinned to the edges. An event lasts until the next event (max 2 h, otherwise 30 min); interruptions until resolved (max 4 h, otherwise 15 min).
         </p>
       </div>
     </div>

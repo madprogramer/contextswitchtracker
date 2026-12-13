@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { guardTokenRequest, recordTokenMiss, tokenFingerprint } from '@/lib/server/token-endpoint';
 import { feedWindow, icsResponse, loadDayLevels, loadFeedItems, unavailable } from '@/lib/server/calendar-feed';
-import { applyPrivacy, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
+import { applyPrivacy, deriveEventEnds, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,7 +60,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     return unavailable();
   }
 
-  const redacted = applyPrivacy(items, {
+  const redacted = applyPrivacy(deriveEventEnds(items, (share.time_zone as string) || 'UTC'), {
     linkLevel: isPrivacyLevel(share.level) ? share.level : 'busy',
     dayLevels,
     timeZone: (share.time_zone as string) || 'UTC',

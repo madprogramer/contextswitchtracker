@@ -1,7 +1,6 @@
 import { toLocalDateString } from '@/lib/utils/date';
 import {
-  EVENT_DEFAULT_MINUTES,
-  INTERRUPTION_DEFAULT_MINUTES,
+  eventEnd,
   isOpenTask,
   type ScheduleItem,
   type ScheduleTask,
@@ -69,14 +68,13 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
       continue;
     }
     const start = new Date(item.start);
-    const minutes = item.kind === 'interruption' ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES;
     out.push({
       key: `${item.kind}-${item.id}`,
       kind: item.kind,
       title: item.title,
       day: toLocalDateString(start),
       start,
-      end: new Date(start.getTime() + minutes * MIN),
+      end: eventEnd(item),
       allDay: false,
     });
   }

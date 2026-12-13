@@ -47,6 +47,62 @@ export function localDateIn(value: string | Date, timeZone: string): string {
   return fmt.format(typeof value === 'string' ? new Date(value) : value);
 }
 
+const zoneValidity = new Map<string, boolean>();
+export function isValidTimeZone(tz: string | null | undefined): tz is string {
+  if (!tz) return false;
+  let ok = zoneValidity.get(tz);
+  if (ok === undefined) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    zoneValidity.set(tz, ok);
+  }
+  return ok;
+}
+
+const partsFormatters = new Map<string, Intl.DateTimeFormat>();
+/** Offset (local - UTC, ms) of `tz` at the given instant. */
+export function tzOffsetMs(utcMs: number, tz: string): number {
+  let fmt = partsFormatters.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    partsFormatters.set(tz, fmt);
+  }
+  const parts = fmt.formatToParts(new Date(utcMs));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/**
+ * Wall-clock time in `tz` -> UTC ms. Month is 0-based; day/month overflow is
+ * allowed (e.g. day 32). Non-existent DST times resolve forward, ambiguous ones
+ * to the first occurrence.
+ */
+export function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, tz: string): number {
+  const guess = Date.UTC(y, mo, d, h, mi, s);
+  if (!isValidTimeZone(tz) || tz === 'UTC') return guess;
+  const off1 = tzOffsetMs(guess, tz);
+  let utc = guess - off1;
+  const off2 = tzOffsetMs(utc, tz);
+  if (off2 !== off1) utc = guess - off2;
+  return utc;
+}
+
+/** Wall-clock parts of an instant in `tz` (month 0-based). */
+export function zonedParts(utcMs: number, tz: string) {
+  const local = new Date(utcMs + (isValidTimeZone(tz) ? tzOffsetMs(utcMs, tz) : 0));
+  return {
+    y: local.getUTCFullYear(), mo: local.getUTCMonth(), d: local.getUTCDate(),
+    h: local.getUTCHours(), mi: local.getUTCMinutes(), s: local.getUTCSeconds(), dow: local.getUTCDay(),
+  };
+}
+
 /** RFC 5545 TEXT escaping. */
 export function escapeText(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
