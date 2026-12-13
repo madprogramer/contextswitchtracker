@@ -52,6 +52,11 @@ function ItemLine({ item, onSelect, onToggleDone }: { item: CalItem; onSelect: (
         {item.kind === 'interruption' && <span className="text-xs text-orange-700">[Interruption] </span>}
         {item.title}
         {item.source && <span className="ml-1 text-xs text-violet-700">· {item.source}</span>}
+        {item.conflicts && (
+          <span className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700" title={`Overlaps: ${item.conflicts.join(', ')}`}>
+            clashes with {item.conflicts[0]}{item.conflicts.length > 1 ? ` +${item.conflicts.length - 1}` : ''}
+          </span>
+        )}
       </button>
       {item.task && <TrafficLight value={item.task.privacy ?? 'full'} label={item.title} />}
     </li>
@@ -155,14 +160,14 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
                     key={item.key}
                     type="button"
                     onClick={() => onSelect(item)}
-                    className={`absolute overflow-hidden rounded border px-1 text-left text-[11px] leading-tight ${KIND_STYLE[item.kind].box} ${item.done ? 'opacity-50 line-through' : ''}`}
+                    className={`absolute overflow-hidden rounded border px-1 text-left text-[11px] leading-tight ${KIND_STYLE[item.kind].box} ${item.done ? 'opacity-50 line-through' : ''} ${item.conflicts ? 'ring-2 ring-red-500' : ''}`}
                     style={{
                       top,
                       height: Math.max(bottom - top, 18),
                       left: `calc(${(lane / lanes) * 100}% + 1px)`,
                       width: `calc(${100 / lanes}% - 2px)`,
                     }}
-                    title={`${hhmm(item.start)} ${item.title}${item.source ? ` (${item.source})` : ''}`}
+                    title={`${hhmm(item.start)} ${item.title}${item.source ? ` (${item.source})` : ''}${item.conflicts ? ` – clashes with ${item.conflicts.join(', ')}` : ''}`}
                   >
                     <span className="font-medium">{hhmm(item.start)}</span> {item.title}
                   </button>

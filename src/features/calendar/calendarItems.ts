@@ -35,6 +35,8 @@ export type CalItem = {
   done?: boolean;
   task?: ScheduleTask;
   source?: string;
+  /** Titles of external events this open, timed task overlaps (scheduling conflict). */
+  conflicts?: string[];
 };
 
 const MIN = 60 * 1000;
@@ -96,7 +98,19 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
       source: ev.subName,
     });
   }
+  markConflicts(out);
   return out.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime() || a.title.localeCompare(b.title));
+}
+
+/** Flags open, timed tasks that overlap a timed external event (e.g. a work meeting). */
+export function markConflicts(items: CalItem[]) {
+  const externals = items.filter((i) => i.kind === 'external' && !i.allDay);
+  if (externals.length === 0) return;
+  for (const item of items) {
+    if (item.kind !== 'task' || item.allDay || item.done) continue;
+    const hits = externals.filter((x) => x.start < item.end && item.start < x.end).map((x) => x.title);
+    if (hits.length > 0) item.conflicts = hits;
+  }
 }
 
 export function groupByDay(items: CalItem[]): Map<string, CalItem[]> {

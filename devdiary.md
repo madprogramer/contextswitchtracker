@@ -1,3 +1,16 @@
+2026-12-13 20:29 CET
+
+Ahmet: advance
+Ahmet: SSE timed out can we resume
+
+[OpenCode claude-opus-5-5]: Resumed after the stream timeout; nothing was lost (work was in the tree, typecheck clean). Now committing after each step. Migrations are still **not pushed** (checked the live DB): `20261213160000_calendar_privacy.sql`, `20261213170000_task_scheduling.sql`.
+- #5 (30875b7) - chose **option A (derived, no schema)** because it matches the original CST model ("start/stop derived from other events", 2026-11-28) and adds no migration: an event lasts until the next event if within 2 h (else 30 min), capped at local midnight, min 5 min; interruptions last until `resolved_at` (max 4 h, else 15 min). `deriveEventEnds` is applied in the personal feed, share links (before redaction), calendar view and text/.ics exports. Option B (`ended_at` override) can still be added later on top. Commitments' hour-bin time allocation is unchanged (follow-up).
+- New zone helpers in `ical.ts` (`zonedToUtc`, `zonedParts`, `tzOffsetMs`, `isValidTimeZone`), DST-tested.
+- #8 (1626c89) - rewrote `ics-parse.ts`: TZID (IANA / Windows / prefixed ids), `X-WR-TIMEZONE` or viewer zone for floating times (**fixes a real bug**: TZID times were read as server-local = UTC on Vercel, so a 09:00 Copenhagen meeting showed at 10:00), DURATION, STATUS:CANCELLED, VALARM skipped, all-day dates kept zone-independent (`date`/`endDate`). RRULE expansion (DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY incl. ordinals, BYMONTHDAY, BYMONTH, BYSETPOS) in the event's own zone with EXDATE and RECURRENCE-ID moves/cancellations; per-instance UIDs. Subscriptions API passes the viewer zone. "Import as event" de-duplicates by title + time (no schema change).
+- #8 conflicts: open timed tasks overlapping a timed external event show "clashes with …" (agenda) / red ring (week).
+- Tests (jiti, run under server TZ = UTC / Copenhagen / Los Angeles): durations + DST conversions; weekly series across the DST switch stays 09:00 local, COUNT/EXDATE, monthly last-Friday with moved + cancelled occurrences, yearly all-day birthday, Windows TZID, floating via X-WR-TIMEZONE, weekday-only daily with UNTIL, a 2015 daily series still showing in 2026; conflict marking.
+- Not done in #8: persisted UID for imported events (needs a column), two-way CalDAV sync (long-term plan).
+
 2026-12-13 16:10 CET
 
 [OpenCode claude-opus-5-5]: #1 Calendar view (still under Ahmet's "Advance!").

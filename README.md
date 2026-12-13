@@ -34,6 +34,8 @@ Set goals, track progress, manage interruptions!
 - **Agenda** (default, 2 weeks, phone friendly) and **Week** (time grid 06:00–23:00, overlapping items side by side). ← / → move a week, *This week* jumps back.
 - Sources (remembered in the browser): tasks (amber), events (blue), interruptions (orange, off by default), external calendars (violet, read-only, fetched server-side for the visible range).
 - Tasks are placed by start, else due; date-only values show as all-day. Tick to complete, click to edit title/start/due/light, click an empty week slot (or *+ task* in the agenda) to create a task there; quick-add syntax works in that box.
+- **Durations** (derived, no schema): an event lasts until the next event if that starts within 2 h (otherwise 30 min), never past local midnight; interruptions last until `resolved_at` (max 4 h, otherwise 15 min). The same rule is used by the feed, share links and exports.
+- **Conflicts**: an open, timed task that overlaps an external (timed) event gets a red "clashes with …" marker.
 - Each day header has its **day light**; *Copy as text* copies the visible range (your own view, unredacted). *Share / export* goes to the sharing page.
 
 ## Calendar & sharing (`/calendar/share`)
@@ -106,7 +108,9 @@ Use this to follow events from other calendars in CST.
 
 Notes:
 - Only `http/https` URLs are accepted; fetched server-side with timeout.
-- Imported items are copied into CST (no live two-way sync in this slice).
+- Imported items are copied into CST (no live two-way sync). *Import as event* skips an event with the same title at the same time; *Import as task* reuses the calendar UID, so re-importing is idempotent.
+- Times: `TZID` (IANA, common Windows/Outlook names, `/mozilla.org/.../Europe/Berlin`-style ids) is honoured; floating times use the calendar's `X-WR-TIMEZONE`, else your browser zone. All-day items keep their date in every zone.
+- **Recurring events** are expanded for the range being viewed: `RRULE` with `FREQ=DAILY/WEEKLY/MONTHLY/YEARLY`, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (incl. `1MO`, `-1FR`), `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`; in the event's own zone (DST-safe), minus `EXDATE`, with moved/cancelled occurrences (`RECURRENCE-ID`) applied. Not supported: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDATE`. `STATUS:CANCELLED` events are hidden.
 
 ## Data export (scripts / AI)
 
