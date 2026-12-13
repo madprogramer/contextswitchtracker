@@ -1,4 +1,4 @@
-2026-12-13 16:21 CET
+2026-12-13 16:10 CET
 
 [OpenCode claude-opus-5-5]: #1 Calendar view (still under Ahmet's "Advance!").
 - `/calendar` is now the **calendar view**; the sharing hub moved to `/calendar/share` (Nav "Share schedule", Tasks, Dashboard and Timeline links updated).
