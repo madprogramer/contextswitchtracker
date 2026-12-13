@@ -48,7 +48,7 @@ export function localDateIn(value: string | Date, timeZone: string): string {
 }
 
 const zoneValidity = new Map<string, boolean>();
-export function isValidTimeZone(tz: string | null | undefined): tz is string {
+export function isValidTimeZone(tz: string | null | undefined): boolean {
   if (!tz) return false;
   let ok = zoneValidity.get(tz);
   if (ok === undefined) {

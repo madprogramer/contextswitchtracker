@@ -14,15 +14,8 @@ export type CalendarSubscription = {
   updated_at: string;
 };
 
-export type ImportedCalendarEvent = {
-  uid: string;
-  title: string;
-  description?: string;
-  start: string;
-  end?: string;
-  allDay: boolean;
-  sourceName?: string;
-};
+export type { ParsedICSEvent as ImportedCalendarEvent } from '@/lib/utils/ics-parse';
+import type { ParsedICSEvent as ImportedCalendarEvent } from '@/lib/utils/ics-parse';
 
 export type SubscriptionFetchResult = {
   subscriptionId: string;
@@ -74,7 +67,7 @@ export function useCalendarSubscriptions() {
   async function fetchEvents() {
     setFetching(true);
     try {
-      const res = await fetch('/api/calendar/subscriptions/events', { cache: 'no-store' });
+      const res = await fetch(`/api/calendar/subscriptions/events?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, { cache: 'no-store' });
       const json = await res.json();
       if (res.ok) setResults((json.subscriptions ?? []) as SubscriptionFetchResult[]);
       else console.error('fetchEvents:', json.error);

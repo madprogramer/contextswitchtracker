@@ -34,6 +34,7 @@ export async function GET(req: Request) {
   const MAX_SPAN = 400 * 24 * 60 * 60 * 1000;
   if (to.getTime() < from.getTime()) to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
   if (to.getTime() - from.getTime() > MAX_SPAN) to = new Date(from.getTime() + MAX_SPAN);
+  const defaultTimeZone = url.searchParams.get('tz') ?? 'UTC';
 
   const results: Array<{ subscriptionId: string; name: string; color: string | null; events: ReturnType<typeof parseICS>; error?: string }> = [];
 
@@ -53,12 +54,8 @@ export async function GET(req: Request) {
         continue;
       }
       const text = await res.text();
-      const parsed = parseICS(text, sub.name as string)
-        .filter((e) => {
-          const t = new Date(e.start).getTime();
-          return t >= from.getTime() && t <= to.getTime();
-        })
-        .slice(0, 200);
+      // Recurring events are expanded inside the window; floating times use the viewer's zone.
+      const parsed = parseICS(text, sub.name as string, { from, to, defaultTimeZone }).slice(0, 1000);
       results.push({ subscriptionId: sub.id as string, name: sub.name as string, color: (sub.color as string | null) ?? null, events: parsed });
       await supabase.from('calendar_subscriptions').update({ last_fetched_at: new Date().toISOString() }).eq('id', sub.id as string);
     } catch (err) {

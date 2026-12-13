@@ -37,13 +37,26 @@ export function CalendarSubscriptions() {
   async function importAsEvent(ev: ImportedCalendarEvent) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
+    const occurredAt = ev.allDay ? new Date(`${ev.date ?? ev.start.slice(0, 10)}T00:00:00`).toISOString() : ev.start;
+    // De-duplicate without a schema change: same title at the same instant = already imported.
+    const { data: existing } = await supabase
+      .from('events')
+      .select('id')
+      .eq('occurred_at', occurredAt)
+      .eq('title', ev.title)
+      .limit(1);
+    if (existing && existing.length > 0) {
+      setImported((prev) => new Set(prev).add(`event:${ev.uid}`));
+      return;
+    }
     const { error } = await supabase.from('events').insert({
       user_id: userData.user.id,
       title: ev.title,
       notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
-      occurred_at: ev.start,
+      occurred_at: occurredAt,
     });
     if (!error) setImported((prev) => new Set(prev).add(`event:${ev.uid}`));
+    else console.error('importAsEvent:', error.message);
   }
 
   async function importAsTask(ev: ImportedCalendarEvent) {
@@ -57,7 +70,7 @@ export function CalendarSubscriptions() {
       notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
       // All-day items become date-only tasks (23:59 local, due_all_day); timed ones keep start/end.
       ...(ev.allDay
-        ? { due_at: new Date(new Date(ev.start).setHours(23, 59, 0, 0)).toISOString(), due_all_day: true }
+        ? { due_at: new Date(`${ev.date ?? ev.start.slice(0, 10)}T23:59:00`).toISOString(), due_all_day: true }
         : { dtstart_at: ev.start, due_at: ev.end ?? ev.start }),
     });
     // 23505 = unique violation: already imported earlier.
@@ -112,7 +125,12 @@ export function CalendarSubscriptions() {
             return (
               <li key={key} className="border rounded p-2 text-sm space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-gray-500">{new Date(ev.start).toLocaleString()}{ev.end ? ` – ${new Date(ev.end).toLocaleTimeString()}` : ''}{ev.allDay ? ' (all day)' : ''}</span>
+                  <span className="text-xs text-gray-500">
+                    {ev.allDay
+                      ? `${new Date(`${ev.date ?? ev.start.slice(0, 10)}T00:00:00`).toLocaleDateString()} (all day)`
+                      : `${new Date(ev.start).toLocaleString()}${ev.end ? ` – ${new Date(ev.end).toLocaleTimeString()}` : ''}`}
+                    {ev.recurring ? ' ↻' : ''}
+                  </span>
                   <span className="text-xs text-gray-400">{ev.subName}</span>
                 </div>
                 <div className="font-medium">{ev.title}</div>

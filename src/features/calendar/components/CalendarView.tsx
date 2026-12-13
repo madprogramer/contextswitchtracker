@@ -45,7 +45,7 @@ function useExternalEvents(enabled: boolean, from: Date, to: Date) {
     if (!enabled) return;
     let cancelled = false;
     void (async () => {
-      const res = await fetch(`/api/calendar/subscriptions/events?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/calendar/subscriptions/events?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, { cache: 'no-store' });
       if (!res.ok || cancelled) return;
       const json = (await res.json()) as { subscriptions?: { name: string; error?: string; events: Omit<ExternalEvent, 'subName'>[] }[] };
       const subs = json.subscriptions ?? [];

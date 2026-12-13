@@ -12,6 +12,9 @@ export type ExternalEvent = {
   start: string;
   end?: string;
   allDay: boolean;
+  /** All-day: calendar date (`YYYY-MM-DD`), zone-independent. */
+  date?: string;
+  recurring?: boolean;
   subName: string;
 };
 
@@ -79,15 +82,17 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
     });
   }
   for (const ev of externals) {
-    const start = new Date(ev.start);
+    // All-day items are placed by their calendar date, timed ones in the viewer's zone.
+    const start = ev.allDay && ev.date ? new Date(`${ev.date}T00:00:00`) : new Date(ev.start);
     out.push({
       key: `ext-${ev.subName}-${ev.uid}-${ev.start}`,
       kind: 'external',
       title: ev.title,
-      day: toLocalDateString(start),
+      day: ev.allDay && ev.date ? ev.date : toLocalDateString(start),
       start,
-      end: ev.end ? new Date(ev.end) : new Date(start.getTime() + 60 * MIN),
+      end: ev.allDay ? new Date(start.getTime() + 24 * 60 * MIN) : ev.end ? new Date(ev.end) : new Date(start.getTime() + 60 * MIN),
       allDay: ev.allDay,
+      label: ev.recurring ? '↻' : undefined,
       source: ev.subName,
     });
   }
