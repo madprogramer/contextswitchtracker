@@ -1,3 +1,20 @@
+2026-12-13 15:42 CET
+
+Ahmet: I think privacy levels are also pretty crucial before I continue
+
+Ahmet (on scope questions): It's the person/calendar I'm sharing with rather than the tag that matters. That should control transparency level: full, partial or 'busy'. I don't have a contact system yet tho, so something like a traffic light for the DAY's activities might help. Green for full, red for least transparent. One day/task at a time for now, but yeah I would have that traffic light to indicate what is exported.
+Ahmet (on token storage): Rotating revokes them? Please document accordingly with warnings.
+
+[OpenCode claude-opus-5-5]: Implemented #3 as share links + traffic lights. **Ahmet must run `supabase db push`** (`20261213160000_calendar_privacy.sql`) before the new UI works.
+- Model: green = full (title + notes), yellow = partial (title only), red = busy ("Busy" block). Effective level = least transparent of **share link** (per person/calendar) × **day light** × **task light**. Missing day/task lights = green, so the link decides.
+- Migration: `calendar_shares` (name, token, enabled, level default **busy**, include flags with interruptions off, owner `time_zone`, `last_accessed_at`, `rotated_at`; RLS owner-only), `day_privacy` (user, date, level; no row = green), `tasks.privacy` (default full). DB types updated.
+- `schedule.ts`: `applyPrivacy` (redacts notes/source links/priority by level), `leastTransparent`, `localDateIn` (day lights evaluated in the owner's zone, not the server's), per-link salted UIDs (no internal ids, no "interruption" in UIDs, stable when a light changes, unlinkable between links), `CLASS:CONFIDENTIAL/PRIVATE` + `TRANSP:OPAQUE`, busy interruptions lose the `[Interruption]` label.
+- New route `/api/calendar/share/[token]` (proxy-excluded, rate limited, ETag/304, generic calendar name so link names stay private). **Fails closed** (503) if lights can't be loaded. Feed + share share loaders in `src/lib/server/calendar-feed.ts`.
+- UI (Calendar page, now first): **Share links** (create per person with a light, include toggles, copy URL/webcal, rename, enable, rotate/delete with confirm, last used, **Preview what they see** for the next 7 days using the same redaction code); **Day lights** (next 14 days + any date); one-off export gets a "transparency for this recipient" light; personal feed renamed "Your personal feed (full detail, only for you)" with a do-not-share warning. Tasks rows get a clickable light; Dashboard shows "Today shared as" + read-only task lights. Nav "Share schedule" → share links.
+- Tokens: kept plain/re-copyable (Ahmet's choice). README + UI warn: links are bearer secrets, only rotate/delete revokes (disable just pauses), revocation isn't retroactive for already-downloaded data, DB/service-key leak exposes all links → rotate all. Share links are excluded from the JSON data export; `day_privacy` is included.
+- Verified: lint/typecheck/build; Node test of redaction (red day beats green link, yellow task, undated red task, a 00:30 CPH task maps to the right day even with server TZ = LA, no leaks of titles/notes/UIDs/"interruption" in busy ICS, UIDs stable across levels and different across links). Share route returns 404 for unknown tokens on the dev server. Full 200 path needs the migration first.
+- Not done from #3: read-only HTML page `/share/[token]`; per-event lights (only day + task for now, as asked).
+
 2026-12-13 15:28 CET
 
 Ahmet: Yeah, let's do #6 and #2 first

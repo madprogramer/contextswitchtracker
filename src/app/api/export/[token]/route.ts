@@ -21,6 +21,8 @@ const DATASETS = {
   commitments: { table: 'commitments', time: null, order: { column: 'created_at', ascending: false } },
   commitment_history: { table: 'commitment_history', time: 'date', order: { column: 'date', ascending: true } },
   commitment_revisions: { table: 'commitment_revisions', time: 'changed_at', order: { column: 'changed_at', ascending: true } },
+  // Traffic lights per day. Share links (calendar_shares) are deliberately NOT exported: they contain secret tokens.
+  day_privacy: { table: 'day_privacy', time: 'date', order: { column: 'date', ascending: true } },
 } as const;
 
 type DatasetKey = keyof typeof DATASETS;

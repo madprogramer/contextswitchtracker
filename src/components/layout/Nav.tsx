@@ -25,7 +25,7 @@ export function Nav() {
       <Link href="/interruptions">Interruptions</Link>
       <Link href="/data">Data</Link>
       <span className="ml-auto flex items-center gap-4">
-        <Link href="/calendar#export" className="rounded bg-black px-2 py-0.5 text-white">Share schedule</Link>
+        <Link href="/calendar#share" className="rounded bg-black px-2 py-0.5 text-white">Share schedule</Link>
         <button onClick={signOut} className="underline">Sign out</button>
       </span>
     </nav>

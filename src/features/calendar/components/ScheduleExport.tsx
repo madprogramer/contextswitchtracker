@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
 import { toLocalDateString } from '@/lib/utils/date';
-import { scheduleToICS, scheduleToText } from '@/lib/utils/schedule';
+import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { DEFAULT_SOURCES, useSchedule, type ScheduleSources } from '../hooks/useSchedule';
+import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { SCHEDULE_PRESETS, rangeLabel, scheduleBounds, type SchedulePreset } from '../rangePresets';
 
 /**
@@ -18,6 +20,7 @@ export function ScheduleExport() {
   const [customTo, setCustomTo] = useState('');
   const [sources, setSources] = useState<ScheduleSources>(DEFAULT_SOURCES);
   const [includeNotes, setIncludeNotes] = useState(false);
+  const [level, setLevel] = useState<PrivacyLevel>('full');
   const [format, setFormat] = useState<'text' | 'markdown'>('text');
   const [draft, setDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -26,8 +29,20 @@ export function ScheduleExport() {
     () => scheduleBounds(preset, { from: customFrom, to: customTo }),
     [preset, customFrom, customTo],
   );
-  const { items, loading, error } = useSchedule(from, to, sources);
+  const { items: rawItems, loading, error } = useSchedule(from, to, sources);
+  const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(toLocalDateString(from), toLocalDateString(to));
   const label = rangeLabel(from, to);
+
+  // Same rules as share links: export light × day light × task light.
+  const items = useMemo(
+    () => applyPrivacy(rawItems, {
+      linkLevel: level,
+      dayLevels,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      uidSalt: 'one-off-export',
+    }),
+    [rawItems, level, dayLevels],
+  );
 
   const generated = useMemo(
     () => scheduleToText(items, { format, title: `Schedule ${label}`, includeNotes }),
@@ -88,14 +103,20 @@ export function ScheduleExport() {
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.unscheduledTasks} onChange={() => toggle('unscheduledTasks')} />Open tasks without date</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.events} onChange={() => toggle('events')} />Events</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.interruptions} onChange={() => toggle('interruptions')} />Interruptions</label>
-        <label className="flex items-center gap-1"><input type="checkbox" checked={includeNotes} onChange={(e) => { setIncludeNotes(e.target.checked); setDraft(null); }} />Notes</label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={includeNotes} onChange={(e) => { setIncludeNotes(e.target.checked); setDraft(null); }} />Notes (green items only)</label>
       </div>
 
-      {error && <p className="text-xs text-red-700">Could not load everything: {error}</p>}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium">Transparency for this recipient:</span>
+        <TrafficLight value={level} onChange={(l) => { setLevel(l); setDraft(null); }} label="This export" size="md" showText />
+        <span className="text-gray-500">Day and task lights still apply (the least transparent wins).</span>
+      </div>
+
+      {(error || lightsError) && <p className="text-xs text-red-700">Could not load everything: {[error, lightsError].filter(Boolean).join('; ')}</p>}
 
       <div className="flex flex-wrap gap-2 items-center">
-        <Button type="button" onClick={downloadIcs} disabled={loading || items.length === 0}>Download .ics ({items.length})</Button>
-        <Button type="button" onClick={() => void copyText()} disabled={loading}>{copied ? 'Copied' : 'Copy text'}</Button>
+        <Button type="button" onClick={downloadIcs} disabled={loading || lightsLoading || items.length === 0}>Download .ics ({items.length})</Button>
+        <Button type="button" onClick={() => void copyText()} disabled={loading || lightsLoading}>{copied ? 'Copied' : 'Copy text'}</Button>
         <select className="rounded border px-2 py-1 text-xs" value={format} onChange={(e) => { setFormat(e.target.value as 'text' | 'markdown'); setDraft(null); }}>
           <option value="text">Plain text</option>
           <option value="markdown">Markdown</option>
@@ -105,7 +126,7 @@ export function ScheduleExport() {
 
       <textarea
         className="w-full rounded border p-2 font-mono text-xs min-h-40"
-        value={loading ? 'Loading…' : text}
+        value={loading || lightsLoading ? 'Loading…' : text}
         onChange={(e) => setDraft(e.target.value)}
         aria-label="Schedule text (editable before copying)"
       />

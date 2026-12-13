@@ -3,8 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { TrafficLight } from '@/components/ui/TrafficLight';
+import { toLocalDateString } from '@/lib/utils/date';
+import { DayLight } from './DayLights';
 import { createClient } from '@/lib/supabase/client';
-import { TASK_COLUMNS, scheduleToText, taskFromRow, type ScheduleTask } from '@/lib/utils/schedule';
+import { TASK_COLUMNS_WITH_PRIVACY as TASK_COLUMNS, scheduleToText, taskFromRow, type ScheduleTask } from '@/lib/utils/schedule';
 import { useSchedule } from '../hooks/useSchedule';
 import { rangeLabel, scheduleBounds } from '../rangePresets';
 
@@ -51,6 +54,7 @@ export function UpcomingCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-medium">Upcoming tasks (next 7 days)</h2>
         <div className="flex flex-wrap items-center gap-2">
+          <DayLight day={toLocalDateString(from)} label="Today shared as" />
           <Button type="button" variant="ghost" onClick={() => void copyWeek()} disabled={loading}>{copied ? 'Copied' : 'Copy as text'}</Button>
           <Link href="/calendar" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share schedule</Link>
         </div>
@@ -70,6 +74,7 @@ export function UpcomingCard() {
         <ul className="space-y-1">
           {openTasks.map((t) => (
             <li key={t.id} className="text-sm">
+              <TrafficLight value={t.privacy ?? 'full'} label={t.title} />{' '}
               <span className="text-xs text-gray-500">{when(t)}</span> — {t.title}
               {t.priority && t.priority > 0 ? <span className="ml-1 text-xs text-gray-500">P{t.priority}</span> : null}
             </li>

@@ -79,6 +79,8 @@ export type VEventInput = {
   /** Stable DTSTAMP (e.g. row updated_at) keeps feed output identical between polls. */
   dtstamp?: string | Date | null;
   defaultDurationMinutes?: number;
+  /** Extra already-formatted properties (e.g. `CLASS:PRIVATE`). */
+  extra?: string[];
 };
 
 export function buildVEvent(event: VEventInput): string[] {
@@ -106,6 +108,7 @@ export function buildVEvent(event: VEventInput): string[] {
   if (event.categories && event.categories.length > 0) {
     lines.push(`CATEGORIES:${event.categories.map(escapeText).join(',')}`);
   }
+  if (event.extra) lines.push(...event.extra);
   lines.push('END:VEVENT');
   return foldAll(lines);
 }

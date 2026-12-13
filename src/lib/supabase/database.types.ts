@@ -380,6 +380,7 @@ export interface Database {
           parent_id: string | null;
           sequence: number;
           source_event_id: string | null;
+          privacy: 'full' | 'partial' | 'busy';
           created_at: string;
           updated_at: string;
         };
@@ -400,6 +401,7 @@ export interface Database {
           parent_id?: string | null;
           sequence?: number;
           source_event_id?: string | null;
+          privacy?: 'full' | 'partial' | 'busy';
           created_at?: string;
           updated_at?: string;
         };
@@ -420,6 +422,7 @@ export interface Database {
           parent_id?: string | null;
           sequence?: number;
           source_event_id?: string | null;
+          privacy?: 'full' | 'partial' | 'busy';
           created_at?: string;
           updated_at?: string;
         };
@@ -689,6 +692,90 @@ export interface Database {
           enabled?: boolean;
           created_at?: string;
           rotated_at?: string | null;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      calendar_shares: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          token: string;
+          enabled: boolean;
+          level: 'full' | 'partial' | 'busy';
+          include_events: boolean;
+          include_tasks: boolean;
+          include_interruptions: boolean;
+          time_zone: string;
+          last_accessed_at: string | null;
+          rotated_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          token?: string;
+          enabled?: boolean;
+          level?: 'full' | 'partial' | 'busy';
+          include_events?: boolean;
+          include_tasks?: boolean;
+          include_interruptions?: boolean;
+          time_zone?: string;
+          last_accessed_at?: string | null;
+          rotated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          token?: string;
+          enabled?: boolean;
+          level?: 'full' | 'partial' | 'busy';
+          include_events?: boolean;
+          include_tasks?: boolean;
+          include_interruptions?: boolean;
+          time_zone?: string;
+          last_accessed_at?: string | null;
+          rotated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      day_privacy: {
+        Row: {
+          user_id: string;
+          date: string;
+          level: 'full' | 'partial' | 'busy';
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          date: string;
+          level: 'full' | 'partial' | 'busy';
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          date?: string;
+          level?: 'full' | 'partial' | 'busy';
+          updated_at?: string;
         };
         Relationships: {
           foreignKeyName: string;

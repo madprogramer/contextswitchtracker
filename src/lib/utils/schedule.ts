@@ -24,6 +24,117 @@ export const FEED_WINDOW = {
   futureMax: 730,
 } as const;
 
+/* ---------- privacy ("traffic light") ---------- */
+
+/** full = green (title + notes), partial = yellow (title only), busy = red ("Busy" only). */
+export type PrivacyLevel = 'full' | 'partial' | 'busy';
+
+export const PRIVACY_LEVELS: { value: PrivacyLevel; label: string; light: string; description: string }[] = [
+  { value: 'full', label: 'Full', light: 'green', description: 'Title and notes' },
+  { value: 'partial', label: 'Partial', light: 'yellow', description: 'Title only, no notes' },
+  { value: 'busy', label: 'Busy', light: 'red', description: 'Only a "Busy" block' },
+];
+
+const RANK: Record<PrivacyLevel, number> = { busy: 0, partial: 1, full: 2 };
+
+export function isPrivacyLevel(v: unknown): v is PrivacyLevel {
+  return v === 'full' || v === 'partial' || v === 'busy';
+}
+
+/** The least transparent of the given levels; missing levels don't restrict. */
+export function leastTransparent(...levels: (PrivacyLevel | null | undefined)[]): PrivacyLevel {
+  let out: PrivacyLevel = 'full';
+  for (const l of levels) if (l && RANK[l] < RANK[out]) out = l;
+  return out;
+}
+
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+/** `YYYY-MM-DD` of an instant in an IANA time zone (falls back to UTC for unknown zones). */
+export function localDateIn(value: string | Date, timeZone: string): string {
+  let fmt = dateFormatters.get(timeZone);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+    dateFormatters.set(timeZone, fmt);
+  }
+  return fmt.format(typeof value === 'string' ? new Date(value) : value);
+}
+
+/** Non-cryptographic 2×53-bit hash (cyrb53); only used to make share UIDs unlinkable to internal ids. */
+function cyrb53(str: string, seed: number): string {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/**
+ * Stable per-link UID: independent of the privacy level (so a calendar app updates
+ * the same item when a light changes) but different for every share link.
+ */
+export function shareUid(salt: string, uid: string): string {
+  const key = `${salt}|${uid}`;
+  return `cst-share-${cyrb53(key, 1)}${cyrb53(key, 2)}@contextswitchtracker`;
+}
+
+export type PrivacyContext = {
+  /** Ceiling set by the share link (who you share with). */
+  linkLevel: PrivacyLevel;
+  /** Day lights keyed by `YYYY-MM-DD` in `timeZone`; missing days are green. */
+  dayLevels: Map<string, PrivacyLevel>;
+  timeZone: string;
+  /** Per-link salt for UIDs (e.g. the share link id). Omit to keep original UIDs. */
+  uidSalt?: string;
+};
+
+export function dayOf(item: ScheduleItem, timeZone: string): string | null {
+  const t = itemTime(item);
+  return t ? localDateIn(t, timeZone) : null;
+}
+
+export function effectiveLevel(item: ScheduleItem, ctx: PrivacyContext): PrivacyLevel {
+  const day = dayOf(item, ctx.timeZone);
+  return leastTransparent(
+    ctx.linkLevel,
+    day ? ctx.dayLevels.get(day) : null,
+    item.kind === 'task' ? item.privacy : null,
+  );
+}
+
+/**
+ * Redacts items for a recipient. Nothing is dropped; items are reduced to what
+ * their effective level allows. Notes never survive below `full`.
+ */
+export function applyPrivacy(items: ScheduleItem[], ctx: PrivacyContext): ScheduleItem[] {
+  return items.map((item): ScheduleItem => {
+    const level = effectiveLevel(item, ctx);
+    if (item.kind === 'task') {
+      const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, item.uid) : item.uid;
+      if (level === 'full') return { ...item, uid, level };
+      if (level === 'partial') return { ...item, uid, level, notes: null, sourceEventId: null };
+      return {
+        ...item, uid, level, title: 'Busy', notes: null, sourceEventId: null, priority: null, percentComplete: null,
+      };
+    }
+    // The UID must not reveal the item kind (e.g. "interruption") or internal ids.
+    const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, `${item.kind}:${item.id}`) : item.uid;
+    if (level === 'full') return { ...item, uid, level };
+    if (level === 'partial') return { ...item, uid, level, notes: null };
+    return { ...item, uid, level, title: 'Busy', notes: null };
+  });
+}
+
+/* ---------- items ---------- */
+
 export type ScheduleEvent = {
   kind: 'event' | 'interruption';
   id: string;
@@ -31,6 +142,10 @@ export type ScheduleEvent = {
   notes: string | null;
   start: string;
   updatedAt?: string | null;
+  /** Overrides the default `cst-<kind>-<id>@…` UID (set by `applyPrivacy`). */
+  uid?: string;
+  /** Set by `applyPrivacy`. */
+  level?: PrivacyLevel;
 };
 
 export type ScheduleTask = {
@@ -48,6 +163,10 @@ export type ScheduleTask = {
   sequence: number | null;
   sourceEventId?: string | null;
   updatedAt?: string | null;
+  /** The task's own traffic light. */
+  privacy?: PrivacyLevel | null;
+  /** Set by `applyPrivacy`. */
+  level?: PrivacyLevel;
 };
 
 export type ScheduleItem = ScheduleEvent | ScheduleTask;
@@ -61,6 +180,8 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 export const EVENT_COLUMNS = 'id,title,notes,occurred_at,updated_at';
 export const TASK_COLUMNS =
   'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,updated_at';
+/** Task columns incl. the traffic light (needs migration 20261213160000_calendar_privacy). */
+export const TASK_COLUMNS_WITH_PRIVACY = `${TASK_COLUMNS},privacy`;
 
 export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event'): ScheduleEvent {
   return {
@@ -90,6 +211,7 @@ export function taskFromRow(row: Row): ScheduleTask {
     sequence: num(row.sequence),
     sourceEventId: str(row.source_event_id),
     updatedAt: str(row.updated_at),
+    privacy: isPrivacyLevel(row.privacy) ? row.privacy : null,
   };
 }
 
@@ -120,10 +242,25 @@ export type ScheduleICSOptions = CalendarOptions & {
   includeNotes?: boolean;
 };
 
+/** Title as shown to others: busy items carry no label that reveals their kind. */
+function displayTitle(item: ScheduleItem) {
+  if (item.kind === 'interruption' && item.level !== 'busy') return `[Interruption] ${item.title}`;
+  return item.title;
+}
+
+/** RFC 5545 CLASS for redacted items (calendar apps hide details of PRIVATE items when re-shared). */
+function classFor(level: PrivacyLevel | undefined): string[] {
+  if (level === 'busy') return ['CLASS:PRIVATE'];
+  if (level === 'partial') return ['CLASS:CONFIDENTIAL'];
+  return [];
+}
+
 export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = {}): string {
   const includeNotes = opts.includeNotes ?? true;
   const components = items.map((item) => {
     if (item.kind === 'task') {
+      const extra = [...classFor(item.level)];
+      if (item.sourceEventId) extra.push(`X-CST-SOURCE-EVENT:${escapeText(item.sourceEventId)}`);
       return buildVTodo({
         uid: item.uid,
         title: item.title,
@@ -136,17 +273,18 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
         completedAt: item.completedAt,
         sequence: item.sequence ?? 0,
         dtstamp: item.updatedAt,
-        extra: item.sourceEventId ? [`X-CST-SOURCE-EVENT:${escapeText(item.sourceEventId)}`] : undefined,
+        extra: extra.length > 0 ? extra : undefined,
       });
     }
     const interruption = item.kind === 'interruption';
     return buildVEvent({
-      uid: `cst-${item.kind}-${item.id}@contextswitchtracker`,
-      title: interruption ? `[Interruption] ${item.title}` : item.title,
+      uid: item.uid ?? `cst-${item.kind}-${item.id}@contextswitchtracker`,
+      title: displayTitle(item),
       description: includeNotes ? item.notes : null,
       start: item.start,
       defaultDurationMinutes: interruption ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES,
       dtstamp: item.updatedAt,
+      extra: item.level === 'busy' ? [...classFor('busy'), 'TRANSP:OPAQUE'] : classFor(item.level),
     });
   });
   return buildCalendar(components, opts);
@@ -183,8 +321,7 @@ function describe(item: ScheduleItem, markdown: boolean): string {
   const end = new Date(
     start.getTime() + (item.kind === 'interruption' ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES) * 60000,
   );
-  const label = item.kind === 'interruption' ? '[Interruption] ' : '';
-  return `${localTime(start)}–${localTime(end)} ${label}${item.title}`;
+  return `${localTime(start)}–${localTime(end)} ${displayTitle(item)}`;
 }
 
 export type ScheduleTextOptions = {

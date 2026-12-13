@@ -7,6 +7,7 @@ import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
 import { toLocalDateString } from '@/lib/utils/date';
 import Link from 'next/link';
+import { TrafficLight } from '@/components/ui/TrafficLight';
 import { useTasks } from '../hooks/useTasks';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
 
@@ -188,6 +189,7 @@ export function TasksView() {
           <h1 className="text-2xl font-semibold">Tasks</h1>
           <p className="text-sm text-gray-500">
             Mini todos captured from events or added here. CalDAV/VTODO-shaped: UID, status, priority, due date, and lists map to standard fields.
+            The traffic light on each task caps what share links show (green = full, yellow = title only, red = busy).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -313,6 +315,11 @@ export function TasksView() {
                     {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
                     <p className="text-[11px] text-gray-400 font-mono break-all">{task.uid}</p>
                   </div>
+                  <TrafficLight
+                    value={task.privacy ?? 'full'}
+                    onChange={(privacy) => void updateTask(task.id, { privacy })}
+                    label={`Task "${task.title.slice(0, 40)}" shared as`}
+                  />
                   <Button type="button" variant="ghost" onClick={() => startEdit(task)}>edit</Button>
                   <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>

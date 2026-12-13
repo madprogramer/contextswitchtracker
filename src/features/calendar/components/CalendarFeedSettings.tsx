@@ -37,18 +37,19 @@ export function CalendarFeedSettings() {
   }
 
   return (
-    <section id="subscribe" className="rounded border p-3 space-y-3 scroll-mt-4">
+    <section id="personal" className="rounded border p-3 space-y-3 scroll-mt-4">
       <div>
-        <h2 className="font-medium">Subscribe link (live calendar feed)</h2>
+        <h2 className="font-medium">Your personal feed (full detail, only for you)</h2>
         <p className="text-xs text-gray-500">
-          Add this URL to Apple Calendar, Google Calendar (&quot;From URL&quot;), Outlook or Thunderbird and it stays up to date.
+          For your own devices: it ignores traffic lights and always shows everything, including notes.
+          To share with other people, use a share link above. Add this URL to Apple Calendar, Google Calendar (&quot;From URL&quot;), Outlook or Thunderbird and it stays up to date.
           Times are published in UTC, so they show correctly in every time zone. Open tasks are always included;
           events and closed tasks are limited to the window below.
         </p>
       </div>
 
       {!feed ? (
-        <Button type="button" onClick={() => void createFeed()}>Create subscribe link</Button>
+        <Button type="button" onClick={() => void createFeed()}>Create personal feed</Button>
       ) : (
         <>
           {!feed.enabled && (
@@ -67,8 +68,8 @@ export function CalendarFeedSettings() {
             <a className="text-sm underline" href={webcalUrl}>Open in calendar app</a>
           </div>
           <p className="text-xs text-amber-700">
-            Secret URL: anyone who has it can read the selected items, including notes. Share it only with people
-            who may see everything; rotate it to revoke access (old subscriptions stop updating).
+            Do not share this URL - it shows everything, including notes. Anyone who has it can read your schedule until
+            you rotate it. Rotating revokes it (old subscriptions stop updating; what they already downloaded stays on their device).
           </p>
 
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center text-xs">

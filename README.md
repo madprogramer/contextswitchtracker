@@ -33,35 +33,59 @@ Set goals, track progress, manage interruptions!
 
 Everything for broadcasting your schedule lives on the **Calendar** page (nav → **Calendar**, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
-### Send a schedule (one-off export, no secrets)
-- Pick a range (Today, Tomorrow, Next 7 days, This/Next week, Custom) and sources (tasks, open tasks without date, events, interruptions).
-- **Download .ics**: events as `VEVENT`, tasks as `VTODO`, attach to an e-mail or import anywhere.
-- **Copy text**: plain text or Markdown grouped by day (`Mon 2026-12-14` / `09:00–09:30 …`), editable before copying.
-- Notes are excluded unless **Notes** is ticked.
-- The Dashboard's **Upcoming tasks** card copies the next 7 days in one click.
+Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+
+### Transparency levels ("traffic lights")
+
+| Light | Level | Recipient sees |
+|---|---|---|
+| green | `full` | title + notes |
+| yellow | `partial` | title only (no notes, no source links) |
+| red | `busy` | a "Busy" block only (`CLASS:PRIVATE`, `TRANSP:OPAQUE`); interruptions are not labelled as such |
+
+Lights can be set on three things; every item is shown at the **least transparent** of them:
+1. **Share link** - per person/calendar (there is no contact system yet, so one link = one audience). New links start **red**.
+2. **Day** - Calendar → *Day lights* (next 14 days + any other date) or *Today shared as* on the Dashboard. Applies to that day's events, interruptions and dated tasks, in the owner's time zone (captured from the browser when a link is created/edited).
+3. **Task** - the light on each task row (Tasks page). Undated tasks only use the link + task light.
+
+Example: link green × day green × task yellow → title only. Link green × day red → Busy.
+
+### Share links (for other people)
+- Calendar → *Share links*: name it after who it's for, pick a light, choose tasks/events/interruptions (interruptions off by default), then **Copy URL** / **Copy webcal://**.
+- **Preview what they see** renders the next 7 days exactly as that link will publish them.
+- Endpoint: `/api/calendar/share/[token]` (same window, UTC, ETag, rate limits as the personal feed). UIDs are salted per link, so they reveal neither internal ids nor the item kind, and two recipients can't match items across links. The calendar is named "Shared schedule" (your link names stay private).
+- The route **fails closed**: if lights can't be loaded it returns `503` rather than an unredacted calendar.
+
+> **Warning - links are bearer secrets.**
+> - Anyone who has a link (e.g. it gets forwarded) sees what that link allows.
+> - **Rotating** (or deleting) a link is the only way to revoke it; **disabling** only pauses it. After rotating, the old URL returns `404` and the recipient needs the new URL.
+> - Revocation is not retroactive: whatever a calendar app already downloaded stays on that device until it next refreshes.
+> - Tokens are stored in plain text in `calendar_shares` so you can copy them again. Anyone with database access (or a leak of it, or of the service-role key) can read every link. If you suspect that, rotate all links (and the personal feed).
+> - Share links are never included in the JSON data export.
+
+### Send a schedule (one-off export)
+- Pick a range (Today, Tomorrow, Next 7 days, This/Next week, Custom), sources, and a **transparency light for this recipient** (day and task lights still apply).
+- **Download .ics** (events as `VEVENT`, tasks as `VTODO`) or **Copy text** (plain/Markdown grouped by day, editable before copying).
+- Notes are only included for green items and only if **Notes** is ticked.
+- The Dashboard's **Upcoming tasks** card copies the next 7 days in one click (your own view, unredacted).
 
 ### Single-item export
-- Timeline events and interruptions have **export .ics** buttons; tasks have **export .ics** (`VTODO`).
+- Timeline events and interruptions have **export .ics** buttons; tasks have **export .ics** (`VTODO`). These are full detail, for you.
 
-### Live subscribe link (calendar feed)
-1. Ensure env vars are set in `.env.local` (do not commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
-2. Apply migrations (`supabase db push`) so `calendar_feeds` exists.
-3. Open **Calendar** → “Subscribe link”, click **Create subscribe link**, choose what to include.
-4. **Copy URL** (Google Calendar → *Other calendars → From URL*) or **Copy webcal://** / **Open in calendar app** (Apple Calendar, Outlook, Thunderbird).
+### Personal feed (full detail, only for you)
+Calendar → *Your personal feed*: subscribe your own devices. It **ignores traffic lights** and includes notes - do not give it to anyone; use share links instead.
+- **Copy URL** (Google Calendar → *Other calendars → From URL*) or **Copy webcal://** / **Open in calendar app** (Apple Calendar, Outlook, Thunderbird).
+- **Rotate token (revoke)** invalidates the old URL (same caveats as share links).
 
-Feed behaviour (`/api/calendar/feed/[token]`):
+Feed behaviour (`/api/calendar/feed/[token]`, and share links):
 - All times are UTC (`…Z`), so subscribers in any time zone see correct times.
-- Window: events/interruptions and closed tasks from the last 30 days to the next 180 days; **open tasks are always included**. Override per URL with `?past=<days>&future=<days>` (max 365 / 730); the page has selectors for this.
+- Window: events/interruptions and closed tasks from the last 30 days to the next 180 days; **open tasks are always included**. Override per URL with `?past=<days>&future=<days>` (max 365 / 730); the page has selectors for the personal feed.
 - Tasks publish `DTSTART`/`DUE`/`SEQUENCE`/`STATUS`/`PRIORITY` as `VTODO`. Events are 30-minute blocks and interruptions 15-minute blocks until events get real durations (#5).
 - `REFRESH-INTERVAL`/`X-PUBLISHED-TTL` suggest a 15-minute poll; `ETag` + `If-None-Match` return `304` when nothing changed. `DTSTAMP` comes from each row's `updated_at`, so output is stable between polls.
 - If a query fails the feed returns `503` instead of a partial calendar (a partial feed would make calendar apps delete items).
 
-Notes:
-- The feed URL contains a secret token. Anyone with it can read the selected items **including notes**. Treat it like a password; do not commit it. Share it only with people who may see everything (privacy levels for sharing are tracked in #3).
-- **Rotate token (revoke)** invalidates the old URL.
-
-### Rate limiting (feed + data export)
-`/api/calendar/feed/*` and `/api/export/*` are rate limited per 10 minutes: 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
+### Rate limiting (feeds, share links, data export)
+`/api/calendar/feed/*`, `/api/calendar/share/*` and `/api/export/*` are rate limited per 10 minutes: 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
 - Limits are **in-memory per server instance** (`src/lib/server/token-endpoint.ts`): on serverless hosting each warm instance counts separately and counters reset on cold start. Good enough against naive hammering/guessing; use a shared store (Redis/Upstash) or the host's firewall for hard limits.
 - The client IP comes from `x-forwarded-for` / `x-real-ip`. Vercel sets these; if you self-host without a proxy that overwrites them, clients can spoof the IP (per-token limits still apply).
 

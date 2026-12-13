@@ -16,6 +16,7 @@ const DATASETS = [
   { key: 'commitments', label: 'Commitments (time allocations + objectives)' },
   { key: 'commitment_history', label: 'Commitment daily history (satisfied/broken)' },
   { key: 'commitment_revisions', label: 'Commitment edit log' },
+  { key: 'day_privacy', label: 'Day traffic lights (share links themselves are never exported)' },
 ];
 
 export function DataExportView() {
