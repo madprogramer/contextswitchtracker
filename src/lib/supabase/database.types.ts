@@ -226,6 +226,7 @@ export interface Database {
           include_events: boolean;
           include_tasks: boolean;
           include_interruptions: boolean;
+          time_zone: string;
           created_at: string;
           updated_at: string;
         };
@@ -237,6 +238,7 @@ export interface Database {
           include_events?: boolean;
           include_tasks?: boolean;
           include_interruptions?: boolean;
+          time_zone?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -248,6 +250,7 @@ export interface Database {
           include_events?: boolean;
           include_tasks?: boolean;
           include_interruptions?: boolean;
+          time_zone?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -381,6 +384,8 @@ export interface Database {
           sequence: number;
           source_event_id: string | null;
           privacy: 'full' | 'partial' | 'busy';
+          due_all_day: boolean;
+          dtstart_all_day: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -402,6 +407,8 @@ export interface Database {
           sequence?: number;
           source_event_id?: string | null;
           privacy?: 'full' | 'partial' | 'busy';
+          due_all_day?: boolean;
+          dtstart_all_day?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -423,6 +430,8 @@ export interface Database {
           sequence?: number;
           source_event_id?: string | null;
           privacy?: 'full' | 'partial' | 'busy';
+          due_all_day?: boolean;
+          dtstart_all_day?: boolean;
           created_at?: string;
           updated_at?: string;
         };

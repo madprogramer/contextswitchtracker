@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
 
   const { data: feed } = await admin
     .from('calendar_feeds')
-    .select('user_id,include_events,include_tasks,include_interruptions')
+    .select('*') // `*`: tolerate optional columns (time_zone) before their migration is pushed
     .eq('token', token)
     .eq('enabled', true)
     .maybeSingle();
@@ -47,6 +47,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     return unavailable();
   }
 
-  const body = scheduleToICS(items, { name: 'Context Switch Tracker', refreshMinutes: 15 });
+  const timeZone = typeof (feed as Record<string, unknown>).time_zone === 'string' ? ((feed as Record<string, unknown>).time_zone as string) : null;
+  const body = scheduleToICS(items, { name: 'Context Switch Tracker', refreshMinutes: 15, timeZone });
   return icsResponse(req, body, items, 'contextswitchtracker.ics');
 }

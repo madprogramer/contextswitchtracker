@@ -1,31 +1,23 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { today } from '@/lib/utils/date';
 import type { ParsedVTodo } from '@/lib/utils/vtodo';
-import type { Task, TaskList, TaskStatus } from '../types';
+import type { Task, TaskList } from '../types';
+import { insertTask, isMissingColumnError, withoutOptional, type TaskDraft } from '../api';
 
-export function newTaskUid() {
-  return `cst-task-${crypto.randomUUID()}@contextswitchtracker`;
-}
+export type { TaskDraft };
+
+export { newTaskUid } from '../api';
 
 export function newListUid() {
   return `cst-list-${crypto.randomUUID()}@contextswitchtracker`;
 }
 
-export type TaskDraft = {
-  title: string;
-  notes?: string | null;
-  due_at?: string | null;
-  priority?: number;
-  list_id?: string | null;
-  status?: TaskStatus;
-  percent_complete?: number;
-  completed_at?: string | null;
-  source_event_id?: string | null;
-  uid?: string;
-  parent_id?: string | null;
-};
+/** Fields that calendar clients care about: changing them bumps VTODO SEQUENCE. */
+const SEQUENCE_FIELDS: (keyof Task)[] = [
+  'title', 'notes', 'due_at', 'dtstart_at', 'due_all_day', 'dtstart_all_day', 'priority', 'status', 'percent_complete',
+];
+
 
 export function useTasks() {
   const supabase = createClient();
@@ -52,25 +44,7 @@ export function useTasks() {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return null;
 
-    const { data, error } = await supabase
-      .from('tasks')
-      .insert({
-        user_id: userData.user.id,
-        uid: input.uid ?? newTaskUid(),
-        title,
-        notes: input.notes?.trim() || null,
-        due_at: input.due_at ?? null,
-        priority: input.priority ?? 0,
-        status: input.status ?? 'NEEDS-ACTION',
-        percent_complete: input.percent_complete ?? 0,
-        completed_at: input.completed_at ?? null,
-        list_id: input.list_id ?? null,
-        parent_id: input.parent_id ?? null,
-        source_event_id: input.source_event_id ?? sourceEventId ?? null,
-        done: (input.status ?? 'NEEDS-ACTION') === 'COMPLETED',
-      })
-      .select()
-      .single();
+    const { data, error } = await insertTask(supabase, userData.user.id, { ...input, title }, sourceEventId);
     if (error) { console.error('addTask:', error.message); return null; }
     if (data) setTasks((prev) => [data as Task, ...prev]);
     return (data as Task) ?? null;
@@ -94,8 +68,8 @@ export function useTasks() {
   async function toggleDone(task: Task) {
     const completing = task.status !== 'COMPLETED';
     const patch = completing
-      ? { done: true, status: 'COMPLETED' as const, completed_at: new Date().toISOString(), percent_complete: 100 }
-      : { done: false, status: 'NEEDS-ACTION' as const, completed_at: null, percent_complete: 0 };
+      ? { done: true, status: 'COMPLETED' as const, completed_at: new Date().toISOString(), percent_complete: 100, sequence: (task.sequence ?? 0) + 1 }
+      : { done: false, status: 'NEEDS-ACTION' as const, completed_at: null, percent_complete: 0, sequence: (task.sequence ?? 0) + 1 };
     const { data } = await supabase.from('tasks').update(patch).eq('id', task.id).select().single();
     if (data) setTasks((prev) => prev.map((t) => (t.id === task.id ? (data as Task) : t)));
   }
@@ -124,8 +98,15 @@ export function useTasks() {
     if (patch.title != null) patch = { ...patch, title: patch.title.trim() };
     if (patch.title === '') return null;
     patch = normalizeStatusPatch(patch, current);
+    const changed = SEQUENCE_FIELDS.some((k) => k in patch && patch[k] !== current[k]);
+    if (changed && patch.sequence === undefined) patch = { ...patch, sequence: (current.sequence ?? 0) + 1 };
 
-    const { data, error } = await supabase.from('tasks').update(patch).eq('id', id).select().single();
+    let { data, error } = await supabase.from('tasks').update(patch).eq('id', id).select().single();
+    if (isMissingColumnError(error)) {
+      const fallback = withoutOptional(patch as Record<string, unknown>);
+      if (Object.keys(fallback).length === 0) { console.error('updateTask: run `supabase db push` (missing column)'); return null; }
+      ({ data, error } = await supabase.from('tasks').update(fallback).eq('id', id).select().single());
+    }
     if (error) { console.error('updateTask:', error.message); return null; }
     if (data) setTasks((prev) => prev.map((x) => (x.id === id ? (data as Task) : x)));
     return (data as Task) ?? null;
@@ -160,6 +141,9 @@ export function useTasks() {
         title: todo.title,
         notes: todo.notes ?? null,
         due_at: todo.due ?? null,
+        due_all_day: todo.dueAllDay ?? false,
+        dtstart_at: todo.dtstart ?? null,
+        dtstart_all_day: todo.dtstartAllDay ?? false,
         priority: todo.priority ?? 0,
         status: todo.status ?? (todo.completedAt ? 'COMPLETED' : 'NEEDS-ACTION'),
         percent_complete: todo.percentComplete ?? (todo.completedAt ? 100 : 0),

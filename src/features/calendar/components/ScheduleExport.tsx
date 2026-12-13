@@ -56,7 +56,7 @@ export function ScheduleExport() {
   }
 
   function downloadIcs() {
-    const ics = scheduleToICS(items, { name: `Schedule ${label}`, includeNotes });
+    const ics = scheduleToICS(items, { name: `Schedule ${label}`, includeNotes, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     downloadICS(`cst-schedule-${toLocalDateString(from)}_${toLocalDateString(to)}`, ics);
   }
 

@@ -5,8 +5,6 @@ import { weakEtag } from './token-endpoint';
 import {
   EVENT_COLUMNS,
   FEED_WINDOW,
-  TASK_COLUMNS,
-  TASK_COLUMNS_WITH_PRIVACY,
   eventFromRow,
   isPrivacyLevel,
   taskFromRow,
@@ -52,7 +50,9 @@ export async function loadFeedItems(
 ): Promise<{ items: ScheduleItem[]; errors: string[] }> {
   const { since, until } = window;
   const errors: string[] = [];
-  const taskColumns = opts.withPrivacy ? TASK_COLUMNS_WITH_PRIVACY : TASK_COLUMNS;
+  // `*` so optional columns from not-yet-pushed migrations (all-day flags) don't take feeds down.
+  // Share links additionally require the privacy column and fail closed without it (checked below).
+  const taskColumns = '*';
 
   const timed = async (table: 'events' | 'interruptions') => {
     const { data, error } = await admin
@@ -87,7 +87,9 @@ export async function loadFeedItems(
     ]);
     if (open.error) errors.push(`tasks: ${open.error.message}`);
     if (closed.error) errors.push(`tasks: ${closed.error.message}`);
-    return [...(open.data ?? []), ...(closed.data ?? [])].map((row) => taskFromRow(row as unknown as Record<string, unknown>));
+    const rows = [...(open.data ?? []), ...(closed.data ?? [])] as Record<string, unknown>[];
+    if (opts.withPrivacy && rows.some((r) => !('privacy' in r))) errors.push('tasks: privacy column missing (migration not applied)');
+    return rows.map((row) => taskFromRow(row as unknown as Record<string, unknown>));
   };
 
   const parts = await Promise.all([

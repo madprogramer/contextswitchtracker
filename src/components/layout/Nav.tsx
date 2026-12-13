@@ -1,12 +1,40 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+
+const REFRESH_MS = 5 * 60 * 1000;
+
+/** Open tasks whose due time has passed; refreshed on navigation and every 5 minutes. */
+function useOverdueCount() {
+  const pathname = usePathname();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+    const load = async () => {
+      const { count: n } = await supabase
+        .from('tasks')
+        .select('id', { count: 'exact', head: true })
+        .lt('due_at', new Date().toISOString())
+        .in('status', ['NEEDS-ACTION', 'IN-PROCESS']);
+      if (!cancelled) setCount(n ?? 0);
+    };
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [pathname]);
+
+  return count;
+}
 
 export function Nav() {
   const router = useRouter();
   const supabase = createClient();
+  const overdue = useOverdueCount();
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -19,7 +47,14 @@ export function Nav() {
       <Link href="/" className="font-semibold">Today</Link>
       <Link href="/goals">Goals</Link>
       <Link href="/timeline">Timeline</Link>
-      <Link href="/tasks">Tasks</Link>
+      <Link href="/tasks" className="inline-flex items-center gap-1">
+        Tasks
+        {overdue > 0 && (
+          <span className="rounded-full bg-red-600 px-1.5 text-xs text-white" title={`${overdue} overdue task(s)`} aria-label={`${overdue} overdue`}>
+            {overdue}
+          </span>
+        )}
+      </Link>
       <Link href="/calendar">Calendar</Link>
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>

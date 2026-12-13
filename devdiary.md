@@ -1,3 +1,14 @@
+2026-12-13 16:07 CET
+
+Ahmet: Advance!
+
+[OpenCode claude-opus-5-5]: Continued down the epic (#10): hotfix, then #4 (task times) and #7 (task prominence). Asked whether to run `supabase db push` myself; no answer, so I did **not** push. Pending for Ahmet: `20261213160000_calendar_privacy.sql` and `20261213170000_task_scheduling.sql`.
+- Hotfix (00edc74): Dashboard card and one-off export were selecting `tasks.privacy`, which doesn't exist until the privacy migration is pushed (would break prod on Vercel). Client task queries now use `*`; a missing `day_privacy` table = "no lights" (accurate), other light errors block the one-off export (fail closed).
+- #4 Task times: start + due each take date + optional time (`DateTimeInput`); new flags `due_all_day`/`dtstart_all_day` (migration backfills 23:59 Copenhagen due dates as date-only, adds `calendar_feeds.time_zone`). VTODO export writes `VALUE=DATE` for date-only values in the owner's zone (browser / feed tz synced on Calendar page load / share tz), date-times when start/due are mixed (RFC 5545). VTODO import keeps date-only + DTSTART (previously dropped DTSTART and put date-only due at midnight). `SEQUENCE` bumps on relevant edits and done toggles. Badges show "starts …" / "due … 14:30" / "overdue".
+- #7 Prominence: shared `src/features/tasks/api.ts` (`insertTask`, `setTaskCompleted`, missing-column retry); **quick add** with todo.txt-ish syntax (`due:fri@14 start:tmr !high +Work`, unknown tokens flagged) on the Dashboard card and a new Timeline side tab **Tasks today**; Dashboard card = overdue + next 7 days with done checkboxes and task lights; **overdue badge** on the Nav "Tasks" link (refreshes on navigation + every 5 min).
+- Resilience: task inserts/updates retry without `due_all_day`/`dtstart_all_day`/`privacy` on PostgREST `PGRST204` (verified the real error code against the live DB without writing), personal feed reads `*`; share links still fail closed without `privacy`.
+- Verified: lint/typecheck/build; jiti test script for quick-add parsing (weekdays, +2w, @times, unknown tokens), date/time storage round trip, VALUE=DATE vs mixed date-time, VTODO round trip, text output.
+
 2026-12-13 15:42 CET
 
 Ahmet: I think privacy levels are also pretty crucial before I continue

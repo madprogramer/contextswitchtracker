@@ -14,6 +14,7 @@ import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
 import Link from 'next/link';
+import { TodayTasksPanel } from '@/features/tasks/components/TodayTasksPanel';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -32,7 +33,7 @@ export function TimelineView() {
   const supabase = createClient();
   const [range, setRange] = useState<DateRange>('today');
   const [view, setView] = useState<'feed' | 'heatmap' | 'metrics'>('feed');
-  const [sideTab, setSideTab] = useState<'interruptions' | 'metrics'>('interruptions');
+  const [sideTab, setSideTab] = useState<'interruptions' | 'metrics' | 'tasks'>('interruptions');
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [metricName, setMetricName] = useState('');
@@ -587,7 +588,10 @@ export function TimelineView() {
             <div className="flex gap-2">
               <button type="button" onClick={() => setSideTab('interruptions')} className={`rounded px-2 py-1 text-xs border ${sideTab === 'interruptions' ? 'bg-black text-white' : 'bg-white'}`}>Interruptions</button>
               <button type="button" onClick={() => setSideTab('metrics')} className={`rounded px-2 py-1 text-xs border ${sideTab === 'metrics' ? 'bg-black text-white' : 'bg-white'}`}>Metrics</button>
+              <button type="button" onClick={() => setSideTab('tasks')} className={`rounded px-2 py-1 text-xs border ${sideTab === 'tasks' ? 'bg-black text-white' : 'bg-white'}`}>Tasks today</button>
             </div>
+
+            {sideTab === 'tasks' && <TodayTasksPanel />}
 
             {sideTab === 'interruptions' && (
               <div className="space-y-2">

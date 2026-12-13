@@ -74,6 +74,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   }
 
   // The owner's link name stays private; recipients see a generic calendar name.
-  const body = scheduleToICS(redacted, { name: 'Shared schedule', refreshMinutes: 15, includeNotes: true });
+  const body = scheduleToICS(redacted, {
+    name: 'Shared schedule',
+    refreshMinutes: 15,
+    includeNotes: true,
+    timeZone: (share.time_zone as string) || 'UTC',
+  });
   return icsResponse(req, body, redacted, 'shared-schedule.ics');
 }

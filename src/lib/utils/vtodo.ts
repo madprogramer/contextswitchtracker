@@ -4,7 +4,7 @@
  * exported/imported without dragging event semantics along.
  */
 
-import { escapeText, foldLine, formatUTC } from './ical';
+import { escapeText, foldLine, formatUTC, localDateIn } from './ical';
 
 export type VTodoStatus = 'NEEDS-ACTION' | 'IN-PROCESS' | 'COMPLETED' | 'CANCELLED';
 
@@ -25,6 +25,11 @@ export type VTodoInput = {
   dtstamp?: string | Date | null;
   /** Extra already-formatted properties (e.g. `X-CST-SOURCE-EVENT:...`). */
   extra?: string[];
+  /** Date-only values (`VALUE=DATE`). Needs `timeZone` to know which calendar date the instant is. */
+  dueAllDay?: boolean | null;
+  dtstartAllDay?: boolean | null;
+  /** IANA zone of the task owner; without it all-day values fall back to UTC date-times. */
+  timeZone?: string | null;
 };
 
 export type ParsedVTodo = {
@@ -40,6 +45,8 @@ export type ParsedVTodo = {
   categories: string[];
   parentUid?: string;
   sequence?: number;
+  dueAllDay?: boolean;
+  dtstartAllDay?: boolean;
 };
 
 function toLines(...items: string[]) {
@@ -53,8 +60,14 @@ export function buildVTodo(todo: VTodoInput): string[] {
   lines.push(...toLines(`SEQUENCE:${Math.max(0, todo.sequence ?? 0)}`));
   lines.push(...toLines(`SUMMARY:${escapeText(todo.title)}`));
   if (todo.notes) lines.push(...toLines(`DESCRIPTION:${escapeText(todo.notes)}`));
-  if (todo.dtstart) lines.push(...toLines(`DTSTART:${formatUTC(todo.dtstart)}`));
-  if (todo.due) lines.push(...toLines(`DUE:${formatUTC(todo.due)}`));
+  // RFC 5545: DTSTART and DUE must have the same value type, so VALUE=DATE is only
+  // used when every present value is date-only (and we know the owner's zone).
+  const present = [todo.dtstart ? todo.dtstartAllDay : null, todo.due ? todo.dueAllDay : null].filter((v) => v !== null);
+  const dateOnly = !!todo.timeZone && present.length > 0 && present.every((v) => v === true);
+  const fmt = (v: string | Date, name: string) =>
+    dateOnly ? `${name};VALUE=DATE:${localDateIn(v, todo.timeZone as string).replace(/-/g, '')}` : `${name}:${formatUTC(v)}`;
+  if (todo.dtstart) lines.push(...toLines(fmt(todo.dtstart, 'DTSTART')));
+  if (todo.due) lines.push(...toLines(fmt(todo.due, 'DUE')));
   if (todo.completedAt) lines.push(...toLines(`COMPLETED:${formatUTC(todo.completedAt)}`));
   if (todo.priority != null && todo.priority > 0) lines.push(`PRIORITY:${todo.priority}`);
   if (todo.status) lines.push(`STATUS:${todo.status}`);
@@ -144,14 +157,24 @@ function splitTextList(value: string): string[] {
   return out.map((s) => unescapeText(s).trim()).filter((s) => s.length > 0);
 }
 
-function parseDate(value: string, params: string): string | null {
+/** True when the property value is a DATE (no time). */
+function isDateValue(value: string, params: string) {
   const raw = value.trim();
-  const isDate = /^\d{8}$/.test(raw) || /VALUE=DATE(?!-TIME)/i.test(params);
-  if (isDate && /^\d{8}$/.test(raw)) {
+  return /^\d{8}$/.test(raw) || (/VALUE=DATE(?!-TIME)/i.test(params) && /^\d{8}/.test(raw));
+}
+
+/**
+ * Parses DATE / DATE-TIME. Date-only values are placed in local time:
+ * `endOfDay` (DUE) -> 23:59 local, otherwise (DTSTART) -> 00:00 local,
+ * matching how CST stores date-only tasks.
+ */
+function parseDate(value: string, params: string, endOfDay = false): string | null {
+  const raw = value.trim();
+  if (isDateValue(raw, params)) {
     const y = Number(raw.slice(0, 4));
     const m = Number(raw.slice(4, 6)) - 1;
     const d = Number(raw.slice(6, 8));
-    return new Date(y, m, d, 0, 0, 0).toISOString();
+    return (endOfDay ? new Date(y, m, d, 23, 59, 0) : new Date(y, m, d, 0, 0, 0)).toISOString();
   }
   const match = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)$/);
   if (match) {
@@ -199,12 +222,18 @@ export function parseVTodos(ics: string): ParsedVTodo[] {
         break;
       case 'DTSTART': {
         const iso = parseDate(value, params);
-        if (iso) current.dtstart = iso;
+        if (iso) {
+          current.dtstart = iso;
+          current.dtstartAllDay = isDateValue(value, params);
+        }
         break;
       }
       case 'DUE': {
-        const iso = parseDate(value, params);
-        if (iso) current.due = iso;
+        const iso = parseDate(value, params, true);
+        if (iso) {
+          current.due = iso;
+          current.dueAllDay = isDateValue(value, params);
+        }
         break;
       }
       case 'COMPLETED': {

@@ -10,9 +10,19 @@ export type CalendarFeed = {
   include_events: boolean;
   include_tasks: boolean;
   include_interruptions: boolean;
+  /** Added by migration 20261213170000; absent until it is pushed. */
+  time_zone?: string;
   created_at: string;
   updated_at: string;
 };
+
+function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
 
 function randomToken() {
   // client-side token generation for rotation; stored in DB (secret).
@@ -30,7 +40,14 @@ export function useCalendarFeed() {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) { setLoading(false); return; }
     const { data } = await supabase.from('calendar_feeds').select('*').eq('user_id', userData.user.id).maybeSingle();
-    setFeed((data as CalendarFeed | null) ?? null);
+    let row = (data as CalendarFeed | null) ?? null;
+    // Keep the feed's zone in sync with the owner's browser (date-only tasks publish the right date).
+    const tz = browserTimeZone();
+    if (row && 'time_zone' in row && row.time_zone !== tz) {
+      const { data: updated } = await supabase.from('calendar_feeds').update({ time_zone: tz }).eq('id', row.id).select().single();
+      if (updated) row = updated as CalendarFeed;
+    }
+    setFeed(row);
     setLoading(false);
   }, [supabase]);
 
@@ -42,6 +59,7 @@ export function useCalendarFeed() {
     const { data, error } = await supabase
       .from('calendar_feeds')
       .insert({ user_id: userData.user.id })
+      // time_zone is synced on the next load (tolerates the column not existing yet)
       .select()
       .single();
     if (error) { console.error('createFeed:', error.message); return null; }

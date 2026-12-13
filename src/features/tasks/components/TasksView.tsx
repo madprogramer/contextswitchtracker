@@ -5,23 +5,14 @@ import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
-import { toLocalDateString } from '@/lib/utils/date';
 import Link from 'next/link';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { useTasks } from '../hooks/useTasks';
+import { DateTimeInput } from './DateTimeInput';
+import { EMPTY_FIELD, fieldToStored, formatTaskWhen, storedToField, type DateTimeField } from '../scheduleFields';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
 
-function dueInputToIso(value: string): string | null {
-  if (!value) return null;
-  const d = new Date(`${value}T23:59:00`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-function isoToDueInput(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : toLocalDateString(d);
-}
+const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
 function toVTodo(task: Task, lists: TaskList[]): VTodoInput {
   const list = lists.find((l) => l.id === task.list_id);
@@ -31,6 +22,9 @@ function toVTodo(task: Task, lists: TaskList[]): VTodoInput {
     notes: task.notes,
     dtstart: task.dtstart_at,
     due: task.due_at,
+    dueAllDay: task.due_all_day ?? null,
+    dtstartAllDay: task.dtstart_all_day ?? null,
+    timeZone: BROWSER_TZ,
     priority: task.priority,
     status: task.status,
     percentComplete: task.percent_complete,
@@ -50,7 +44,8 @@ export function TasksView() {
   // add form
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
-  const [due, setDue] = useState('');
+  const [due, setDue] = useState<DateTimeField>(EMPTY_FIELD);
+  const [start, setStart] = useState<DateTimeField>(EMPTY_FIELD);
   const [priority, setPriority] = useState(0);
   const [listId, setListId] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -62,7 +57,8 @@ export function TasksView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
-  const [editDue, setEditDue] = useState('');
+  const [editDue, setEditDue] = useState<DateTimeField>(EMPTY_FIELD);
+  const [editStart, setEditStart] = useState<DateTimeField>(EMPTY_FIELD);
   const [editPriority, setEditPriority] = useState(0);
   const [editStatus, setEditStatus] = useState<TaskStatus>('NEEDS-ACTION');
   const [editListId, setEditListId] = useState('');
@@ -87,16 +83,22 @@ export function TasksView() {
     e.preventDefault();
     if (submitting || !title.trim()) return;
     setSubmitting(true);
+    const dueStored = fieldToStored(due, 'due');
+    const startStored = fieldToStored(start, 'start');
     const draft = {
       title,
       notes,
-      due_at: dueInputToIso(due),
+      due_at: dueStored.iso,
+      due_all_day: dueStored.allDay,
+      dtstart_at: startStored.iso,
+      dtstart_all_day: startStored.allDay,
       priority,
       list_id: listId || null,
     };
     setTitle('');
     setNotes('');
-    setDue('');
+    setDue(EMPTY_FIELD);
+    setStart(EMPTY_FIELD);
     setPriority(0);
     await addTask(draft);
     setSubmitting(false);
@@ -111,7 +113,8 @@ export function TasksView() {
     setEditingId(task.id);
     setEditTitle(task.title);
     setEditNotes(task.notes ?? '');
-    setEditDue(isoToDueInput(task.due_at));
+    setEditDue(storedToField(task.due_at, task.due_all_day, 'due'));
+    setEditStart(storedToField(task.dtstart_at, task.dtstart_all_day, 'start'));
     setEditPriority(task.priority);
     setEditStatus(task.status);
     setEditListId(task.list_id ?? '');
@@ -121,7 +124,10 @@ export function TasksView() {
     await updateTask(task.id, {
       title: editTitle,
       notes: editNotes.trim() || null,
-      due_at: dueInputToIso(editDue),
+      due_at: fieldToStored(editDue, 'due').iso,
+      due_all_day: fieldToStored(editDue, 'due').allDay,
+      dtstart_at: fieldToStored(editStart, 'start').iso,
+      dtstart_all_day: fieldToStored(editStart, 'start').allDay,
       priority: editPriority,
       status: editStatus,
       list_id: editListId || null,
@@ -172,14 +178,24 @@ export function TasksView() {
   }
 
   function dueBadge(task: Task) {
-    if (!task.due_at) return null;
-    const d = new Date(task.due_at);
-    const overdue = task.status !== 'COMPLETED' && task.status !== 'CANCELLED' && now > 0 && d.getTime() < now;
-    return (
-      <span className={`rounded px-2 py-0.5 text-xs ${overdue ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>
-        due {d.toLocaleDateString()}
-      </span>
-    );
+    const badges = [];
+    if (task.dtstart_at) {
+      badges.push(
+        <span key="start" className="rounded bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
+          starts {formatTaskWhen(task.dtstart_at, task.dtstart_all_day, 'start')}
+        </span>,
+      );
+    }
+    if (task.due_at) {
+      const d = new Date(task.due_at);
+      const overdue = task.status !== 'COMPLETED' && task.status !== 'CANCELLED' && now > 0 && d.getTime() < now;
+      badges.push(
+        <span key="due" className={`rounded px-2 py-0.5 text-xs ${overdue ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>
+          {overdue ? 'overdue · ' : ''}due {formatTaskWhen(task.due_at, task.due_all_day, 'due')}
+        </span>,
+      );
+    }
+    return badges.length > 0 ? <>{badges}</> : null;
   }
 
   return (
@@ -224,10 +240,8 @@ export function TasksView() {
           disabled={submitting}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500">
-            Due
-            <input type="date" className="ml-1 rounded border px-2 py-1 text-sm" value={due} onChange={(e) => setDue(e.target.value)} />
-          </label>
+          <DateTimeInput label="Start" value={start} onChange={setStart} />
+          <DateTimeInput label="Due" value={due} onChange={setDue} />
           <select className="rounded border px-2 py-1 text-sm" value={priority} onChange={(e) => setPriority(Number(e.target.value))} title="RFC 5545 PRIORITY">
             {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
@@ -280,10 +294,8 @@ export function TasksView() {
                   />
                   <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Notes" rows={2} />
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-xs text-gray-500">
-                      Due
-                      <input type="date" className="ml-1 rounded border px-2 py-1 text-sm" value={editDue} onChange={(e) => setEditDue(e.target.value)} />
-                    </label>
+                    <DateTimeInput label="Start" value={editStart} onChange={setEditStart} />
+                    <DateTimeInput label="Due" value={editDue} onChange={setEditDue} />
                     <select className="rounded border px-2 py-1 text-sm" value={editPriority} onChange={(e) => setEditPriority(Number(e.target.value))}>
                       {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                     </select>

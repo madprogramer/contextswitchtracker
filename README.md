@@ -140,7 +140,8 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
 | `uid` | `UID` (stable, unique per user) |
 | `title` | `SUMMARY` |
 | `notes` | `DESCRIPTION` |
-| `due_at` | `DUE` (UTC) |
+| `due_at` + `due_all_day` | `DUE` (UTC date-time, or `VALUE=DATE` when date-only) |
+| `dtstart_at` + `dtstart_all_day` | `DTSTART` (same rule; if only one of start/due is date-only, both are written as date-times, as RFC 5545 requires) |
 | `priority` (0–9) | `PRIORITY` (0 = undefined, 1 = highest) |
 | `status` | `STATUS` (`NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED`) |
 | `completed_at` / `percent_complete` | `COMPLETED` / `PERCENT-COMPLETE` |
@@ -151,9 +152,15 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
 - **Export**: per-task `export .ics` and **Export visible (.ics)** emit real `VTODO` components (not `VEVENT`), importable by Nextcloud Tasks, Vikunja, Tasks.org, Thunderbird, etc.
 - **Import**: **Import tasks (.ics / VTODO)** accepts a file or pasted iCalendar; existing `UID`s are skipped, so re-import is idempotent, and `RELATED-TO` parents are linked after insert.
 - **Feed**: the calendar feed (`/api/calendar/feed/[token]`) publishes tasks as `VTODO` with their UID/status/priority/start/due date (all open tasks, plus tasks closed within the feed window).
+- **Times**: start and due each take a date plus an optional time. Leaving the time empty makes it date-only (stored as 23:59 local for due, 00:00 local for start, with the `*_all_day` flag). `VALUE=DATE` needs the owner's zone: the browser's for downloads, `calendar_feeds.time_zone` (synced when you open the Calendar page) for the personal feed, `calendar_shares.time_zone` for share links.
+- **SEQUENCE** increases on every edit that calendar clients care about (title, notes, dates, priority, status, done), so subscribed apps pick up changes.
+- **Quick add** (Dashboard card, Timeline → *Tasks today*): `Send report due:fri@14 start:tomorrow !high +Work`
+  - `due:` / `start:` accept `today`, `tomorrow`/`tmr`, weekday names (next occurrence, today included), `+3d`, `+2w`, `YYYY-MM-DD`, optionally `@14`, `@9:30`, `@14:00`.
+  - `!1`…`!9` or `!high` / `!med` / `!low` set the RFC 5545 priority; `+List` picks (or creates) a task list. Anything not understood stays in the title and is flagged.
+- **Overdue**: the nav shows a red count on **Tasks**; the Dashboard card lists overdue + next 7 days with a done checkbox.
 - Nested `task_lists` are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
 
-Apply the migration (`supabase db push`, `20261210190000_tasks_caldav.sql`) — it backfills UIDs/status for existing tasks.
+Apply the migrations (`supabase db push`): `20261210190000_tasks_caldav.sql` backfills UIDs/status; `20261213170000_task_scheduling.sql` adds the all-day flags (backfilling 23:59 Copenhagen due dates as date-only) and `calendar_feeds.time_zone`. Until it is pushed, task writes retry without the new columns, so the app keeps working.
 
 ## Secrets
 

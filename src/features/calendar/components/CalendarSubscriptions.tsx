@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { createClient } from '@/lib/supabase/client';
-import { newTaskUid } from '@/features/tasks/hooks/useTasks';
+import { insertTask, newTaskUid } from '@/features/tasks/api';
 import { useCalendarSubscriptions } from '../hooks/useCalendarSubscriptions';
 import type { ImportedCalendarEvent } from '../hooks/useCalendarSubscriptions';
 
@@ -51,14 +51,14 @@ export function CalendarSubscriptions() {
     if (!userData.user) return;
     // tasks.uid is required (VTODO). Reusing the external UID makes re-imports idempotent
     // via the (user_id, uid) unique constraint.
-    const { error } = await supabase.from('tasks').insert({
-      user_id: userData.user.id,
+    const { error } = await insertTask(supabase, userData.user.id, {
       uid: ev.uid || newTaskUid(),
       title: ev.title,
       notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
-      dtstart_at: ev.allDay ? null : ev.start,
-      due_at: ev.end ?? ev.start,
-      source_event_id: null,
+      // All-day items become date-only tasks (23:59 local, due_all_day); timed ones keep start/end.
+      ...(ev.allDay
+        ? { due_at: new Date(new Date(ev.start).setHours(23, 59, 0, 0)).toISOString(), due_all_day: true }
+        : { dtstart_at: ev.start, due_at: ev.end ?? ev.start }),
     });
     // 23505 = unique violation: already imported earlier.
     if (!error || error.code === '23505') setImported((prev) => new Set(prev).add(`task:${ev.uid}`));

@@ -6,7 +6,9 @@
  * Used both server-side (calendar feed) and client-side (Calendar page,
  * Dashboard), so it must stay free of Supabase/browser dependencies.
  */
-import { buildCalendar, buildVEvent, escapeText, type CalendarOptions } from './ical';
+import { buildCalendar, buildVEvent, escapeText, localDateIn, type CalendarOptions } from './ical';
+
+export { localDateIn };
 import { buildVTodo, type VTodoStatus } from './vtodo';
 
 /** Events/interruptions are point-in-time; until they get real durations (#5) they are exported as fixed blocks. */
@@ -46,21 +48,6 @@ export function leastTransparent(...levels: (PrivacyLevel | null | undefined)[])
   let out: PrivacyLevel = 'full';
   for (const l of levels) if (l && RANK[l] < RANK[out]) out = l;
   return out;
-}
-
-const dateFormatters = new Map<string, Intl.DateTimeFormat>();
-/** `YYYY-MM-DD` of an instant in an IANA time zone (falls back to UTC for unknown zones). */
-export function localDateIn(value: string | Date, timeZone: string): string {
-  let fmt = dateFormatters.get(timeZone);
-  if (!fmt) {
-    try {
-      fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    } catch {
-      fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
-    }
-    dateFormatters.set(timeZone, fmt);
-  }
-  return fmt.format(typeof value === 'string' ? new Date(value) : value);
 }
 
 /** Non-cryptographic 2×53-bit hash (cyrb53); only used to make share UIDs unlinkable to internal ids. */
@@ -165,6 +152,9 @@ export type ScheduleTask = {
   updatedAt?: string | null;
   /** The task's own traffic light. */
   privacy?: PrivacyLevel | null;
+  /** Date-only due/start (stored as 23:59 / 00:00 local). Null = unknown (column not migrated yet). */
+  dueAllDay?: boolean | null;
+  dtstartAllDay?: boolean | null;
   /** Set by `applyPrivacy`. */
   level?: PrivacyLevel;
 };
@@ -218,6 +208,8 @@ export function taskFromRow(row: Row): ScheduleTask {
     sourceEventId: str(row.source_event_id),
     updatedAt: str(row.updated_at),
     privacy: isPrivacyLevel(row.privacy) ? row.privacy : null,
+    dueAllDay: typeof row.due_all_day === 'boolean' ? row.due_all_day : null,
+    dtstartAllDay: typeof row.dtstart_all_day === 'boolean' ? row.dtstart_all_day : null,
   };
 }
 
@@ -246,6 +238,8 @@ export function sortSchedule(items: ScheduleItem[]): ScheduleItem[] {
 
 export type ScheduleICSOptions = CalendarOptions & {
   includeNotes?: boolean;
+  /** Owner's IANA zone; enables `VALUE=DATE` for date-only tasks. */
+  timeZone?: string | null;
 };
 
 /** Title as shown to others: busy items carry no label that reveals their kind. */
@@ -280,6 +274,9 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
         sequence: item.sequence ?? 0,
         dtstamp: item.updatedAt,
         extra: extra.length > 0 ? extra : undefined,
+        dueAllDay: item.dueAllDay,
+        dtstartAllDay: item.dtstartAllDay,
+        timeZone: opts.timeZone,
       });
     }
     const interruption = item.kind === 'interruption';
@@ -307,18 +304,21 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function isEndOfDay(d: Date) {
   return d.getHours() === 23 && d.getMinutes() === 59;
 }
+function isStartOfDay(d: Date) {
+  return d.getHours() === 0 && d.getMinutes() === 0;
+}
 
 function describe(item: ScheduleItem, markdown: boolean): string {
   if (item.kind === 'task') {
     const done = !isOpenTask(item);
     const box = markdown ? (done ? '[x] ' : '[ ] ') : done ? '(done) ' : '';
     const when = (() => {
-      if (item.dtstart) return localTime(new Date(item.dtstart));
+      if (item.dtstart && !(item.dtstartAllDay ?? isStartOfDay(new Date(item.dtstart)))) return localTime(new Date(item.dtstart));
       if (item.due) {
         const d = new Date(item.due);
-        return isEndOfDay(d) ? 'due' : `due ${localTime(d)}`;
+        return (item.dueAllDay ?? isEndOfDay(d)) ? 'due' : `due ${localTime(d)}`;
       }
-      return '';
+      return item.dtstart ? 'starts' : '';
     })();
     const prio = item.priority && item.priority > 0 ? ` (P${item.priority})` : '';
     return `${box}${when ? `${when} ` : ''}${item.title}${prio}`;

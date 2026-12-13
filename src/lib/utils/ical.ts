@@ -32,6 +32,21 @@ export function formatDateOnly(value: string | Date): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+/** `YYYY-MM-DD` of an instant in an IANA time zone (falls back to UTC for unknown zones). */
+export function localDateIn(value: string | Date, timeZone: string): string {
+  let fmt = dateFormatters.get(timeZone);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+    dateFormatters.set(timeZone, fmt);
+  }
+  return fmt.format(typeof value === 'string' ? new Date(value) : value);
+}
+
 /** RFC 5545 TEXT escaping. */
 export function escapeText(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
