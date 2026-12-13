@@ -715,7 +715,7 @@ export function TimelineView() {
       {view === 'feed' && (
         <p className="text-xs text-gray-500">
           External calendars (import/subscribe), the subscribe link and schedule export moved to{' '}
-          <Link href="/calendar#external" className="underline">Calendar</Link>.
+          <Link href="/calendar/share#external" className="underline">Calendar</Link>.
         </p>
       )}
     </div>

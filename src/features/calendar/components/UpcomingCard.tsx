@@ -33,7 +33,7 @@ export function UpcomingCard() {
         <div className="flex flex-wrap items-center gap-2">
           <DayLight day={toLocalDateString(from)} label="Today shared as" />
           <Button type="button" variant="ghost" onClick={() => void copyWeek()} disabled={loading}>{copied ? 'Copied' : 'Copy as text'}</Button>
-          <Link href="/calendar#share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share schedule</Link>
+          <Link href="/calendar/share#share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share schedule</Link>
         </div>
       </div>
       <QuickAddTask onAdded={() => void reload()} />

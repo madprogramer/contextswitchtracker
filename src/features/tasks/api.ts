@@ -81,3 +81,20 @@ export async function setTaskCompleted(supabase: Supabase, task: Pick<Task, 'id'
     .select()
     .single();
 }
+
+/**
+ * Patches scheduling fields of a task from outside the Tasks page (calendar view).
+ * Bumps SEQUENCE and retries without optional columns if their migration isn't pushed yet.
+ */
+export async function updateTaskFields(
+  supabase: Supabase,
+  task: Pick<Task, 'id' | 'sequence'>,
+  patch: Partial<Pick<Task, 'title' | 'due_at' | 'due_all_day' | 'dtstart_at' | 'dtstart_all_day' | 'privacy'>>,
+) {
+  const row = { ...patch, sequence: (task.sequence ?? 0) + 1 };
+  let res = await supabase.from('tasks').update(row).eq('id', task.id).select().single();
+  if (isMissingColumnError(res.error)) {
+    res = await supabase.from('tasks').update(withoutOptional(row)).eq('id', task.id).select().single();
+  }
+  return res;
+}

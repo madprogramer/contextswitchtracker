@@ -214,7 +214,7 @@ export function TasksView() {
             {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
-          <Link href="/calendar" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
+          <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
         </div>
       </div>
 

@@ -29,9 +29,16 @@ Set goals, track progress, manage interruptions!
 - Auth: email/password.
 - RLS enabled on all tables; data scoped to `auth.uid()`.
 
-## Calendar & sharing (`/calendar`)
+## Calendar view (`/calendar`)
 
-Everything for broadcasting your schedule lives on the **Calendar** page (nav → **Calendar**, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
+- **Agenda** (default, 2 weeks, phone friendly) and **Week** (time grid 06:00–23:00, overlapping items side by side). ← / → move a week, *This week* jumps back.
+- Sources (remembered in the browser): tasks (amber), events (blue), interruptions (orange, off by default), external calendars (violet, read-only, fetched server-side for the visible range).
+- Tasks are placed by start, else due; date-only values show as all-day. Tick to complete, click to edit title/start/due/light, click an empty week slot (or *+ task* in the agenda) to create a task there; quick-add syntax works in that box.
+- Each day header has its **day light**; *Copy as text* copies the visible range (your own view, unredacted). *Share / export* goes to the sharing page.
+
+## Calendar & sharing (`/calendar/share`)
+
+Everything for broadcasting your schedule lives on the **sharing** page (Calendar → *Share / export*, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
 Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -92,7 +99,7 @@ Feed behaviour (`/api/calendar/feed/[token]`, and share links):
 ### External calendar subscriptions (import)
 Use this to follow events from other calendars in CST.
 
-1. Open **Calendar** → “External calendars (import/subscribe)”.
+1. Open **Calendar → Share / export** → “External calendars (import/subscribe)”.
 2. Add a calendar name and its ICS URL (private Google/Outlook ICS URLs are secrets; stored in your account, fetched server-side only).
 3. Click **Refresh** to load upcoming events.
 4. Use **Import as event** or **Import as task** to copy an item into CST.

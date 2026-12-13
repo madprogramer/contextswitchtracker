@@ -1,3 +1,14 @@
+2026-12-13 16:21 CET
+
+[OpenCode claude-opus-5-5]: #1 Calendar view (still under Ahmet's "Advance!").
+- `/calendar` is now the **calendar view**; the sharing hub moved to `/calendar/share` (Nav "Share schedule", Tasks, Dashboard and Timeline links updated).
+- **Agenda** (default, 2 weeks, mobile friendly) + **Week** time grid (06–23, overlap lanes, all-day row). Week navigation; source toggles (tasks / events / interruptions / external) persisted in localStorage.
+- Tasks placed by start else due, all-day when date-only; tick to complete; click → `TaskQuickEdit` (title, start/due with time, task light, done/reopen); empty week slot or agenda "+ task" → `NewTaskAt` (slot time = start, day = date-only due; quick-add syntax overrides).
+- Day traffic lights on every day header; Copy as text for the visible range.
+- External calendars: `/api/calendar/subscriptions/events` accepts `?from=&to=` (max 400 days) so the view only fetches its range; URLs stay server-side.
+- Pure helpers in `src/features/calendar/calendarItems.ts` (placement, grouping, overlap lanes), tested with jiti. Lint/typecheck/build pass. Not visually checked in a logged-in browser (no test account) - Ahmet please eyeball.
+- Not done: drag to reschedule, month view, real event durations (#5, decision A derived end vs B `ended_at` still open).
+
 2026-12-13 16:07 CET
 
 Ahmet: Advance!

@@ -13,7 +13,7 @@ function isAllowedUrl(url: string) {
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -24,9 +24,16 @@ export async function GET() {
     .eq('enabled', true)
     .order('created_at', { ascending: true });
 
+  // Optional ?from=&to= (ISO) for the calendar view; default: yesterday .. +60 days. Max span 400 days.
   const now = new Date();
-  const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const to = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+  const url = new URL(req.url);
+  const parsedFrom = Date.parse(url.searchParams.get('from') ?? '');
+  const parsedTo = Date.parse(url.searchParams.get('to') ?? '');
+  const from = new Date(Number.isFinite(parsedFrom) ? parsedFrom : now.getTime() - 24 * 60 * 60 * 1000);
+  let to = new Date(Number.isFinite(parsedTo) ? parsedTo : now.getTime() + 60 * 24 * 60 * 60 * 1000);
+  const MAX_SPAN = 400 * 24 * 60 * 60 * 1000;
+  if (to.getTime() < from.getTime()) to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+  if (to.getTime() - from.getTime() > MAX_SPAN) to = new Date(from.getTime() + MAX_SPAN);
 
   const results: Array<{ subscriptionId: string; name: string; color: string | null; events: ReturnType<typeof parseICS>; error?: string }> = [];
 
