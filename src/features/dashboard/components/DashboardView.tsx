@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useDashboard } from '../hooks/useDashboard';
+import { UpcomingCard } from '@/features/calendar/components/UpcomingCard';
 
 export function DashboardView() {
   const [range, setRange] = useState<DateRange>('today');
@@ -18,6 +19,8 @@ export function DashboardView() {
         <h1 className="text-2xl font-semibold">Dashboard</h1>
         <DateRangeButtons value={range} onChange={setRange} />
       </div>
+
+      <UpcomingCard />
 
       <section>
         <h2 className="text-lg font-medium">Goals ({done}/{total})</h2>

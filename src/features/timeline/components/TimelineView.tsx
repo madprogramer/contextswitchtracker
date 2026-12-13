@@ -13,7 +13,7 @@ import { buildICS, downloadICS } from '@/lib/utils/ics';
 import type { Tag } from '@/features/tags/types';
 import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
-import { CalendarSubscriptions } from '@/features/calendar/components/CalendarSubscriptions';
+import Link from 'next/link';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -708,7 +708,12 @@ export function TimelineView() {
         </div>
       )}
 
-      {view === 'feed' && <CalendarSubscriptions />}
+      {view === 'feed' && (
+        <p className="text-xs text-gray-500">
+          External calendars (import/subscribe), the subscribe link and schedule export moved to{' '}
+          <Link href="/calendar#external" className="underline">Calendar</Link>.
+        </p>
+      )}
     </div>
   );
 }

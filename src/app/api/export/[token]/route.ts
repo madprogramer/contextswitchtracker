@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { guardTokenRequest, recordTokenMiss } from '@/lib/server/token-endpoint';
 
 export const dynamic = 'force-dynamic';
 
 const SCHEMA = 'cst.export.v1';
+const SCOPE_RL = 'data-export';
 
 /** Tables included in the bundle. `time` marks the column used by the `days` filter. */
 const DATASETS = {
@@ -29,6 +31,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     return new NextResponse('Not found', { status: 404 });
   }
 
+  const limited = guardTokenRequest(req, SCOPE_RL, token);
+  if (limited) return limited;
+
   let admin;
   try {
     admin = createAdminClient();
@@ -44,6 +49,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     .maybeSingle();
 
   if (!owner) {
+    recordTokenMiss(req, SCOPE_RL);
     return new NextResponse('Not found', { status: 404 });
   }
   const userId = owner.user_id as string;
@@ -114,6 +120,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': 'inline; filename="contextswitchtracker.json"',
       'Cache-Control': 'no-store, max-age=0',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Referrer-Policy': 'no-referrer',
     },
   });
 }

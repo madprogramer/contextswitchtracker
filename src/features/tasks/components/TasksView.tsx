@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
 import { toLocalDateString } from '@/lib/utils/date';
-import { CalendarFeedSettings } from '@/features/calendar/components/CalendarFeedSettings';
+import Link from 'next/link';
 import { useTasks } from '../hooks/useTasks';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
 
@@ -196,6 +196,7 @@ export function TasksView() {
             {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
+          <Link href="/calendar" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
         </div>
       </div>
 
@@ -386,8 +387,6 @@ export function TasksView() {
         )}
         {importResult && <p className="text-sm text-green-700">{importResult}</p>}
       </details>
-
-      <CalendarFeedSettings />
     </div>
   );
 }

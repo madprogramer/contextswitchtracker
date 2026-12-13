@@ -1,0 +1,111 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+import { useCallback, useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import {
+  EVENT_COLUMNS,
+  TASK_COLUMNS,
+  eventFromRow,
+  isOpenTask,
+  sortSchedule,
+  taskFromRow,
+  type ScheduleItem,
+  type ScheduleTask,
+} from '@/lib/utils/schedule';
+
+export type ScheduleSources = {
+  tasks: boolean;
+  events: boolean;
+  interruptions: boolean;
+  /** Open tasks that have neither a start nor a due date. */
+  unscheduledTasks: boolean;
+};
+
+export const DEFAULT_SOURCES: ScheduleSources = {
+  tasks: true,
+  events: true,
+  interruptions: false,
+  unscheduledTasks: false,
+};
+
+type Row = Record<string, unknown>;
+
+/**
+ * Loads the schedule (tasks placed by start/due, events, interruptions) for
+ * [from, to]. Used by the Calendar page export and the Dashboard card.
+ */
+export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
+  const supabase = createClient();
+  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fromIso = from.toISOString();
+  const toIso = to.toISOString();
+  const { tasks, events, interruptions, unscheduledTasks } = sources;
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const errors: string[] = [];
+    const collect = <T,>(res: { data: T[] | null; error: { message: string } | null }) => {
+      if (res.error) errors.push(res.error.message);
+      return res.data ?? [];
+    };
+
+    const timed = (table: 'events' | 'interruptions') =>
+      supabase
+        .from(table)
+        .select(EVENT_COLUMNS)
+        .gte('occurred_at', fromIso)
+        .lte('occurred_at', toIso)
+        .order('occurred_at', { ascending: true })
+        .limit(2000);
+
+    const tasksBy = (column: 'due_at' | 'dtstart_at') =>
+      supabase.from('tasks').select(TASK_COLUMNS).gte(column, fromIso).lte(column, toIso).limit(2000);
+
+    const [ev, intr, byDue, byStart, undated] = await Promise.all([
+      events ? timed('events') : null,
+      interruptions ? timed('interruptions') : null,
+      tasks ? tasksBy('due_at') : null,
+      tasks ? tasksBy('dtstart_at') : null,
+      unscheduledTasks
+        ? supabase
+            .from('tasks')
+            .select(TASK_COLUMNS)
+            .is('due_at', null)
+            .is('dtstart_at', null)
+            .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
+            .order('created_at', { ascending: false })
+            .limit(500)
+        : null,
+    ]);
+
+    const next: ScheduleItem[] = [];
+    if (ev) next.push(...collect(ev).map((r) => eventFromRow(r as Row, 'event')));
+    if (intr) next.push(...collect(intr).map((r) => eventFromRow(r as Row, 'interruption')));
+
+    const taskMap = new Map<string, ScheduleTask>();
+    for (const res of [byDue, byStart, undated]) {
+      if (!res) continue;
+      for (const row of collect(res)) {
+        const t = taskFromRow(row as Row);
+        // A task with a start date outside the range is placed by its start; skip it if only its due matched.
+        if (res !== undated && t.dtstart && (t.dtstart < fromIso || t.dtstart > toIso)) continue;
+        taskMap.set(t.id, t);
+      }
+    }
+    next.push(...taskMap.values());
+
+    setItems(sortSchedule(next));
+    setError(errors.length > 0 ? errors.join('; ') : null);
+    setLoading(false);
+  }, [supabase, fromIso, toIso, tasks, events, interruptions, unscheduledTasks]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openTasks = items.filter((i): i is ScheduleTask => i.kind === 'task' && isOpenTask(i));
+
+  return { items, openTasks, loading, error, reload: load };
+}

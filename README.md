@@ -29,31 +29,46 @@ Set goals, track progress, manage interruptions!
 - Auth: email/password.
 - RLS enabled on all tables; data scoped to `auth.uid()`.
 
-## Calendar (export / feed)
+## Calendar & sharing (`/calendar`)
 
-### Single-item export (no secrets)
-- Timeline events and interruptions have **export .ics** buttons.
-- Tasks have **export .ics** (all-day).
-- Downloads a `.ics` file you can import into Apple/Google/Outlook calendar.
+Everything for broadcasting your schedule lives on the **Calendar** page (nav → **Calendar**, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
-### Personal calendar feed (subscribe URL)
-Use this to subscribe to CST from a calendar app.
+### Send a schedule (one-off export, no secrets)
+- Pick a range (Today, Tomorrow, Next 7 days, This/Next week, Custom) and sources (tasks, open tasks without date, events, interruptions).
+- **Download .ics**: events as `VEVENT`, tasks as `VTODO`, attach to an e-mail or import anywhere.
+- **Copy text**: plain text or Markdown grouped by day (`Mon 2026-12-14` / `09:00–09:30 …`), editable before copying.
+- Notes are excluded unless **Notes** is ticked.
+- The Dashboard's **Upcoming tasks** card copies the next 7 days in one click.
 
+### Single-item export
+- Timeline events and interruptions have **export .ics** buttons; tasks have **export .ics** (`VTODO`).
+
+### Live subscribe link (calendar feed)
 1. Ensure env vars are set in `.env.local` (do not commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
 2. Apply migrations (`supabase db push`) so `calendar_feeds` exists.
-3. Run the app and open **Tasks** → “Calendar feed (subscribe)”.
-4. Click **Create calendar feed**, choose what to include (events/tasks/interruptions), then **Copy URL**.
-5. In your calendar app, add a new calendar subscription from that URL.
+3. Open **Calendar** → “Subscribe link”, click **Create subscribe link**, choose what to include.
+4. **Copy URL** (Google Calendar → *Other calendars → From URL*) or **Copy webcal://** / **Open in calendar app** (Apple Calendar, Outlook, Thunderbird).
+
+Feed behaviour (`/api/calendar/feed/[token]`):
+- All times are UTC (`…Z`), so subscribers in any time zone see correct times.
+- Window: events/interruptions and closed tasks from the last 30 days to the next 180 days; **open tasks are always included**. Override per URL with `?past=<days>&future=<days>` (max 365 / 730); the page has selectors for this.
+- Tasks publish `DTSTART`/`DUE`/`SEQUENCE`/`STATUS`/`PRIORITY` as `VTODO`. Events are 30-minute blocks and interruptions 15-minute blocks until events get real durations (#5).
+- `REFRESH-INTERVAL`/`X-PUBLISHED-TTL` suggest a 15-minute poll; `ETag` + `If-None-Match` return `304` when nothing changed. `DTSTAMP` comes from each row's `updated_at`, so output is stable between polls.
+- If a query fails the feed returns `503` instead of a partial calendar (a partial feed would make calendar apps delete items).
 
 Notes:
-- The feed URL contains a secret token. Treat it like a password; do not share or commit it.
-- Use **Rotate token** to revoke old URLs.
-- The feed endpoint is `/api/calendar/feed/[token]` and returns read-only ICS.
+- The feed URL contains a secret token. Anyone with it can read the selected items **including notes**. Treat it like a password; do not commit it. Share it only with people who may see everything (privacy levels for sharing are tracked in #3).
+- **Rotate token (revoke)** invalidates the old URL.
+
+### Rate limiting (feed + data export)
+`/api/calendar/feed/*` and `/api/export/*` are rate limited per 10 minutes: 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
+- Limits are **in-memory per server instance** (`src/lib/server/token-endpoint.ts`): on serverless hosting each warm instance counts separately and counters reset on cold start. Good enough against naive hammering/guessing; use a shared store (Redis/Upstash) or the host's firewall for hard limits.
+- The client IP comes from `x-forwarded-for` / `x-real-ip`. Vercel sets these; if you self-host without a proxy that overwrites them, clients can spoof the IP (per-token limits still apply).
 
 ### External calendar subscriptions (import)
 Use this to follow events from other calendars in CST.
 
-1. Open **Timeline** → “External calendars (import/subscribe)”.
+1. Open **Calendar** → “External calendars (import/subscribe)”.
 2. Add a calendar name and its ICS URL (private Google/Outlook ICS URLs are secrets; stored in your account, fetched server-side only).
 3. Click **Refresh** to load upcoming events.
 4. Use **Import as event** or **Import as task** to copy an item into CST.
@@ -111,7 +126,7 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
 
 - **Export**: per-task `export .ics` and **Export visible (.ics)** emit real `VTODO` components (not `VEVENT`), importable by Nextcloud Tasks, Vikunja, Tasks.org, Thunderbird, etc.
 - **Import**: **Import tasks (.ics / VTODO)** accepts a file or pasted iCalendar; existing `UID`s are skipped, so re-import is idempotent, and `RELATED-TO` parents are linked after insert.
-- **Feed**: the calendar feed (`/api/calendar/feed/[token]`) now publishes tasks as `VTODO` with their UID/status/priority/due date.
+- **Feed**: the calendar feed (`/api/calendar/feed/[token]`) publishes tasks as `VTODO` with their UID/status/priority/start/due date (all open tasks, plus tasks closed within the feed window).
 - Nested `task_lists` are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
 
 Apply the migration (`supabase db push`, `20261210190000_tasks_caldav.sql`) — it backfills UIDs/status for existing tasks.

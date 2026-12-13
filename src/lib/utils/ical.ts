@@ -1,0 +1,139 @@
+/**
+ * Shared RFC 5545 primitives used by every iCalendar producer in CST
+ * (calendar feed, single-item .ics, range export, VTODO export).
+ *
+ * Date-times are always written in UTC (`...Z`). Floating local times (no Z,
+ * no TZID) are interpreted in the *subscriber's* time zone, which shows wrong
+ * times to anyone outside the author's zone and to server-side importers like
+ * Google Calendar.
+ */
+
+function pad(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+export function formatUTC(value: string | Date): string {
+  const d = typeof value === 'string' ? new Date(value) : value;
+  return (
+    d.getUTCFullYear().toString() +
+    pad(d.getUTCMonth() + 1) +
+    pad(d.getUTCDate()) +
+    'T' +
+    pad(d.getUTCHours()) +
+    pad(d.getUTCMinutes()) +
+    pad(d.getUTCSeconds()) +
+    'Z'
+  );
+}
+
+/** `VALUE=DATE` form (local calendar date of the given instant). */
+export function formatDateOnly(value: string | Date): string {
+  const d = typeof value === 'string' ? new Date(value) : value;
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+}
+
+/** RFC 5545 TEXT escaping. */
+export function escapeText(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+
+/**
+ * Folds a content line at 75 octets (UTF-8), never splitting a multi-byte
+ * character. Continuation lines start with a single space.
+ */
+export function foldLine(line: string): string[] {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return [line];
+  const out: string[] = [];
+  let current = '';
+  let currentBytes = 0;
+  let limit = 75;
+  for (const ch of line) {
+    const bytes = encoder.encode(ch).length;
+    if (currentBytes + bytes > limit) {
+      out.push(out.length === 0 ? current : ` ${current}`);
+      current = '';
+      currentBytes = 0;
+      limit = 74; // leading space counts towards the 75 octets
+    }
+    current += ch;
+    currentBytes += bytes;
+  }
+  if (current.length > 0) out.push(out.length === 0 ? current : ` ${current}`);
+  return out;
+}
+
+export function foldAll(lines: string[]): string[] {
+  return lines.flatMap((line) => foldLine(line));
+}
+
+export type VEventInput = {
+  uid: string;
+  title: string;
+  description?: string | null;
+  start: string | Date;
+  end?: string | Date | null;
+  allDay?: boolean;
+  url?: string | null;
+  categories?: string[];
+  /** Stable DTSTAMP (e.g. row updated_at) keeps feed output identical between polls. */
+  dtstamp?: string | Date | null;
+  defaultDurationMinutes?: number;
+};
+
+export function buildVEvent(event: VEventInput): string[] {
+  const start = new Date(event.start);
+  const end = event.end
+    ? new Date(event.end)
+    : new Date(start.getTime() + (event.defaultDurationMinutes ?? 30) * 60 * 1000);
+  const lines = [
+    'BEGIN:VEVENT',
+    `UID:${escapeText(event.uid)}`,
+    `DTSTAMP:${formatUTC(event.dtstamp ? new Date(event.dtstamp) : new Date())}`,
+  ];
+  if (event.allDay) {
+    const endDate = new Date(start);
+    endDate.setDate(endDate.getDate() + 1);
+    lines.push(`DTSTART;VALUE=DATE:${formatDateOnly(start)}`);
+    lines.push(`DTEND;VALUE=DATE:${formatDateOnly(endDate)}`);
+  } else {
+    lines.push(`DTSTART:${formatUTC(start)}`);
+    lines.push(`DTEND:${formatUTC(end)}`);
+  }
+  lines.push(`SUMMARY:${escapeText(event.title)}`);
+  if (event.description) lines.push(`DESCRIPTION:${escapeText(event.description)}`);
+  if (event.url) lines.push(`URL:${escapeText(event.url)}`);
+  if (event.categories && event.categories.length > 0) {
+    lines.push(`CATEGORIES:${event.categories.map(escapeText).join(',')}`);
+  }
+  lines.push('END:VEVENT');
+  return foldAll(lines);
+}
+
+export type CalendarOptions = {
+  name?: string;
+  prodId?: string;
+  /** Suggested polling interval for subscribers (RFC 7986 REFRESH-INTERVAL + X-PUBLISHED-TTL). */
+  refreshMinutes?: number;
+};
+
+export function buildCalendar(components: string[][], opts: CalendarOptions = {}): string {
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `PRODID:${opts.prodId ?? '-//Context Switch Tracker//EN'}`,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+  if (opts.name) {
+    lines.push(...foldLine(`NAME:${escapeText(opts.name)}`));
+    lines.push(...foldLine(`X-WR-CALNAME:${escapeText(opts.name)}`));
+  }
+  if (opts.refreshMinutes) {
+    lines.push(`REFRESH-INTERVAL;VALUE=DURATION:PT${opts.refreshMinutes}M`);
+    lines.push(`X-PUBLISHED-TTL:PT${opts.refreshMinutes}M`);
+  }
+  for (const component of components) lines.push(...component);
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}

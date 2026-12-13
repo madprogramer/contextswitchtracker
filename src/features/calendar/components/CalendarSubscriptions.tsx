@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { createClient } from '@/lib/supabase/client';
+import { newTaskUid } from '@/features/tasks/hooks/useTasks';
 import { useCalendarSubscriptions } from '../hooks/useCalendarSubscriptions';
 import type { ImportedCalendarEvent } from '../hooks/useCalendarSubscriptions';
 
@@ -48,18 +49,26 @@ export function CalendarSubscriptions() {
   async function importAsTask(ev: ImportedCalendarEvent) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
+    // tasks.uid is required (VTODO). Reusing the external UID makes re-imports idempotent
+    // via the (user_id, uid) unique constraint.
     const { error } = await supabase.from('tasks').insert({
       user_id: userData.user.id,
+      uid: ev.uid || newTaskUid(),
       title: ev.title,
+      notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
+      dtstart_at: ev.allDay ? null : ev.start,
+      due_at: ev.end ?? ev.start,
       source_event_id: null,
     });
-    if (!error) setImported((prev) => new Set(prev).add(`task:${ev.uid}`));
+    // 23505 = unique violation: already imported earlier.
+    if (!error || error.code === '23505') setImported((prev) => new Set(prev).add(`task:${ev.uid}`));
+    else console.error('importAsTask:', error.message);
   }
 
   if (loading) return <p className="text-sm text-gray-500">Loading calendar subscriptions…</p>;
 
   return (
-    <div className="rounded border p-3 space-y-3">
+    <section id="external" className="rounded border p-3 space-y-3 scroll-mt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h2 className="font-medium">External calendars (import/subscribe)</h2>
@@ -118,6 +127,6 @@ export function CalendarSubscriptions() {
           {upcoming.length === 0 && <li className="text-xs text-gray-500">No upcoming events loaded. Add a subscription and click Refresh.</li>}
         </ul>
       </div>
-    </div>
+    </section>
   );
 }

@@ -4,6 +4,8 @@
  * exported/imported without dragging event semantics along.
  */
 
+import { escapeText, foldLine, formatUTC } from './ical';
+
 export type VTodoStatus = 'NEEDS-ACTION' | 'IN-PROCESS' | 'COMPLETED' | 'CANCELLED';
 
 export type VTodoInput = {
@@ -19,6 +21,10 @@ export type VTodoInput = {
   categories?: string[];
   parentUid?: string | null;
   sequence?: number;
+  /** Stable DTSTAMP (e.g. row updated_at); defaults to now. */
+  dtstamp?: string | Date | null;
+  /** Extra already-formatted properties (e.g. `X-CST-SOURCE-EVENT:...`). */
+  extra?: string[];
 };
 
 export type ParsedVTodo = {
@@ -36,41 +42,6 @@ export type ParsedVTodo = {
   sequence?: number;
 };
 
-function pad(n: number) {
-  return String(n).padStart(2, '0');
-}
-
-function formatUTC(value: string | Date) {
-  const d = typeof value === 'string' ? new Date(value) : value;
-  return (
-    d.getUTCFullYear().toString() +
-    pad(d.getUTCMonth() + 1) +
-    pad(d.getUTCDate()) +
-    'T' +
-    pad(d.getUTCHours()) +
-    pad(d.getUTCMinutes()) +
-    pad(d.getUTCSeconds()) +
-    'Z'
-  );
-}
-
-/** RFC 5545 TEXT escaping, plus line folding at 75 octets. */
-function escapeText(text: string) {
-  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-}
-
-function foldLine(line: string): string[] {
-  if (line.length <= 75) return [line];
-  const out: string[] = [line.slice(0, 75)];
-  let rest = line.slice(75);
-  while (rest.length > 74) {
-    out.push(` ${rest.slice(0, 74)}`);
-    rest = rest.slice(74);
-  }
-  if (rest.length > 0) out.push(` ${rest}`);
-  return out;
-}
-
 function toLines(...items: string[]) {
   return items.flatMap((line) => foldLine(line));
 }
@@ -78,7 +49,7 @@ function toLines(...items: string[]) {
 export function buildVTodo(todo: VTodoInput): string[] {
   const lines: string[] = ['BEGIN:VTODO'];
   lines.push(...toLines(`UID:${escapeText(todo.uid)}`));
-  lines.push(...toLines(`DTSTAMP:${formatUTC(new Date())}`));
+  lines.push(...toLines(`DTSTAMP:${formatUTC(todo.dtstamp ? new Date(todo.dtstamp) : new Date())}`));
   lines.push(...toLines(`SEQUENCE:${Math.max(0, todo.sequence ?? 0)}`));
   lines.push(...toLines(`SUMMARY:${escapeText(todo.title)}`));
   if (todo.notes) lines.push(...toLines(`DESCRIPTION:${escapeText(todo.notes)}`));
@@ -92,6 +63,7 @@ export function buildVTodo(todo: VTodoInput): string[] {
     lines.push(...toLines(`CATEGORIES:${todo.categories.map(escapeText).join(',')}`));
   }
   if (todo.parentUid) lines.push(...toLines(`RELATED-TO;RELTYPE=PARENT:${escapeText(todo.parentUid)}`));
+  if (todo.extra) lines.push(...toLines(...todo.extra));
   lines.push('END:VTODO');
   return lines;
 }

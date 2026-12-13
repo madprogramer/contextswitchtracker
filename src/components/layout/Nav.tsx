@@ -15,15 +15,19 @@ export function Nav() {
   }
 
   return (
-    <nav className="border-b px-4 py-2 flex gap-4 text-sm">
+    <nav className="border-b px-4 py-2 flex flex-wrap gap-x-4 gap-y-1 text-sm items-center">
       <Link href="/" className="font-semibold">Today</Link>
       <Link href="/goals">Goals</Link>
       <Link href="/timeline">Timeline</Link>
       <Link href="/tasks">Tasks</Link>
+      <Link href="/calendar">Calendar</Link>
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>
       <Link href="/data">Data</Link>
-      <button onClick={signOut} className="ml-auto underline">Sign out</button>
+      <span className="ml-auto flex items-center gap-4">
+        <Link href="/calendar#export" className="rounded bg-black px-2 py-0.5 text-white">Share schedule</Link>
+        <button onClick={signOut} className="underline">Sign out</button>
+      </span>
     </nav>
   );
 }

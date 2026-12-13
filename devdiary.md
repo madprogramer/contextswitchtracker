@@ -1,3 +1,26 @@
+2026-12-13 15:28 CET
+
+Ahmet: Yeah, let's do #6 and #2 first
+
+[OpenCode claude-opus-5-5]: Implemented #6 (feed hardening) and #2 (export/share prominence). Issues left open for Ahmet to verify in real calendar apps.
+
+#6 Feed hardening
+- New `src/lib/utils/ical.ts`: shared RFC 5545 primitives: UTC date-times, TEXT escaping, **75-octet UTF-8-safe folding** (old VTODO folding counted characters, not bytes), `buildVEvent`, `buildCalendar` (`NAME`/`X-WR-CALNAME`, `REFRESH-INTERVAL`/`X-PUBLISHED-TTL`). `ics.ts` and `vtodo.ts` now use it, so **all .ics output is UTC** (feed + single-item + task exports); previously VEVENTs were floating local time.
+- New `src/lib/utils/schedule.ts`: one schedule model (events, interruptions, tasks) + row mappers + `scheduleToICS` + `scheduleToText` (plain/Markdown grouped by day). Shared by the feed route and the UI.
+- Feed route: window `past=30` / `future=180` days by default (`?past=&future=`, max 365/730) instead of "newest 500"; **open tasks always included**, closed tasks only if updated in the window; emits task `DTSTART`; stable `DTSTAMP` from `updated_at`; weak `ETag` + `304` on `If-None-Match`; `Last-Modified`; `noindex`/`no-referrer`; returns `503` on query errors instead of a partial calendar (subscribers would delete missing items).
+- Rate limiting (`src/lib/server/token-endpoint.ts`) on feed + `/api/export/*`: per 10 min 120/IP, 60/token, 20 unknown-token misses/IP → `429` + `Retry-After`. Logs only a SHA-256 token fingerprint. **Caveat**: in-memory per instance (serverless = best effort); IP from `x-forwarded-for` is spoofable when self-hosted without a proxy. Documented in README.
+- Verified: build/lint/typecheck pass; Node script checks UTC output, folding ≤ 75 octets, VTODO round-trip, notes exclusion; against the dev server, 20× unknown token → 404 then 429; feed/export SQL queries run fine against the live schema. Could not test the 200 path end-to-end: no feed row exists yet (didn't create one in prod data).
+
+#2 Prominence
+- New **Calendar** page (`/calendar`, nav after Tasks) = "Calendar & sharing": subscribe link, one-off "Send a schedule" export, external calendars (moved from Timeline).
+- Nav has a **Share schedule** button (→ `/calendar#export`); Tasks header has **Share / subscribe**; Timeline + Tasks no longer host the feed/subscription panels (Timeline shows a link).
+- Subscribe link: Copy URL / Copy webcal:// / Open in calendar app, window selectors (encoded in the URL), include toggles, rotate needs a confirm, stronger secret warning (notes are visible to anyone with the URL).
+- Send a schedule: presets Today/Tomorrow/Next 7 days/This week/Next week/Custom; sources tasks / open undated tasks / events / interruptions; **notes off by default**; Download .ics (VEVENT + VTODO) or copy editable plain text/Markdown.
+- Dashboard: **Upcoming tasks (next 7 days)** card with overdue list, Copy as text, Share schedule.
+- Bug fix found on the way: External calendars → "Import as task" failed silently since the VTODO migration (`tasks.uid` NOT NULL). Now sets `uid` (external UID → idempotent re-import), notes, start/due.
+
+Next: Ahmet to click **Calendar → Create subscribe link** and subscribe from Google/Apple to confirm times (#6 acceptance). Then #7/#4/#5.
+
 2026-12-13 15:17 CET
 
 Ahmet: Please also read Devdiary to see if there are any other feature requirements connected to this. Go ahead and actually open some issues on GitHub to follow up on those feature requirements.
