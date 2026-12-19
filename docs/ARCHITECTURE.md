@@ -1,7 +1,7 @@
 # Functionality & architecture (flowcharts)
 
 A reference for remembering how contextswitchtracker works and where to find things.
-Diagrams are Mermaid; GitHub renders them directly. The [telemetry design](TELEMETRY.md) is described separately.
+Diagrams are Mermaid; GitHub renders them directly. Optional feature-usage telemetry is described in [TELEMETRY.md](TELEMETRY.md).
 
 ## 1. System overview
 
@@ -32,7 +32,8 @@ flowchart LR
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
-| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI |
+| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; opt-in telemetry switch + delete-all |
+| `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
 
@@ -308,7 +309,24 @@ flowchart LR
   E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
 ```
 
-Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded.
+Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
+
+## 11b. Optional telemetry (`/usage`, `/data#telemetry`)
+
+Implemented #13–#15; migration `20261219150000_telemetry.sql`; details in [TELEMETRY.md](TELEMETRY.md).
+
+```mermaid
+flowchart LR
+  A["View/action calls track('feature.name')"] --> B{"user_settings.telemetry_enabled?"}
+  B -->|no| C["No-op"]
+  B -->|yes| D["Coalesce (day|feature) count in memory + localStorage"]
+  D --> E["Flush on visibilitychange/pagehide/60s"]
+  E --> F["RPC increment_telemetry_event (owner RLS)"]
+  F --> G[("telemetry_events PK (user_id, feature, day)")]
+  G --> H["/usage: Hot/Warm/Languishing/Retired buckets"]
+```
+
+Only feature names, local dates and counts leave the page; no content, tokens, IPs or third-party scripts. Public token routes and share-link/feed recipients are never tracked.
 
 ## 12. Not yet built / known gaps
 
@@ -316,8 +334,8 @@ Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tag
 - Persisted UID for imported external events (needs a column); two-way CalDAV sync; remaining RRULE parts.
 - Goals as VTODO with CST extensions (#9, future).
 - Commitments' time allocation still uses hour bins rather than derived event durations.
-- Feature-usage telemetry — design in [TELEMETRY.md](TELEMETRY.md), issues on GitHub.
-- Pending migrations to run on the live Supabase project: `20261213160000_calendar_privacy.sql`, `20261213170000_task_scheduling.sql` (check `supabase db push`).
+- Feature-usage telemetry implemented (#13–#15) — privacy/RLS live check (#16) waits for the telemetry migration to be pushed.
+- Pending migration to run on the live Supabase project: `20261219150000_telemetry.sql` (`supabase db push`). The earlier calendar privacy and task scheduling migrations are already live.
 
 ## 13. Source map
 
@@ -330,6 +348,7 @@ Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tag
 | Timeline/metrics/heatmap | `src/features/timeline/*`, `src/features/metrics/*`, `src/features/tags/*` |
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
 | Dashboard / export | `src/features/dashboard/*`, `src/features/export/*` |
+| Telemetry | `src/features/telemetry/*`, `src/lib/telemetry/*` (catalogue, queue, summary), `supabase/migrations/20261219150000_telemetry.sql` |
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |

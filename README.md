@@ -13,14 +13,14 @@ Set goals, track progress, manage interruptions!
 - `src/features/` — domain components, hooks, types (goals, timeline, interruptions)
 - `src/components/` — shared UI (`ui/`) and layout chrome (`layout/`)
 - `src/lib/` — Supabase clients and utilities
-- `docs/` — [architecture & functionality flowcharts](docs/ARCHITECTURE.md) and [telemetry design](docs/TELEMETRY.md) (proposal)
+- `docs/` — [architecture & functionality flowcharts](docs/ARCHITECTURE.md) and [telemetry](docs/TELEMETRY.md) (optional, opt-in)
 - `media/` — images/screenshots for `devdiary.md` (naming: `YYYY-MM-DD-short-desc.ext`)
 - `supabase/migrations/` — database schema migrations
 
 ## Docs
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
-- [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry design (not implemented yet; tracked in GitHub issues).
+- [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Needs migration `20261219150000_telemetry.sql` pushed (`supabase db push`).
 
 ## Setup
 

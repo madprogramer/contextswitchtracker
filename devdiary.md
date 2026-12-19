@@ -1,3 +1,14 @@
+2026-12-19 14:51 CET
+
+Ahmet: updates pushed, continue from where left off
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented the telemetry epic (#12–#16 code + docs). Migrations #1–#3 confirmed live; new telemetry migration NOT yet pushed.
+- #13 core + storage (`c82b59c`): `supabase/migrations/20261219150000_telemetry.sql` adds `user_settings` (`telemetry_enabled` default **false**) and `telemetry_events` PK `(user_id, feature, day)` with count/first/last timestamps, owner-only RLS on both, and security-invoker `increment_telemetry_event` RPC (authenticated only). `database.types.ts` updated. `src/lib/telemetry/{features,pending,client,summary}.ts`: catalogue of 51 events, pure queue arithmetic, no-op-while-disabled tracker with localStorage coalescing + deferred pre-load captures + RPC flush, pure summary buckets. `TelemetryProvider` wraps `(app)/layout.tsx`; `TelemetrySettings` opt-in + delete-all on `/data#telemetry`; migration hint `supabase db push`.
+- #14 instrumentation (`43204f1`): page views for dashboard/tasks/timeline/goals/commitments/interruptions/calendar/share hub/data/usage + action events across calendar, tasks, timeline, goals, commitments, sharing, external calendars, data export, overdue badge. Renamed draft `timeline.export_ics` to `timeline.export_selected` (button exports markdown/text). `track()` calls use catalogue constants only — never titles/notes/URLs/tokens.
+- #15 `/usage` page (`c82b59c`): reads owner's `telemetry_events`, shows Hot (0–6d) / Warm (7–29d) / Languishing (never or 30d+) / Retired (unknown names) with 7/30/90-day counts, active days, last used, 30-day bar, refresh + delete-all. Nav link added.
+- #16 review: telemetry excluded from JSON export, never called in public token routes/feeds/share links, no new secrets. Live RLS verification blocked on Ahmet running `supabase db push` for the new migration.
+- Tests: jiti pure tests for pending arithmetic, catalogue uniqueness, day diff, buckets/summary passed; tsc/eslint/next build clean (new `/usage` route built). Docs updated: `docs/TELEMETRY.md` (implemented + actual schema/catalogue/file map), `docs/ARCHITECTURE.md` (route, telemetry flow, source map, gaps), README docs note.
+
 2026-12-19 14:40 CET
 
 Ahmet: Agent is now DeepSeek V4.1 Flash 1214 Free
