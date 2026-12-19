@@ -1,6 +1,6 @@
 # Telemetry (optional, privacy-first)
 
-Status: **implemented and live, opt-in (off by default)** — migration `20261219150000_telemetry.sql` is applied and the RLS matrix was verified against the live database on 2026-12-19. Tracked on GitHub (#12 epic, #13–#16).
+Status: **implemented and live, opt-in (off by default)** — migration `20261219150000_telemetry.sql` is applied and the RLS matrix was verified against the live database on 2026-12-19. Tracked on GitHub (#12 epic, #13–#16 closed). Long-term aggregation is follow-up #18.
 
 ## Goal
 
@@ -65,6 +65,10 @@ create table if not exists public.telemetry_events (
   - **Retired**: events in the data whose name is no longer in the catalogue.
 - Includes "Delete all telemetry" and a refresh button; shows a hint (`supabase db push`) when the migration is missing.
 
+## Long-term aggregation (follow-up #18)
+
+The daily aggregate table already retains history until the owner uses "Delete all telemetry" or deletes the account; nothing expires automatically. `/usage` currently only computes 7/30/90-day windows. #18 covers all-time totals, month-by-month trends and an explicit decision on whether an operator may see **aggregate counts across users** (never per-user rows).
+
 ## Event catalogue
 
 Coarse events only; no payloads. `page.*` are view counters, others are meaningful user actions. Kept in sync with `src/lib/telemetry/features.ts`.
@@ -124,5 +128,6 @@ flowchart TD
 2. #14 Instrumentation — done (`43204f1`).
 3. #15 Usage summary page — done (`c82b59c`, `/usage`).
 4. #16 Privacy/security/retention review — done; live RLS verified 2026-12-19 with two temporary auth users (created and deleted cleanly): anon select returns `[]` and anon writes/RPC are rejected `401`/`42501`; each user reads/writes only own `user_settings`/`telemetry_events`, cross-user inserts/updates are rejected `403`/`42501`, cross-user deletes affect 0 rows, owner RPC aggregates `count` atomically (`+2`), owner delete-all clears rows, and deleting a user cascades their telemetry/settings to 0 rows.
+5. #18 Long-term aggregation — all-time/monthly trends and optional cross-user aggregate decision (open follow-up).
 
 Settled open questions: toggle storage = reusable `user_settings` table; summary lives at `/usage` (linked from `/data#telemetry` and nav); page views are counted; local-hour buckets remain out of scope.

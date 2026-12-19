@@ -1,3 +1,16 @@
+2026-12-19 15:50 CET
+
+Ahmet: okay confirmed, works like a charm. This telemetry only applies to the current user, yes?
+
+Ahmet: Ability to aggregate user info over time (until deletion requested) should also be there, maybe put in as github issue if it will take more time
+
+[DeepSeek V4.1 Flash 1214 Free]: Telemetry confirmed; closed epic, opened long-term aggregation follow-up.
+- Answer: yes, telemetry is per signed-in user only. `user_settings`/`telemetry_events` have owner-only RLS (`auth.uid() = user_id`); live matrix proved another auth user sees `[]`, cannot insert/update/delete the owner's rows, and anon is rejected. No cross-user aggregation exists.
+- Retention: daily aggregate rows already persist until "Delete all telemetry" or account deletion (cascade); nothing expires automatically. `/usage` currently only computes 7/30/90-day windows — no all-time/monthly view.
+- Closed #12–#16 after Ahmet's confirmation (comments on each; epic points to follow-up). #11 stays open for docs skim.
+- Opened #18 "Telemetry: aggregate usage over time (all-time/monthly trends, retention until deletion)" covering all-time totals, monthly buckets/trends, retention copy, and an explicit decision/design for optional cross-user aggregate counts (aggregate-only, never per-user rows) if the app gains users.
+- Docs updated: README/TELEMETRY/ARCHITECTURE now reference #18 and state retention; no code changes, no new secrets.
+
 2026-12-19 15:02 CET
 
 Ahmet: Migration complete.
