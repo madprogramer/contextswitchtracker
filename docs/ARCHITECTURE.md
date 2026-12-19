@@ -335,7 +335,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Goals as VTODO with CST extensions (#9, future).
 - Commitments' time allocation still uses hour bins rather than derived event durations.
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
-- Long-term telemetry aggregation (all-time/monthly trends; optional cross-user aggregate counts) — tracked in GitHub issue #18.
+- Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - No pending migrations: calendar privacy, task scheduling and telemetry (`20261219150000_telemetry.sql`) are live; telemetry RLS verified 2026-12-19.
 
 ## 13. Source map

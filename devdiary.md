@@ -1,3 +1,11 @@
+2026-12-19 15:59 CET
+
+Ahmet: Yeah I meant "aggregate user info" as in operator-level analytics across multiple users rather than just my own long-term trends so scope #18
+
+[DeepSeek V4.1 Flash 1214 Free]: Rescoped #18 to operator-level analytics.
+- #18 retitled "Telemetry: operator-level analytics across users (aggregate over time, until deletion)" and body rewritten: server-side/service-role aggregation across opted-in users only; operator authorization; aggregate counts/trends (feature totals, active users per day/month, adoption) with no per-user rows/content/tokens/IPs; deletion/opt-out drops users from future aggregates; optional minimum-user suppression; operator dashboard route; consent copy + separate-opt-in decision; tests/docs. Open decisions: operator auth, threshold, separate consent, rollup retention.
+- Docs updated: README/TELEMETRY/ARCHITECTURE now describe #18 as operator-level aggregate analytics (owner `/usage` stays owner-only). No code/schema changes; no new secrets.
+
 2026-12-19 15:50 CET
 
 Ahmet: okay confirmed, works like a charm. This telemetry only applies to the current user, yes?
