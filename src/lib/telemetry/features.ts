@@ -50,6 +50,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'timeline.tag.create', label: 'Timeline: tag created', category: 'Timeline', kind: 'action' },
   { name: 'timeline.export_selected', label: 'Timeline: selected events exported', category: 'Timeline', kind: 'action' },
   { name: 'timeline.heatmap.view', label: 'Timeline: heatmap opened', category: 'Timeline', kind: 'action' },
+  { name: 'timeline.heatmap.chars', label: 'Timeline: heatmap character view', category: 'Timeline', kind: 'action' },
   { name: 'timeline.metrics.view', label: 'Timeline: metrics opened', category: 'Timeline', kind: 'action' },
 
   // Goals

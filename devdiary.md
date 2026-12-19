@@ -1,3 +1,13 @@
+2026-12-19 17:13 CET
+
+Ahmet: Optimization, we need an alternate view for the heatmap that counts char )(characters entered) count instead of event frequency. That's a good proxy for density
+
+[DeepSeek V4.1 Flash 1214 Free]: Heatmap gained a Characters measure (#20).
+- `useHeatmap` now also selects `title, notes`, computes trimmed `title.length + notes.length` per event (exported `eventChars`), and accumulates a `chars` array per tag/bucket alongside `counts`; returns `maxChars` next to `maxCount`.
+- `HeatmapView` has an **Events / Characters** toggle; cells and colour intensity scale to the active measure. Character cells show compact numbers (`12.3k` from 10k). Caption states the active unit and what characters means.
+- Telemetry: added `timeline.heatmap.chars` (fires when switching to the character view; name only), catalogue now 54 entries; TELEMETRY/ARCHITECTURE docs updated.
+- Verified: tsc/eslint clean, jiti telemetry pure tests pass (54 features), next build clean. Issue #20 opened and left open for UI verification.
+
 2026-12-19 16:15 CET
 
 Ahmet: Tasks now have 2 chcekboxes ıs that a bug?

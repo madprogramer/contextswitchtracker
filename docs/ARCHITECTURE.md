@@ -280,7 +280,7 @@ Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDAT
 - One textarea: **Enter** = event, **Ctrl/Cmd+Enter** = interruption, **Shift+Enter** = newline. `#hashtags` on an event create/attach tags.
 - Range presets: today, yesterday, last 7, last 30, lifetime, custom.
 - Tags have optional categories; filter by tag; attach/detach existing tags on an event; "create task from event".
-- Heatmap rows = tags, columns = time buckets, intensity = event count.
+- Heatmap rows = tags, columns = time buckets. Two measures: **Events** (event count) and **Characters** (title + notes length per event, a writing-density proxy); intensity scales to the active measure.
 - Metrics can be logged from the Timeline; Metrics tab draws series + regression line and exports CSV (single metric or all metrics by day, UTF-8 BOM for Excel).
 
 ### Goals

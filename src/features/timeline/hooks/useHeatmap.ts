@@ -12,14 +12,23 @@ export interface HeatmapBucket {
 export interface HeatmapRow {
   tag: string;
   color: string | null;
+  /** Number of events per bucket. */
   counts: number[];
+  /** Characters entered (title + notes) per bucket. */
+  chars: number[];
 }
 
 export interface HeatmapData {
   buckets: HeatmapBucket[];
   rows: HeatmapRow[];
   maxCount: number;
+  maxChars: number;
   loading: boolean;
+}
+
+/** Characters entered for an event: title + notes, trimmed. Proxy for writing density. */
+export function eventChars(ev: { title?: string | null; notes?: string | null }): number {
+  return (ev.title ?? '').trim().length + (ev.notes ?? '').trim().length;
 }
 
 function dailyBuckets(days: Date[]): { buckets: HeatmapBucket[]; bucketIndex: (d: Date) => number } {
@@ -83,6 +92,7 @@ export function useHeatmap(range: DateRange): HeatmapData {
   const [buckets, setBuckets] = useState<HeatmapBucket[]>([]);
   const [rows, setRows] = useState<HeatmapRow[]>([]);
   const [maxCount, setMaxCount] = useState(0);
+  const [maxChars, setMaxChars] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -95,7 +105,7 @@ export function useHeatmap(range: DateRange): HeatmapData {
       setBuckets(b);
 
       // fetch events in range
-      let eq = supabase.from('events').select('id, occurred_at').order('occurred_at');
+      let eq = supabase.from('events').select('id, occurred_at, title, notes').order('occurred_at');
       if (bounds.from) eq = eq.gte('occurred_at', bounds.from.toISOString());
       if (bounds.to) eq = eq.lte('occurred_at', bounds.to.toISOString());
       const { data: events } = await eq;
@@ -117,28 +127,33 @@ export function useHeatmap(range: DateRange): HeatmapData {
         (eventTagIds[l.event_id] ??= []).push(l.tag_id);
       }
 
-      // accumulate counts
+      // accumulate event counts and characters entered
       const tagNames = new Set<string>();
-      const counts: Record<string, number[]> = {}; // tag -> counts
+      const counts: Record<string, number[]> = {}; // tag -> event counts
+      const chars: Record<string, number[]> = {}; // tag -> characters entered
       const ensureRow = (tag: string) => {
         if (!counts[tag]) {
           counts[tag] = new Array(b.length).fill(0);
+          chars[tag] = new Array(b.length).fill(0);
           tagNames.add(tag);
         }
       };
       for (const ev of events ?? []) {
         const idx = bucketIndex(new Date(ev.occurred_at));
         if (idx < 0) continue;
+        const entered = eventChars(ev as any);
         const tids = eventTagIds[ev.id] ?? [];
         if (tids.length === 0) {
           ensureRow('__untagged__');
           counts['__untagged__'][idx]++;
+          chars['__untagged__'][idx] += entered;
         } else {
           for (const tid of tids) {
             const t = tagMap.get(tid);
             const name = t ? t.name : 'unknown';
             ensureRow(name);
             counts[name][idx]++;
+            chars[name][idx] += entered;
           }
         }
       }
@@ -147,7 +162,7 @@ export function useHeatmap(range: DateRange): HeatmapData {
       for (const name of Array.from(tagNames).sort()) {
         const displayName = name === '__untagged__' ? 'untagged' : name;
         const tagObj = (tags ?? []).find((t: any) => t.name === name);
-        rows.push({ tag: displayName, color: tagObj?.color ?? null, counts: counts[name] });
+        rows.push({ tag: displayName, color: tagObj?.color ?? null, counts: counts[name], chars: chars[name] });
       }
       // move untagged to end
       const untaggedIdx = rows.findIndex((r) => r.tag === 'untagged');
@@ -157,12 +172,14 @@ export function useHeatmap(range: DateRange): HeatmapData {
       }
 
       const max = rows.reduce((m, r) => Math.max(m, ...r.counts), 0);
+      const maxC = rows.reduce((m, r) => Math.max(m, ...r.chars), 0);
       setRows(rows);
       setMaxCount(max);
+      setMaxChars(maxC);
       setLoading(false);
     })();
     return () => { cancelled = true; };
   }, [range, supabase]);
 
-  return { buckets, rows, maxCount, loading };
+  return { buckets, rows, maxCount, maxChars, loading };
 }

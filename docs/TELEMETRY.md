@@ -86,7 +86,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `task.overdue_badge_click` | Nav overdue badge opened |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |
 | `timeline.tag.create`, `timeline.export_selected` | Tag/export actions |
-| `timeline.heatmap.view`, `timeline.metrics.view` | Tabs opened |
+| `timeline.heatmap.view`, `timeline.heatmap.chars`, `timeline.metrics.view` | Tabs opened; heatmap character measure selected |
 | `goal.create`, `goal.status`, `goal.carryover` | Goals actions |
 | `commitment.create`, `commitment.edit`, `commitment.history_view` | Commitments actions |
 | `share.link.create`, `share.link.rotate`, `share.link.delete`, `share.link.preview` | Share-link lifecycle |
