@@ -39,6 +39,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'task.create', label: 'Task created on Tasks page', category: 'Tasks', kind: 'action' },
   { name: 'task.complete', label: 'Task marked done', category: 'Tasks', kind: 'action' },
   { name: 'task.import', label: 'Tasks imported from VTODO', category: 'Tasks', kind: 'action' },
+  { name: 'task.bulk_schedule', label: 'Tasks: bulk start/due assigned', category: 'Tasks', kind: 'action' },
   { name: 'task.export_ics', label: 'Task exported as .ics', category: 'Tasks', kind: 'action' },
   { name: 'task.overdue_badge_click', label: 'Overdue badge clicked', category: 'Tasks', kind: 'action' },
 

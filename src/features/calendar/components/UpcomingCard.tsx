@@ -13,7 +13,7 @@ import { DayLight } from './DayLights';
 
 /** Dashboard card: quick-add, overdue + next 7 days of open tasks (tick to complete), one-click share. */
 export function UpcomingCard() {
-  const { overdue, upcoming, loading, reload, complete, from, to } = useUpcomingTasks(7);
+  const { overdue, missingDue, upcoming, loading, reload, complete, from, to } = useUpcomingTasks(7);
   const [copied, setCopied] = useState(false);
 
   async function copyWeek() {
@@ -37,6 +37,14 @@ export function UpcomingCard() {
         </div>
       </div>
       <QuickAddTask onAdded={() => void reload()} />
+      {!loading && (overdue.length > 0 || missingDue.length > 0) && (
+        <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          {overdue.length > 0 && `${overdue.length} overdue`}
+          {overdue.length > 0 && missingDue.length > 0 ? ' · ' : ''}
+          {missingDue.length > 0 && `${missingDue.length} without a due date`}
+          {' '}· <Link href="/tasks#scheduling" className="underline">Review &amp; schedule →</Link>
+        </p>
+      )}
       {loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : (

@@ -72,6 +72,13 @@ export function TasksView() {
   const [pasteIcs, setPasteIcs] = useState('');
   const [now, setNow] = useState(0);
 
+  // bulk scheduling
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStart, setBulkStart] = useState<DateTimeField>(EMPTY_FIELD);
+  const [bulkDue, setBulkDue] = useState<DateTimeField>(EMPTY_FIELD);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- snapshot for overdue checks
     setNow(Date.now());
@@ -177,6 +184,60 @@ export function TasksView() {
   const done = tasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
   const matchesFilter = (t: Task) => !filterList || t.list_id === filterList;
   const visible = open.filter(matchesFilter);
+  const overdueOpen = now > 0
+    ? open.filter((t) => t.due_at && new Date(t.due_at).getTime() < now)
+    : [];
+  const missingDueOpen = open.filter((t) => !t.due_at);
+  const selectedOpen = open.filter((t) => selectedIds.has(t.id));
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectForScheduling(tasks: Task[]) {
+    setSelectedIds(new Set(tasks.map((t) => t.id)));
+    setBulkMessage(null);
+  }
+
+  async function applyBulkSchedule() {
+    if (bulkBusy || selectedOpen.length === 0) return;
+    const startStored = fieldToStored(bulkStart, 'start');
+    const dueStored = fieldToStored(bulkDue, 'due');
+    const patch: Partial<Task> = {};
+    if (bulkStart.date) {
+      patch.dtstart_at = startStored.iso;
+      patch.dtstart_all_day = startStored.allDay;
+    }
+    if (bulkDue.date) {
+      patch.due_at = dueStored.iso;
+      patch.due_all_day = dueStored.allDay;
+    }
+    if (Object.keys(patch).length === 0) {
+      setBulkMessage('Choose a start or due date first; empty fields are left unchanged.');
+      return;
+    }
+    setBulkBusy(true);
+    setBulkMessage(null);
+    const updatedIds = new Set<string>();
+    for (const task of selectedOpen) {
+      const row = await updateTask(task.id, patch);
+      if (row) updatedIds.add(task.id);
+    }
+    const failed = selectedOpen.filter((task) => !updatedIds.has(task.id));
+    setBulkBusy(false);
+    setBulkMessage(`Updated ${updatedIds.size} of ${selectedOpen.length} task(s).${failed.length > 0 ? ' Failed tasks stay selected.' : ''}`);
+    setSelectedIds(new Set(failed.map((task) => task.id)));
+    if (updatedIds.size > 0) {
+      track('task.bulk_schedule');
+      setBulkStart(EMPTY_FIELD);
+      setBulkDue(EMPTY_FIELD);
+    }
+  }
 
   function statusBadge(task: Task) {
     if (task.status === 'IN-PROCESS') return <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">in process</span>;
@@ -223,6 +284,55 @@ export function TasksView() {
           <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
           <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
         </div>
+      </div>
+
+      <div id="scheduling" className="space-y-2 scroll-mt-4">
+        {(overdueOpen.length > 0 || missingDueOpen.length > 0) && (
+          <section className="rounded border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-medium text-amber-900">Scheduling reminder</p>
+                <p className="text-xs text-amber-800">
+                  {overdueOpen.length} overdue
+                  {overdueOpen.length > 0 && missingDueOpen.length > 0 ? ' · ' : ''}
+                  {missingDueOpen.length > 0 ? `${missingDueOpen.length} open task(s) without a due date` : ''}
+                  {' '}— assign a start and/or due date in bulk, or edit tasks individually.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {overdueOpen.length > 0 && (
+                  <Button type="button" variant="ghost" onClick={() => selectForScheduling(overdueOpen)}>Select overdue</Button>
+                )}
+                {missingDueOpen.length > 0 && (
+                  <Button type="button" variant="ghost" onClick={() => selectForScheduling(missingDueOpen)}>Select missing due</Button>
+                )}
+                <Button type="button" onClick={() => selectForScheduling([...overdueOpen, ...missingDueOpen])}>Select all needing dates</Button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {selectedOpen.length > 0 && (
+          <section className="rounded border bg-white p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Bulk schedule ({selectedOpen.length} selected)</p>
+              <Button type="button" variant="ghost" onClick={() => { setSelectedIds(new Set()); setBulkMessage(null); }}>Clear selection</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DateTimeInput label="Start" value={bulkStart} onChange={setBulkStart} />
+              <DateTimeInput label="Due (stop)" value={bulkDue} onChange={setBulkDue} />
+              <Button
+                type="button"
+                onClick={() => void applyBulkSchedule()}
+                disabled={bulkBusy || (!bulkStart.date && !bulkDue.date)}
+              >
+                {bulkBusy ? 'Applying…' : `Apply to ${selectedOpen.length}`}
+              </Button>
+            </div>
+            <p className="text-xs text-gray-500">Only fields with a date are applied; leave a field empty (or use ×) to keep that task value unchanged.</p>
+            {bulkMessage && <p className="text-xs text-gray-700">{bulkMessage}</p>}
+          </section>
+        )}
       </div>
 
       <form onSubmit={onAdd} className="space-y-2 rounded border p-3">
@@ -284,7 +394,15 @@ export function TasksView() {
           const isEditing = editingId === task.id;
           return (
             <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2">
-              <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={selectedIds.has(task.id)}
+                onChange={() => toggleSelect(task.id)}
+                aria-label={`Select “${task.title}” for bulk scheduling`}
+                title="Select for bulk scheduling"
+              />
+              <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} aria-label={`Mark “${task.title}” done`} />
               {isEditing ? (
                 <div className="flex-1 min-w-[240px] space-y-2">
                   <Textarea

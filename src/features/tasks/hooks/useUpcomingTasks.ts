@@ -17,6 +17,7 @@ export function useUpcomingTasks(days: 1 | 7 = 7) {
   const { from, to } = useMemo(() => scheduleBounds(days === 1 ? 'today' : 'next7'), [days]);
   const { openTasks, loading, reload: reloadWindow } = useSchedule(from, to, SOURCES);
   const [overdue, setOverdue] = useState<ScheduleTask[]>([]);
+  const [missingDue, setMissingDue] = useState<ScheduleTask[]>([]);
   const [now, setNow] = useState(0);
 
   const loadOverdue = useCallback(async () => {
@@ -32,14 +33,26 @@ export function useUpcomingTasks(days: 1 | 7 = 7) {
     setNow(at);
   }, [supabase]);
 
+  const loadMissingDue = useCallback(async () => {
+    const { data } = await supabase
+      .from('tasks')
+      .select(CLIENT_TASK_COLUMNS)
+      .is('due_at', null)
+      .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
+      .order('created_at', { ascending: false })
+      .limit(50);
+    setMissingDue((data ?? []).map((r) => taskFromRow(r as Record<string, unknown>)));
+  }, [supabase]);
+
   useEffect(() => { void loadOverdue(); }, [loadOverdue]);
+  useEffect(() => { void loadMissingDue(); }, [loadMissingDue]);
 
   const overdueIds = useMemo(() => new Set(overdue.map((t) => t.id)), [overdue]);
   const upcoming = useMemo(() => openTasks.filter((t) => !overdueIds.has(t.id)), [openTasks, overdueIds]);
 
   const reload = useCallback(async () => {
-    await Promise.all([reloadWindow(), loadOverdue()]);
-  }, [reloadWindow, loadOverdue]);
+    await Promise.all([reloadWindow(), loadOverdue(), loadMissingDue()]);
+  }, [reloadWindow, loadOverdue, loadMissingDue]);
 
   async function complete(task: ScheduleTask) {
     // Optimistic: drop it from both lists, then refresh.
@@ -49,5 +62,5 @@ export function useUpcomingTasks(days: 1 | 7 = 7) {
     await reload();
   }
 
-  return { overdue, upcoming, loading, reload, complete, now, from, to };
+  return { overdue, missingDue, upcoming, loading, reload, complete, now, from, to };
 }

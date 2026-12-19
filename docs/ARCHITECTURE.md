@@ -26,7 +26,7 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
-| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task |
+| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment |
 | `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
@@ -246,6 +246,8 @@ flowchart TD
 - Date-only fields: stored as 23:59 local for due / 00:00 local for start with `*_all_day = true`; exported as `VALUE=DATE` in the owner's zone.
 - `SEQUENCE` bumps for title, notes, due/start, priority, status, percent complete.
 - Overdue badge in `Nav.tsx` refreshes on navigation + every 5 minutes.
+- `/tasks#scheduling` shows a scheduling reminder for open tasks that are overdue or have no due date; select them (or pick tasks manually) and bulk-assign a start and/or due date. Empty fields stay unchanged; each update bumps `SEQUENCE`; partial failures stay selected.
+- Dashboard `UpcomingCard` and Timeline → Tasks today show a compact count + link to the reminder when tasks are overdue or missing a due date.
 - Calendar view placement (`features/calendar/calendarItems.ts`): tasks by start else due; all-day when date-only; external events by date when all-day; open timed tasks overlapping a timed external event get `conflicts` ("clashes with …").
 - Quick add is available on the Dashboard card and Timeline → Tasks today; calendar view has a "+ task" slot/create dialog using the same parser.
 

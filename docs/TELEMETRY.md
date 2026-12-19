@@ -82,6 +82,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `calendar.day_light.set` | Day traffic light changed from calendar/dashboard |
 | `task.quick_add` | Quick-add task created (Dashboard/Timeline/Calendar) |
 | `task.create`, `task.complete`, `task.import`, `task.export_ics` | Task create (form/promote), complete, VTODO import, .ics export |
+| `task.bulk_schedule` | Start/due assigned to selected tasks from the scheduling reminder |
 | `task.overdue_badge_click` | Nav overdue badge opened |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |
 | `timeline.tag.create`, `timeline.export_selected` | Tag/export actions |
