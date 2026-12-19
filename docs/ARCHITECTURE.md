@@ -246,7 +246,7 @@ flowchart TD
 - Date-only fields: stored as 23:59 local for due / 00:00 local for start with `*_all_day = true`; exported as `VALUE=DATE` in the owner's zone.
 - `SEQUENCE` bumps for title, notes, due/start, priority, status, percent complete.
 - Overdue badge in `Nav.tsx` refreshes on navigation + every 5 minutes.
-- `/tasks#scheduling` shows a scheduling reminder for open tasks that are overdue or have no due date; select them (or pick tasks manually) and bulk-assign a start and/or due date. Empty fields stay unchanged; each update bumps `SEQUENCE`; partial failures stay selected.
+- `/tasks#scheduling` shows a scheduling reminder for open tasks that are overdue or have no due date; select them (or use **Select tasks** to pick manually) and bulk-assign a start and/or due date. Selection checkboxes only appear in select mode, so the normal row keeps its single done checkbox. Empty fields stay unchanged; each update bumps `SEQUENCE`; partial failures stay selected.
 - Dashboard `UpcomingCard` and Timeline → Tasks today show a compact count + link to the reminder when tasks are overdue or missing a due date.
 - Calendar view placement (`features/calendar/calendarItems.ts`): tasks by start else due; all-day when date-only; external events by date when all-day; open timed tasks overlapping a timed external event get `conflicts` ("clashes with …").
 - Quick add is available on the Dashboard card and Timeline → Tasks today; calendar view has a "+ task" slot/create dialog using the same parser.

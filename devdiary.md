@@ -1,3 +1,12 @@
+2026-12-19 16:15 CET
+
+Ahmet: Tasks now have 2 chcekboxes ıs that a bug?
+
+[DeepSeek V4.1 Flash 1214 Free]: Not a duplicate-state bug, but a confusing UX: one checkbox was "done", the second was the new bulk-selection checkbox. Fixed in this commit.
+- Normal task rows now show only the **done** checkbox again. A **Select tasks** button (top-right of Tasks) enters select mode; only then do selection checkboxes appear, with selected rows highlighted. The scheduling reminder's select buttons enter the same mode automatically.
+- Bulk toolbar button renamed **Done selecting** (clears selection + exits mode). Applying a successful bulk update exits select mode; failed tasks stay selected.
+- `tsc`/`eslint`/`next build` clean. Issue #19 still open for verification.
+
 2026-12-19 16:05 CET
 
 Ahmet: Can we add something like a notification to assign a start/stop date overdue tasks, or those missing a stop date. And ofc, allow bulk assignment

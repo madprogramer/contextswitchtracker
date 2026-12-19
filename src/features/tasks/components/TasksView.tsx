@@ -73,6 +73,7 @@ export function TasksView() {
   const [now, setNow] = useState(0);
 
   // bulk scheduling
+  const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkStart, setBulkStart] = useState<DateTimeField>(EMPTY_FIELD);
   const [bulkDue, setBulkDue] = useState<DateTimeField>(EMPTY_FIELD);
@@ -200,6 +201,7 @@ export function TasksView() {
   }
 
   function selectForScheduling(tasks: Task[]) {
+    setSelectMode(true);
     setSelectedIds(new Set(tasks.map((t) => t.id)));
     setBulkMessage(null);
   }
@@ -232,6 +234,7 @@ export function TasksView() {
     setBulkBusy(false);
     setBulkMessage(`Updated ${updatedIds.size} of ${selectedOpen.length} task(s).${failed.length > 0 ? ' Failed tasks stay selected.' : ''}`);
     setSelectedIds(new Set(failed.map((task) => task.id)));
+    if (failed.length === 0) setSelectMode(false);
     if (updatedIds.size > 0) {
       track('task.bulk_schedule');
       setBulkStart(EMPTY_FIELD);
@@ -281,6 +284,18 @@ export function TasksView() {
             <option value="">All lists</option>
             {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
+          <Button
+            type="button"
+            variant={selectMode ? 'danger' : 'ghost'}
+            onClick={() => {
+              setSelectMode((on) => !on);
+              setSelectedIds(new Set());
+              setBulkMessage(null);
+            }}
+            disabled={visible.length === 0 && !selectMode}
+          >
+            {selectMode ? 'Cancel selection' : 'Select tasks'}
+          </Button>
           <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
           <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
         </div>
@@ -316,7 +331,7 @@ export function TasksView() {
           <section className="rounded border bg-white p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-medium">Bulk schedule ({selectedOpen.length} selected)</p>
-              <Button type="button" variant="ghost" onClick={() => { setSelectedIds(new Set()); setBulkMessage(null); }}>Clear selection</Button>
+              <Button type="button" variant="ghost" onClick={() => { setSelectedIds(new Set()); setSelectMode(false); setBulkMessage(null); }}>Done selecting</Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <DateTimeInput label="Start" value={bulkStart} onChange={setBulkStart} />
@@ -393,15 +408,17 @@ export function TasksView() {
         {visible.map((task) => {
           const isEditing = editingId === task.id;
           return (
-            <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={selectedIds.has(task.id)}
-                onChange={() => toggleSelect(task.id)}
-                aria-label={`Select “${task.title}” for bulk scheduling`}
-                title="Select for bulk scheduling"
-              />
+            <li key={task.id} className={`flex flex-wrap items-start gap-2 border rounded px-3 py-2 ${selectedIds.has(task.id) ? 'border-black bg-gray-50' : ''}`}>
+              {selectMode && (
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={selectedIds.has(task.id)}
+                  onChange={() => toggleSelect(task.id)}
+                  aria-label={`Select “${task.title}” for bulk scheduling`}
+                  title="Select for bulk scheduling"
+                />
+              )}
               <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} aria-label={`Mark “${task.title}” done`} />
               {isEditing ? (
                 <div className="flex-1 min-w-[240px] space-y-2">
