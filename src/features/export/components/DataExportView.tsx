@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useExportToken } from '../hooks/useExportToken';
+import { TelemetrySettings } from '@/features/telemetry/components/TelemetrySettings';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 const DATASETS = [
   { key: 'goals', label: 'Goals (daily, with status + carry-over)' },
@@ -20,6 +22,7 @@ const DATASETS = [
 ];
 
 export function DataExportView() {
+  usePageView('page.data');
   const { token, loading, createToken, updateToken, rotateToken } = useExportToken();
   const [days, setDays] = useState('');
   const [copied, setCopied] = useState(false);
@@ -123,6 +126,8 @@ with urllib.request.urlopen("${baseUrl}") as r:
           Rows are raw table rows (ISO-8601 timestamps in UTC), so relations stay joinable via ids.
         </p>
       </div>
+
+      <TelemetrySettings />
     </div>
   );
 }

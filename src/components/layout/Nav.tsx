@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { track } from '@/lib/telemetry/client';
 
 const REFRESH_MS = 5 * 60 * 1000;
 
@@ -47,7 +48,11 @@ export function Nav() {
       <Link href="/" className="font-semibold">Today</Link>
       <Link href="/goals">Goals</Link>
       <Link href="/timeline">Timeline</Link>
-      <Link href="/tasks" className="inline-flex items-center gap-1">
+      <Link
+        href="/tasks"
+        className="inline-flex items-center gap-1"
+        onClick={() => { if (overdue > 0) track('task.overdue_badge_click'); }}
+      >
         Tasks
         {overdue > 0 && (
           <span className="rounded-full bg-red-600 px-1.5 text-xs text-white" title={`${overdue} overdue task(s)`} aria-label={`${overdue} overdue`}>
@@ -59,6 +64,7 @@ export function Nav() {
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>
       <Link href="/data">Data</Link>
+      <Link href="/usage">Usage</Link>
       <span className="ml-auto flex items-center gap-4">
         <Link href="/calendar/share#share" className="rounded bg-black px-2 py-0.5 text-white">Share schedule</Link>
         <button onClick={signOut} className="underline">Sign out</button>

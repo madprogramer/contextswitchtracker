@@ -794,9 +794,74 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      user_settings: {
+        Row: {
+          user_id: string;
+          telemetry_enabled: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          telemetry_enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          telemetry_enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      telemetry_events: {
+        Row: {
+          user_id: string;
+          feature: string;
+          day: string;
+          count: number;
+          first_used_at: string;
+          last_used_at: string;
+        };
+        Insert: {
+          user_id: string;
+          feature: string;
+          day: string;
+          count?: number;
+          first_used_at?: string;
+          last_used_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          feature?: string;
+          day?: string;
+          count?: number;
+          first_used_at?: string;
+          last_used_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
     };
     Views: Record<string, never>,
-    Functions: Record<string, never>,
+    Functions: {
+      increment_telemetry_event: {
+        Args: { p_feature: string; p_day: string; p_count?: number };
+        Returns: undefined;
+      };
+    },
     Enums: Record<string, never>,
     CompositeTypes: Record<string, never>,
   };
