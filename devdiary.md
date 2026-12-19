@@ -1,3 +1,17 @@
+2026-12-19 14:40 CET
+
+Ahmet: Agent is now DeepSeek V4.1 Flash 1214 Free
+
+Ahmet: I need documentation with flowcharts to remember functionality and ALSO some basic telemetry (optional) to track which features are being used more frequently and which are languishing. This is a long-term goal and should have some issues set-up on GitHub, probably.
+
+Update devediary accordingly
+
+[DeepSeek V4.1 Flash 1214 Free]: Docs now, telemetry designed + issues opened (not implemented yet, as long-term).
+- `docs/ARCHITECTURE.md` (89b0878): functionality reference with Mermaid flowcharts (render on GitHub): system overview, routes/nav, auth flow, DB/ER map, shared schedule model + derived durations, sharing/privacy effective-light decision, share-link request pipeline (rate limit, fail-closed 503, salted UIDs, ETag), personal feed pipeline, one-off/single-item exports, tasks/quick-add/VTODO round-trip, external calendar parsing/import, goals/commitments/timeline/metrics, JSON data export, known gaps, and a source map. README now links the docs.
+- `docs/TELEMETRY.md`: proposal for optional, opt-in, owner-only, privacy-first telemetry: `telemetry_events` aggregated `(user, feature, local day, count)`, RLS own rows only, no third-party scripts, no content/tokens/IPs, client `track()` helper + local coalescing, draft feature catalogue, hot/warm/languishing buckets, retention + open questions. No code/schema yet, no new secrets.
+- GitHub issues: #11 (docs flowcharts, delivered pending verification), #12 epic (optional telemetry), sub-issues #13 core+storage+opt-in switch, #14 instrumentation across views, #15 usage summary page (hot/warm/languishing), #16 privacy/security/retention review.
+- Still pending on Ahmet's side: push migrations `20261213160000_calendar_privacy.sql`, `20261213170000_task_scheduling.sql` via `supabase db push` (no new migrations added here).
+
 2026-12-13 20:29 CET
 
 Ahmet: advance

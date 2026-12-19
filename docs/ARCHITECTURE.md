@@ -153,7 +153,7 @@ Days are evaluated in the **owner's** time zone (`calendar_shares.time_zone` / b
 
 ```mermaid
 flowchart TD
-  A["GET /api/calendar/share/<token>"] --> B{"Rate limit ok?"}
+  A["GET /api/calendar/share/TOKEN"] --> B{"Rate limit ok?"}
   B -->|no| L["429 Too Many Requests"]
   B -->|yes| C{"Enabled share link found?"}
   C -->|no| N["404 Not Found"]
@@ -194,7 +194,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  A["Calendar app polls /api/calendar/feed/<token>"] --> B["Rate limit (per IP / token / misses)"]
+  A["Calendar app polls /api/calendar/feed/TOKEN"] --> B["Rate limit (per IP / token / misses)"]
   B --> C{"Enabled calendar_feeds row?"}
   C -->|no| D["404"]
   C -->|yes| E["feedWindow: past 30 d, future 180 d (overridable)"]
@@ -301,7 +301,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  A["Data page: create / rotate export token"] --> B["GET /api/export/<token>?days=&datasets="]
+  A["Data page: create / rotate export token"] --> B["GET /api/export/TOKEN?days=&datasets="]
   B --> C["Rate limit + lookup export_tokens"]
   C --> D["Select allowed datasets via service role"]
   D --> E["Each query scoped to token owner (event_tags via events join)"]
