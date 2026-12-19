@@ -26,7 +26,7 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
-| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment |
+| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day) |
 | `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
@@ -248,6 +248,7 @@ flowchart TD
 - Overdue badge in `Nav.tsx` refreshes on navigation + every 5 minutes.
 - `/tasks#scheduling` shows a scheduling reminder for open tasks that are overdue or have no due date; select them (or use **Select tasks** to pick manually) and bulk-assign a start and/or due date. Selection checkboxes only appear in select mode, so the normal row keeps its single done checkbox. Empty fields stay unchanged; each update bumps `SEQUENCE`; partial failures stay selected.
 - Dashboard `UpcomingCard` and Timeline → Tasks today show a compact count + link to the reminder when tasks are overdue or missing a due date.
+- **Task history** (`/tasks#history`, `TaskHistoryChart.tsx` + pure `taskHistory.ts`): SVG chart of outstanding tasks at end of each local day (line) and tasks closed that day (bars), with 14d / 30d / 90d / All spans. Computed retrospectively from each task's `created_at` and `completed_at`: `outstanding` = created on/before that day and not completed by day end; `closed` = `COMPLETED` tasks with `completed_at` that local day; CANCELLED tasks are ignored. No snapshot table — deleting or re-opening tasks rewrites past days. Live check against Dec 2026 data reproduced history back to 2026-12-01 (65 outstanding, 46 closed).
 - Calendar view placement (`features/calendar/calendarItems.ts`): tasks by start else due; all-day when date-only; external events by date when all-day; open timed tasks overlapping a timed external event get `conflicts` ("clashes with …").
 - Quick add is available on the Dashboard card and Timeline → Tasks today; calendar view has a "+ task" slot/create dialog using the same parser.
 

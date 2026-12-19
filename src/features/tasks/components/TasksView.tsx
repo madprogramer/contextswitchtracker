@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { useTasks } from '../hooks/useTasks';
 import { DateTimeInput } from './DateTimeInput';
+import { TaskHistoryChart } from './TaskHistoryChart';
 import { EMPTY_FIELD, fieldToStored, formatTaskWhen, storedToField, type DateTimeField } from '../scheduleFields';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
 import { track } from '@/lib/telemetry/client';
@@ -349,6 +350,8 @@ export function TasksView() {
           </section>
         )}
       </div>
+
+      <TaskHistoryChart tasks={tasks} />
 
       <form onSubmit={onAdd} className="space-y-2 rounded border p-3">
         <Textarea

@@ -1,3 +1,13 @@
+2026-12-19 18:10 CET
+
+Ahmet: Let's track outstanding issues per day and how many are closed (useful to see) and if you can also do this retroacftively it would be great but if it's not possible that's fine to let it start from Dec 19
+
+[DeepSeek V4.1 Flash 1214 Free]: Clarified "issues" = app tasks; added retroactive daily task history (#21).
+- Pure helper `src/features/tasks/taskHistory.ts`: `computeTaskHistory(tasks, dayKeys)` returns per local day `{ date, created, closed, outstanding }`. `outstanding` = tasks created on/before end of local day and not yet completed; `closed` = COMPLETED tasks whose `completed_at` falls that local day; CANCELLED ignored. `lastNDays(n)` and `daysFromEarliest(tasks)` (capped 365) build day keys.
+- `TaskHistoryChart.tsx` on `/tasks#history` (after scheduling block, before add form): SVG line (outstanding at end of day) + green bars (closed that day), hover tooltips via `<title>`, spans 14d / 30d / 90d / All (default All), summary "Outstanding today / Closed today / In range: closed · created", and a note that it's retroactive from timestamps and deleted/re-opened tasks change past days. No schema change or migration needed.
+- Retroactive live check on real tasks (Europe/Copenhagen local days): history available back to 2026-12-01 with 112 tasks; Dec 10: 43 outstanding/30 closed, Dec 17: 65/3, Dec 18: 69/1, Dec 19: 65/6; latest outstanding 65 and total closed 46 match DB status counts. Pure jiti tests pass (synthetic + local-day bucketing + daysFromEarliest). tsc/eslint/next build clean.
+- Docs: ARCHITECTURE `/tasks` row + section 9 notes; no telemetry catalogue change (page view already counts `/tasks`). Opened #21 for verification.
+
 2026-12-19 17:15 CET
 
 Ahmet: [pasted-image-1.png] Timeline view shows two sets of buttons let's resolve that (and sopt neglecting the devdiary smh)
