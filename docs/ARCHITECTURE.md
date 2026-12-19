@@ -1,0 +1,336 @@
+# Functionality & architecture (flowcharts)
+
+A reference for remembering how contextswitchtracker works and where to find things.
+Diagrams are Mermaid; GitHub renders them directly. The [telemetry design](TELEMETRY.md) is described separately.
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+  U["You (browser)"] -->|"HTTPS + Supabase session cookie"| APP["Next.js app (Vercel or local)"]
+  APP -->|"anon key + RLS (your session)"| DB[("Supabase Postgres + Auth")]
+  APP -->|"service-role key (server-only routes)"| DB
+  APP -->|"fetch ICS URL server-side"| EXT["External calendars (ICS feeds)"]
+  CAL["Calendar apps: Apple, Google, Outlook, Thunderbird"] -->|"poll token URL (feed or share)"| APP
+  SCRIPT["Scripts / notebooks / AI"] -->|"GET /api/export/token"| APP
+```
+
+- **Browser** — React client components talk directly to Supabase with the anon key; Row Level Security (RLS) scopes every row to `auth.uid()`.
+- **Server routes** — token-authenticated routes (`/api/calendar/feed/*`, `/api/calendar/share/*`, `/api/export/*`) and some subscription/export helpers use the server-only `SUPABASE_SERVICE_ROLE_KEY` through `src/lib/supabase/admin.ts`.
+- **Secrets** — `.env.local` (never committed): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
+
+## 2. Routes and navigation
+
+| Route | View | What it does |
+|---|---|---|
+| `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
+| `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
+| `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
+| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task |
+| `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap |
+| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion |
+| `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
+| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
+| `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
+| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI |
+
+Public token routes (excluded from the auth proxy in `proxy.ts`):
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `/api/calendar/feed/[token]` | token | Personal full-detail ICS feed |
+| `/api/calendar/share/[token]` | token | Privacy-redacted ICS feed for one recipient |
+| `/api/export/[token]` | token | JSON data bundle for scripts/AI |
+| `/api/calendar/subscriptions/events` | Supabase session | Fetch + parse external ICS URLs server-side |
+
+## 3. Authentication flow
+
+```mermaid
+flowchart TD
+  A["Open any app page"] --> B{"proxy.ts updates Supabase session cookies"}
+  B --> C["app/(app)/layout.tsx: supabase.auth.getUser()"]
+  C --> D{"Signed in?"}
+  D -->|no| E["redirect to /login"]
+  D -->|yes| F["Render Nav + page"]
+  E --> G["/login: signInWithPassword or signUp"]
+  G -->|success| F
+  G -->|error| G
+```
+
+Token routes skip the auth proxy and identify the owner from the token row in the database instead.
+
+## 4. Database map
+
+All user tables have RLS ("own rows only"). Migrations live in `supabase/migrations/`.
+
+```mermaid
+erDiagram
+  USERS ||--o{ GOALS : has
+  USERS ||--o{ EVENTS : has
+  USERS ||--o{ INTERRUPTIONS : has
+  USERS ||--o{ TASKS : has
+  USERS ||--o{ TASK_LISTS : has
+  USERS ||--o{ METRICS : logs
+  USERS ||--o{ METRIC_DEFINITIONS : defines
+  USERS ||--o{ TAGS : owns
+  USERS ||--o{ COMMITMENTS : commits
+  USERS ||--o{ CALENDAR_FEEDS : subscribes
+  USERS ||--o{ CALENDAR_SUBSCRIPTIONS : follows
+  USERS ||--o{ EXPORT_TOKENS : shares
+  USERS ||--o{ CALENDAR_SHARES : shares
+  USERS ||--o{ DAY_PRIVACY : marks
+
+  EVENTS ||--o{ EVENT_TAGS : tagged
+  TAGS ||--o{ EVENT_TAGS : applied
+  EVENTS ||--o{ INTERRUPTIONS : anchors
+  TASK_LISTS ||--o{ TASKS : contains
+  TASKS ||--o{ TASKS : subtask
+  COMMITMENTS ||--o{ COMMITMENT_TIME_LOGS : logs
+  COMMITMENTS ||--o{ COMMITMENT_HISTORY : snapshots
+  COMMITMENTS ||--o{ COMMITMENT_REVISIONS : revisions
+```
+
+Key tables:
+
+- `events` (`occurred_at`, title, notes) — timeline markers; no fixed duration (derived at read time).
+- `interruptions` (`occurred_at`, `resolved_at`, `event_id`) — branches on the timeline.
+- `tasks` — CalDAV-shaped: `uid`, `title`, `notes`, `due_at`, `dtstart_at`, `due_all_day`, `dtstart_all_day`, `priority`, `status`, `percent_complete`, `completed_at`, `list_id`, `parent_id`, `sequence`, `privacy`.
+- `goals` — daily checklist with `status` (`pending` / `done` / `failed` / `carried`), `criterion`, date, position.
+- `metrics` + `metric_definitions` — numeric observations tied to a metric name/category.
+- `tags` + `event_tags` — tags and optional categories on events.
+- `commitments`, `commitment_time_logs`, `commitment_history`, `commitment_revisions` — long-term allocations/objectives and their history.
+- `calendar_feeds` — personal ICS feed token, include flags, `time_zone`.
+- `calendar_shares` — per-recipient share links: name, token, level, include flags, `time_zone`, `last_accessed_at`, `rotated_at`.
+- `day_privacy` — per-day traffic light (`user_id`, `date`, `level`); no row = `full`.
+- `calendar_subscriptions` — external ICS URLs (server-side only) + display name/color.
+- `export_tokens` — JSON export bearer tokens.
+
+## 5. Schedule model & shared API (`src/lib/utils/schedule.ts`)
+
+Used by the personal feed, share links, one-off export, calendar view and Upcoming card.
+
+```mermaid
+flowchart TD
+  A["events / interruptions / tasks rows"] --> B["eventFromRow / taskFromRow"]
+  B --> C["deriveEventEnds(items, timeZone)"]
+  C --> D{"Consumer"}
+  D -->|personal feed| E["scheduleToICS (UTC, VTODO for tasks)"]
+  D -->|share link| F["applyPrivacy(items, ctx)"]
+  F --> G["scheduleToICS (salted UIDs, redacted)"]
+  D -->|one-off export| H["applyPrivacy"] --> I["scheduleToICS or scheduleToText"]
+  D -->|calendar view| J["toCalItems: day placement, durations, conflicts"]
+```
+
+Derived durations (`deriveEventEnds`, no schema change):
+
+- An event lasts until the next event if that starts within **2 h**, otherwise **30 min**; always at least 5 min and never past the owner's local midnight.
+- An interruption lasts until `resolved_at`, at most **4 h**, otherwise **15 min**.
+- `DURATION_RULES` in `src/lib/utils/schedule.ts` holds the constants.
+
+`ical.ts` provides RFC 5545 helpers: UTC formatting, TEXT escaping, byte-safe 75-octet line folding, `buildVEvent`, `buildCalendar` (name, refresh interval, ETag support), and DST-safe zone helpers (`zonedToUtc`, `zonedParts`, `localDateIn`). `vtodo.ts` builds/parses VTODO with `VALUE=DATE` support.
+
+## 6. Sharing & privacy flow
+
+```mermaid
+flowchart TD
+  A["Share link level: full / partial / busy"] --> M["effectiveLevel = least transparent of all three"]
+  B["Day light from day_privacy (missing = full)"] --> M
+  C["Task light from tasks.privacy (default full)"] --> M
+  M --> E{"Effective level"}
+  E -->|full| F["Show title + notes"]
+  E -->|partial| G["Show title only"]
+  E -->|busy| H["Show a generic Busy block; no interruption label"]
+  F --> R["applyPrivacy"]
+  G --> R
+  H --> R
+  R --> S["Salt UIDs per link: shareUid(salt, uid)"]
+  S --> T["scheduleToICS: Class + Transp + redacted content"]
+```
+
+Days are evaluated in the **owner's** time zone (`calendar_shares.time_zone` / browser zone), not the server's.
+
+### Share link request pipeline
+
+```mermaid
+flowchart TD
+  A["GET /api/calendar/share/<token>"] --> B{"Rate limit ok?"}
+  B -->|no| L["429 Too Many Requests"]
+  B -->|yes| C{"Enabled share link found?"}
+  C -->|no| N["404 Not Found"]
+  C -->|yes| D["loadFeedItems with privacy + loadDayLevels"]
+  D --> E{"Any DB query error?"}
+  E -->|yes| U["503 unavailable (fail closed)"]
+  E -->|no| F["deriveEventEnds in owner's zone"]
+  F --> G["applyPrivacy: link × day × task, salted UIDs"]
+  G --> H["Touch last_accessed_at at most hourly"]
+  H --> I["scheduleToICS: UTC, generic calendar name 'Shared schedule'"]
+  I --> J{"If-None-Match matches ETag?"}
+  J -->|yes| K["304 Not Modified"]
+  J -->|no| O["200 text/calendar + ETag"]
+```
+
+- UIDs are stable across light changes so apps update items instead of duplicating them, and unlinkable across links.
+- The route fails closed (503) if lights can't be loaded; a partial feed would make calendar apps delete items.
+- `calendar_shares` tokens are stored in plain text (re-copyable) and treated as bearer secrets; rotate/delete to revoke, disabling only pauses. Share links are excluded from the JSON export.
+- Preview ("Preview what they see") runs `applyPrivacy` on the next 7 days in the browser.
+
+### Share link UI lifecycle
+
+```mermaid
+flowchart LR
+  A["Create link: name, level (default busy), include flags"] --> B["Copy URL / webcal://"]
+  B --> C["Preview redacted next 7 days"]
+  C --> D["Rename / change level / toggle enabled"]
+  D --> E["Rotate token (old URL 404s) or Delete"]
+```
+
+### One-off export ("Send a schedule")
+
+1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources.
+2. Pick a **recipient light**; day and task lights still apply via `applyPrivacy`.
+3. Download `.ics` (events `VEVENT`, tasks `VTODO`; notes only for green items when "notes" is ticked) or copy text/Markdown (editable before copying).
+
+## 7. Feed pipeline (`/api/calendar/feed/[token]`)
+
+```mermaid
+flowchart TD
+  A["Calendar app polls /api/calendar/feed/<token>"] --> B["Rate limit (per IP / token / misses)"]
+  B --> C{"Enabled calendar_feeds row?"}
+  C -->|no| D["404"]
+  C -->|yes| E["feedWindow: past 30 d, future 180 d (overridable)"]
+  E --> F["loadFeedItems: events + interruptions in window; open tasks always, closed tasks in window"]
+  F --> G{"Any query error?"}
+  G -->|yes| H["503"]
+  G -->|no| I["deriveEventEnds with feed time_zone"]
+  I --> J["scheduleToICS: UTC, REFRESH-INTERVAL 15m, ETag/304"]
+  J --> K["200 text/calendar"]
+```
+
+- Personal feed ignores traffic lights and includes notes — for the owner's own devices only.
+- Feed window: default past 30 days / future 180 days; `?past=` and `?future=` override (max 365 / 730). Open tasks are always included.
+- Times are always UTC (`...Z`) so subscribers in any zone see correct times.
+- `DTSTAMP` comes from each row's `updated_at`, keeping output stable between polls.
+- Rate limits live in memory per server instance (`token-endpoint.ts`): 120/IP, 60/token, 20 misses/IP per 10 min. Logs contain a short SHA-256 token fingerprint, never the token.
+
+## 8. One-off & single-item exports
+
+```mermaid
+flowchart LR
+  A["Timeline event / interruption"] --> B["buildICS: single VEVENT .ics download"]
+  C["Task row"] --> D["buildVTodo: single VTODO .ics"]
+  E["Tasks page: Export visible"] --> F["buildVTodoCalendar for filtered tasks"]
+  G["Schedule page: Send a schedule"] --> H["applyPrivacy"] --> I[".ics download or text/Markdown copy"]
+  J["Dashboard UpcomingCard: Copy as text"] --> K["scheduleToText, unredacted own view"]
+```
+
+## 9. Tasks, quick-add and VTODO round trip
+
+```mermaid
+flowchart TD
+  A["Quick-add text: due:fri@14 start:tmr !high +Work"] --> B["parseQuickTask (scheduleFields.ts)"]
+  B --> C{"Recognised tokens?"}
+  C -->|unknown tokens| D["Flag + keep in title"]
+  C -->|parsed| E["insertTask: maps to titles, due/start ISO + all-day, priority, task list"]
+  E --> F{"Missing optional column?"}
+  F -->|PGRST204 on due_all_day / privacy| G["Retry without optional columns"]
+  F -->|ok| H["Task saved"]
+  G --> H
+  H --> I["Task list / calendar / feed"]
+  H --> J["Done toggle: status COMPLETED, completed_at, percent 100, SEQUENCE++"]
+  H --> K["Relevant edits bump SEQUENCE"]
+  L["Import .ics/VTODO file or paste"] --> M["parseVTodos: existing UIDs skipped; RELATED-TO linked after insert"]
+  M --> H
+```
+
+- Date-only fields: stored as 23:59 local for due / 00:00 local for start with `*_all_day = true`; exported as `VALUE=DATE` in the owner's zone.
+- `SEQUENCE` bumps for title, notes, due/start, priority, status, percent complete.
+- Overdue badge in `Nav.tsx` refreshes on navigation + every 5 minutes.
+- Calendar view placement (`features/calendar/calendarItems.ts`): tasks by start else due; all-day when date-only; external events by date when all-day; open timed tasks overlapping a timed external event get `conflicts` ("clashes with …").
+- Quick add is available on the Dashboard card and Timeline → Tasks today; calendar view has a "+ task" slot/create dialog using the same parser.
+
+## 10. External calendar subscriptions
+
+```mermaid
+flowchart TD
+  A["Add calendar: name + ICS URL"] --> B["Stored in calendar_subscriptions (RLS, server-fetched only)"]
+  B --> C["Calendar view requests /api/calendar/subscriptions/events?from&to&tz"]
+  C --> D["For each enabled subscription: fetch URL (10 s timeout)"]
+  D --> E["parseICS(text, name, from, to, defaultTimeZone)"]
+  E --> F["unfold -> props; TZID IANA/Windows/prefixed; X-WR-TIMEZONE; floating = viewer tz"]
+  E --> G["all-day keeps calendar date; STATUS:CANCELLED dropped; VALARM skipped"]
+  E --> H["RRULE expansion in event zone: DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS"]
+  H --> I["minus EXDATE; RECURRENCE-ID moves/cancellations applied; per-instance UID"]
+  F --> J["Returned events (window-filtered, max 1000) + last_fetched_at update"]
+  G --> J
+  I --> J
+  J --> K{"Import choice"}
+  K -->|Import as task| L["Reuse calendar UID (idempotent insert)"]
+  K -->|Import as event| M["Skip same title + same time; store note 'Imported from: name'"]
+```
+
+Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDATE`; no two-way CalDAV sync. External calendars are read-only overlays.
+
+## 11. Other features
+
+### Timeline, tags and heatmap
+
+- One textarea: **Enter** = event, **Ctrl/Cmd+Enter** = interruption, **Shift+Enter** = newline. `#hashtags` on an event create/attach tags.
+- Range presets: today, yesterday, last 7, last 30, lifetime, custom.
+- Tags have optional categories; filter by tag; attach/detach existing tags on an event; "create task from event".
+- Heatmap rows = tags, columns = time buckets, intensity = event count.
+- Metrics can be logged from the Timeline; Metrics tab draws series + regression line and exports CSV (single metric or all metrics by day, UTF-8 BOM for Excel).
+
+### Goals
+
+- Daily checklist with `done when…` criterion and notes; statuses pending/done/failed/carried; carry-over moves unfinished goals to the next day; failed/carried show reset.
+- Dashboard shows done/total for the selected range.
+
+### Commitments
+
+```mermaid
+flowchart TD
+  A["Commitment: time_allocation or objective"] --> B["time_allocation"]
+  A --> C["objective"]
+  B --> D["Target hours + tag; hours come from tagged events' distinct local hour bins (10:44 -> 10:00-11:00)"]
+  D --> E["Period progress vs target; history snapshots + revisions panel"]
+  C --> F["Target metric + range or target value"]
+  F --> G["Compare latest metric + review date / needs review"]
+```
+
+### Data export JSON (`/api/export/[token]`)
+
+```mermaid
+flowchart LR
+  A["Data page: create / rotate export token"] --> B["GET /api/export/<token>?days=&datasets="]
+  B --> C["Rate limit + lookup export_tokens"]
+  C --> D["Select allowed datasets via service role"]
+  D --> E["Each query scoped to token owner (event_tags via events join)"]
+  E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
+```
+
+Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded.
+
+## 12. Not yet built / known gaps
+
+- Read-only web page for share links; per-event traffic lights.
+- Persisted UID for imported external events (needs a column); two-way CalDAV sync; remaining RRULE parts.
+- Goals as VTODO with CST extensions (#9, future).
+- Commitments' time allocation still uses hour bins rather than derived event durations.
+- Feature-usage telemetry — design in [TELEMETRY.md](TELEMETRY.md), issues on GitHub.
+- Pending migrations to run on the live Supabase project: `20261213160000_calendar_privacy.sql`, `20261213170000_task_scheduling.sql` (check `supabase db push`).
+
+## 13. Source map
+
+| Area | Where |
+|---|---|
+| Routes/pages | `src/app/(app)/*`, `src/app/api/*` |
+| Shared UI | `src/components/ui/*`, `src/components/layout/Nav.tsx` |
+| Calendar feature | `src/features/calendar/*` |
+| Tasks feature | `src/features/tasks/*` (`scheduleFields.ts` quick-add, `api.ts` insert/completion) |
+| Timeline/metrics/heatmap | `src/features/timeline/*`, `src/features/metrics/*`, `src/features/tags/*` |
+| Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
+| Dashboard / export | `src/features/dashboard/*`, `src/features/export/*` |
+| Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
+| Server-only helpers | `src/lib/server/calendar-feed.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
+| Migrations | `supabase/migrations/*.sql` |
+| Tests | ad-hoc jiti scripts (not committed); lint/typecheck/build via npm scripts and CI |

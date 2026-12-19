@@ -13,8 +13,14 @@ Set goals, track progress, manage interruptions!
 - `src/features/` — domain components, hooks, types (goals, timeline, interruptions)
 - `src/components/` — shared UI (`ui/`) and layout chrome (`layout/`)
 - `src/lib/` — Supabase clients and utilities
+- `docs/` — [architecture & functionality flowcharts](docs/ARCHITECTURE.md) and [telemetry design](docs/TELEMETRY.md) (proposal)
 - `media/` — images/screenshots for `devdiary.md` (naming: `YYYY-MM-DD-short-desc.ext`)
 - `supabase/migrations/` — database schema migrations
+
+## Docs
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
+- [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry design (not implemented yet; tracked in GitHub issues).
 
 ## Setup
 
