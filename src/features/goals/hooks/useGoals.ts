@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, toDateInputValue, today, toLocalDateString } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import type { Goal, GoalStatus } from '../types';
+import { track } from '@/lib/telemetry/client';
 
 function isPastDate(dateStr: string): boolean {
   return dateStr < today();
@@ -79,6 +80,7 @@ export function useGoals(range: DateRange = 'today') {
       if (data) {
         setGoals((g) => [...g, data as Goal]);
         setError(null);
+        track('goal.create');
       } else {
         setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
       }
@@ -101,7 +103,10 @@ export function useGoals(range: DateRange = 'today') {
       setError(error.message);
       return;
     }
-    if (data) setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
+    if (data) {
+      setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
+      track('goal.status');
+    }
   }
 
   async function updateGoal(id: string, patch: Partial<Goal>) {
@@ -135,6 +140,7 @@ export function useGoals(range: DateRange = 'today') {
       .select()
       .single();
     if (data) {
+      track('goal.carryover');
       setGoals((g) =>
         g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(data as Goal),
       );

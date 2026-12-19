@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { insertTask } from '../api';
 import { newListUid } from '../hooks/useTasks';
 import { fieldToStored, parseQuickTask } from '../scheduleFields';
+import { track } from '@/lib/telemetry/client';
 
 const HELP = 'due:fri@14  start:tomorrow  !1..!9 / !high  +List';
 
@@ -52,6 +53,7 @@ export function QuickAddTask({ onAdded, compact }: { onAdded?: () => void; compa
     });
     setBusy(false);
     if (error) { setMessage(`Could not add: ${error.message}`); return; }
+    track('task.quick_add');
     setText('');
     setMessage(`Added “${parsed.title}”`);
     setTimeout(() => setMessage(null), 2000);

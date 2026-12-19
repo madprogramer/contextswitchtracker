@@ -5,6 +5,7 @@ import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import type { Goal, GoalStatus } from '../types';
 import { useGoals, derivedStatus } from '../hooks/useGoals';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 const STATUS_COLORS: Record<GoalStatus, string> = {
   pending: 'text-gray-500',
@@ -14,6 +15,7 @@ const STATUS_COLORS: Record<GoalStatus, string> = {
 };
 
 export function GoalsView() {
+  usePageView('page.goals');
   const [range, setRange] = useState<DateRange>('today');
   const {
     goals,

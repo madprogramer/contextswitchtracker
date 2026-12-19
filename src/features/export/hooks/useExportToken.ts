@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { track } from '@/lib/telemetry/client';
 
 export type ExportToken = {
   id: string;
@@ -52,6 +53,7 @@ export function useExportToken() {
       return null;
     }
     setToken(data as ExportToken);
+    track('data.export_token.create');
     return data as ExportToken;
   }
 
@@ -74,7 +76,10 @@ export function useExportToken() {
       .eq('id', token.id)
       .select()
       .single();
-    if (!error && data) setToken(data as ExportToken);
+    if (!error && data) {
+      setToken(data as ExportToken);
+      track('data.export_token.rotate');
+    }
   }
 
   return { token, loading, createToken, updateToken, rotateToken };

@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, formatDateTime } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
 import type { Interruption } from '../types';
+import { track } from '@/lib/telemetry/client';
 
 export function useInterruptions(range: DateRange = 'today') {
   const supabase = createClient();
@@ -40,8 +41,10 @@ export function useInterruptions(range: DateRange = 'today') {
         .insert({ user_id: userData.user.id, title: saved.trim(), occurred_at: new Date().toISOString() })
         .select()
         .single();
-      if (data) setItems((prev) => [data as Interruption, ...prev]);
-      else setTitle(saved);
+      if (data) {
+        setItems((prev) => [data as Interruption, ...prev]);
+        track('timeline.interruption.create');
+      } else setTitle(saved);
     } catch {
       setTitle(saved);
     } finally {

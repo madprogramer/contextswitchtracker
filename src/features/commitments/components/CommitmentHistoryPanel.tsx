@@ -1,6 +1,7 @@
 'use client';
 
 import type { Commitment, CommitmentHistory, CommitmentOutcome, CommitmentRevision } from '../types';
+import { track } from '@/lib/telemetry/client';
 
 const OUTCOME_STYLES: Record<CommitmentOutcome, string> = {
   satisfied: 'bg-green-100 text-green-700',
@@ -61,7 +62,7 @@ export function CommitmentHistoryPanel({
   const noData = history.filter((h) => h.outcome === 'no_data').length;
 
   return (
-    <details className="rounded border bg-white/60 p-2 text-sm">
+    <details className="rounded border bg-white/60 p-2 text-sm" onToggle={(e) => { if (e.currentTarget.open) track('commitment.history_view'); }}>
       <summary className="cursor-pointer text-xs text-gray-600">
         History (daily) · {satisfied} satisfied / {broken} broken / {noData} no data
         {revisions.length > 0 ? ` · ${revisions.length} edit(s)` : ''}

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { toLocalDateString } from '@/lib/utils/date';
+import { track } from '@/lib/telemetry/client';
 import { PRIVACY_LEVELS, applyPrivacy, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { useCalendarShares, type CalendarShare } from '../hooks/useCalendarShares';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
@@ -94,7 +95,7 @@ function ShareRow({ share, onUpdate, onRotate, onDelete }: {
         <input className="flex-1 min-w-[220px] rounded border px-2 py-1 text-xs font-mono" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={`${share.name} share URL`} />
         <Button type="button" onClick={() => void copy('https')}>{copied === 'https' ? 'Copied' : 'Copy URL'}</Button>
         <Button type="button" variant="ghost" onClick={() => void copy('webcal')}>{copied === 'webcal' ? 'Copied' : 'Copy webcal://'}</Button>
-        <Button type="button" variant="ghost" onClick={() => setPreview((p) => !p)}>{preview ? 'Hide preview' : 'Preview what they see'}</Button>
+        <Button type="button" variant="ghost" onClick={() => { if (!preview) track('share.link.preview'); setPreview((p) => !p); }}>{preview ? 'Hide preview' : 'Preview what they see'}</Button>
       </div>
 
       {preview && <SharePreview share={share} />}

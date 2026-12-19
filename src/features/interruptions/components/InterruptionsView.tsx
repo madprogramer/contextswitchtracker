@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useInterruptions } from '../hooks/useInterruptions';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 export function InterruptionsView() {
+  usePageView('page.interruptions');
   const [range, setRange] = useState<DateRange>('today');
   const { items, title, setTitle, loading, add, toggleResolved, remove, formatDateTime } = useInterruptions(range);
 

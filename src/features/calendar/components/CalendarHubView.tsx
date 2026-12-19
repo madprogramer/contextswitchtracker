@@ -6,9 +6,11 @@ import { CalendarSubscriptions } from './CalendarSubscriptions';
 import { DayLights } from './DayLights';
 import { ScheduleExport } from './ScheduleExport';
 import { ShareLinks } from './ShareLinks';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 /** One home for sharing the schedule: share links + traffic lights, one-off export, personal feed, external calendars. */
 export function CalendarHubView() {
+  usePageView('page.share');
   return (
     <div className="space-y-4">
       <div>

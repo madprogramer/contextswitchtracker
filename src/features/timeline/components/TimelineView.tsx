@@ -15,6 +15,8 @@ import { HeatmapView } from './HeatmapView';
 import { MetricsView } from './MetricsView';
 import Link from 'next/link';
 import { TodayTasksPanel } from '@/features/tasks/components/TodayTasksPanel';
+import { track } from '@/lib/telemetry/client';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -30,6 +32,7 @@ function parseHashTags(text: string): string[] {
 }
 
 export function TimelineView() {
+  usePageView('page.timeline');
   const supabase = createClient();
   const [range, setRange] = useState<DateRange>('today');
   const [view, setView] = useState<'feed' | 'heatmap' | 'metrics'>('feed');
@@ -166,7 +169,10 @@ export function TimelineView() {
     const saved = text;
     setText('');
     const event = await addEvent(saved);
-    if (event) await applyTagsToNewEvent(event, saved);
+    if (event) {
+      await applyTagsToNewEvent(event, saved);
+      track('timeline.event.create');
+    }
     setSubmitting(false);
   }
 
@@ -212,6 +218,7 @@ export function TimelineView() {
     const saved = text;
     setText('');
     await addInterruption(saved);
+    track('timeline.interruption.create');
     setSubmitting(false);
   }
 
@@ -222,6 +229,7 @@ export function TimelineView() {
     const value = parseFloat(metricValue);
     setMetricValue(''); // keep name for quick re-logging
     await addMetric(name, value);
+    track('timeline.metric.log');
     setSubmitting(false);
   }
 
@@ -268,7 +276,8 @@ export function TimelineView() {
 
   async function handleCreateTag() {
     if (!newTagName.trim()) return;
-    await createTag(newTagName.trim(), undefined, newTagCategory.trim() || undefined);
+    const created = await createTag(newTagName.trim(), undefined, newTagCategory.trim() || undefined);
+    if (created) track('timeline.tag.create');
     setNewTagName('');
     setNewTagCategory('');
   }
@@ -294,7 +303,7 @@ export function TimelineView() {
       title: event.title,
       source_event_id: event.id,
     });
-    if (!error) setTaskCreated((prev) => new Set(prev).add(event.id));
+    if (!error) { setTaskCreated((prev) => new Set(prev).add(event.id)); track('task.create'); }
   }
 
   function generateExport() {
@@ -329,6 +338,7 @@ export function TimelineView() {
     }
     setExportedText(out);
     setShowExport(true);
+    track('timeline.export_selected');
   }
 
   if (loading) return <p>Loading…</p>;
@@ -341,21 +351,21 @@ export function TimelineView() {
           <div className="flex rounded border overflow-hidden text-sm">
             <button
               type="button"
-              onClick={() => setView('feed')}
+              onClick={() => { setView('feed'); }}
               className={`px-3 py-1 ${view === 'feed' ? 'bg-black text-white' : 'bg-white'}`}
             >
               Feed
             </button>
             <button
               type="button"
-              onClick={() => setView('heatmap')}
+              onClick={() => { setView('heatmap'); track('timeline.heatmap.view'); }}
               className={`px-3 py-1 ${view === 'heatmap' ? 'bg-black text-white' : 'bg-white'}`}
             >
               Heatmap
             </button>
             <button
               type="button"
-              onClick={() => setView('metrics')}
+              onClick={() => { setView('metrics'); track('timeline.metrics.view'); }}
               className={`px-3 py-1 ${view === 'metrics' ? 'bg-black text-white' : 'bg-white'}`}
             >
               Metrics

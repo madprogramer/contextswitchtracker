@@ -4,6 +4,7 @@ import { today } from '@/lib/utils/date';
 import type { ParsedVTodo } from '@/lib/utils/vtodo';
 import type { Task, TaskList } from '../types';
 import { insertTask, isMissingColumnError, withoutOptional, type TaskDraft } from '../api';
+import { track } from '@/lib/telemetry/client';
 
 export type { TaskDraft };
 
@@ -71,7 +72,10 @@ export function useTasks() {
       ? { done: true, status: 'COMPLETED' as const, completed_at: new Date().toISOString(), percent_complete: 100, sequence: (task.sequence ?? 0) + 1 }
       : { done: false, status: 'NEEDS-ACTION' as const, completed_at: null, percent_complete: 0, sequence: (task.sequence ?? 0) + 1 };
     const { data } = await supabase.from('tasks').update(patch).eq('id', task.id).select().single();
-    if (data) setTasks((prev) => prev.map((t) => (t.id === task.id ? (data as Task) : t)));
+    if (data) {
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? (data as Task) : t)));
+      if (completing) track('task.complete');
+    }
   }
 
   /** Keeps `done`/`percent_complete`/`completed_at` consistent with `status`. */

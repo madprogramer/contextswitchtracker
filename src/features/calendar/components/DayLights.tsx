@@ -17,7 +17,7 @@ export function DayLights() {
   const [other, setOther] = useState('');
   const from = other && other < days[0] ? other : days[0];
   const to = other && other > days[DAYS - 1] ? other : days[DAYS - 1];
-  const { levelFor, setDayLevel, error } = useDayPrivacy(from, to);
+  const { levelFor, setDayLevel, error } = useDayPrivacy(from, to, { feature: 'share.day_light.set' });
 
   const label = (day: string) => {
     const d = new Date(`${day}T00:00:00`);

@@ -11,6 +11,8 @@ import { useTasks } from '../hooks/useTasks';
 import { DateTimeInput } from './DateTimeInput';
 import { EMPTY_FIELD, fieldToStored, formatTaskWhen, storedToField, type DateTimeField } from '../scheduleFields';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
+import { track } from '@/lib/telemetry/client';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -39,6 +41,7 @@ const PRIORITY_LABEL: Record<number, string> = {
 };
 
 export function TasksView() {
+  usePageView('page.tasks');
   const { tasks, lists, loading, addTask, createList, toggleDone, updateTask, removeTask, importVTodos, promoteToGoal } = useTasks();
 
   // add form
@@ -100,7 +103,8 @@ export function TasksView() {
     setDue(EMPTY_FIELD);
     setStart(EMPTY_FIELD);
     setPriority(0);
-    await addTask(draft);
+    const created = await addTask(draft);
+    if (created) track('task.create');
     setSubmitting(false);
   }
 
@@ -137,10 +141,12 @@ export function TasksView() {
 
   function exportTask(task: Task) {
     downloadICS(`cst-task-${task.uid.slice(-8)}`, buildVTodoCalendar([toVTodo(task, lists)]));
+    track('task.export_ics');
   }
 
   function exportAll() {
     downloadICS('cst-tasks', buildVTodoCalendar(visible.map((t) => toVTodo(t, lists))));
+    track('task.export_ics');
   }
 
   async function onImportFile(file: File) {
@@ -159,6 +165,7 @@ export function TasksView() {
   async function confirmImport() {
     if (!importPreview) return;
     const { imported, skipped } = await importVTodos(importPreview.todos);
+    if (imported > 0) track('task.import');
     setImportResult(`Imported ${imported} task(s); skipped ${skipped} (already present or incomplete).`);
     setImportPreview(null);
     setPasteIcs('');

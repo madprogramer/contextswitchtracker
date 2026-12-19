@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { track } from '@/lib/telemetry/client';
 
 export type CalendarSubscription = {
   id: string;
@@ -50,6 +51,7 @@ export function useCalendarSubscriptions() {
       .single();
     if (error) { console.error('addSubscription:', error.message); return null; }
     setSubs((prev) => [...prev, data as CalendarSubscription]);
+    track('external.add');
     return data as CalendarSubscription;
   }
 
@@ -69,8 +71,10 @@ export function useCalendarSubscriptions() {
     try {
       const res = await fetch(`/api/calendar/subscriptions/events?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, { cache: 'no-store' });
       const json = await res.json();
-      if (res.ok) setResults((json.subscriptions ?? []) as SubscriptionFetchResult[]);
-      else console.error('fetchEvents:', json.error);
+      if (res.ok) {
+        setResults((json.subscriptions ?? []) as SubscriptionFetchResult[]);
+        track('external.refresh');
+      } else console.error('fetchEvents:', json.error);
     } finally {
       setFetching(false);
     }

@@ -47,7 +47,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'timeline.interruption.create', label: 'Timeline: interruption logged', category: 'Timeline', kind: 'action' },
   { name: 'timeline.metric.log', label: 'Timeline: metric logged', category: 'Timeline', kind: 'action' },
   { name: 'timeline.tag.create', label: 'Timeline: tag created', category: 'Timeline', kind: 'action' },
-  { name: 'timeline.export_ics', label: 'Timeline: .ics export', category: 'Timeline', kind: 'action' },
+  { name: 'timeline.export_selected', label: 'Timeline: selected events exported', category: 'Timeline', kind: 'action' },
   { name: 'timeline.heatmap.view', label: 'Timeline: heatmap opened', category: 'Timeline', kind: 'action' },
   { name: 'timeline.metrics.view', label: 'Timeline: metrics opened', category: 'Timeline', kind: 'action' },
 

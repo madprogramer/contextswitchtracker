@@ -9,6 +9,7 @@ import type { ScheduleTask } from '@/lib/utils/schedule';
 import { setTaskCompleted, updateTaskFields } from '@/features/tasks/api';
 import { DateTimeInput } from '@/features/tasks/components/DateTimeInput';
 import { fieldToStored, storedToField } from '@/features/tasks/scheduleFields';
+import { track } from '@/lib/telemetry/client';
 
 /** Small editor for a task picked in the calendar: title, start/due (with time), light, done. */
 export function TaskQuickEdit({ task, onClose, onSaved }: { task: ScheduleTask; onClose: () => void; onSaved: () => void }) {
@@ -36,6 +37,7 @@ export function TaskQuickEdit({ task, onClose, onSaved }: { task: ScheduleTask; 
     });
     setBusy(false);
     if (err) { setError(err.message); return; }
+    track('calendar.task.edit');
     onSaved();
   }
 
@@ -44,6 +46,7 @@ export function TaskQuickEdit({ task, onClose, onSaved }: { task: ScheduleTask; 
     const { error: err } = await setTaskCompleted(supabase, { id: task.id, sequence: task.sequence ?? 0 }, !done);
     setBusy(false);
     if (err) { setError(err.message); return; }
+    if (!done) track('task.complete');
     onSaved();
   }
 

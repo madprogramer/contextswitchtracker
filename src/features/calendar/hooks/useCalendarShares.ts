@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { track } from '@/lib/telemetry/client';
 import type { Database } from '@/lib/supabase/database.types';
 import type { PrivacyLevel } from '@/lib/utils/schedule';
 
@@ -51,6 +52,7 @@ export function useCalendarShares() {
       .single();
     if (err) { setError(err.message); return null; }
     setShares((prev) => [...prev, data as CalendarShare]);
+    track('share.link.create');
     return data as CalendarShare;
   }
 
@@ -76,6 +78,7 @@ export function useCalendarShares() {
       .single();
     if (err) { setError(err.message); return null; }
     replace(data as CalendarShare);
+    track('share.link.rotate');
     return data as CalendarShare;
   }
 
@@ -83,6 +86,7 @@ export function useCalendarShares() {
     const { error: err } = await supabase.from('calendar_shares').delete().eq('id', id);
     if (err) { setError(err.message); return; }
     setShares((prev) => prev.filter((s) => s.id !== id));
+    track('share.link.delete');
   }
 
   return { shares, loading, error, createShare, updateShare, rotateShare, deleteShare };

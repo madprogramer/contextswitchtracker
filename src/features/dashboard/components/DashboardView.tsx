@@ -6,8 +6,10 @@ import { DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { useDashboard } from '../hooks/useDashboard';
 import { UpcomingCard } from '@/features/calendar/components/UpcomingCard';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 export function DashboardView() {
+  usePageView('page.dashboard');
   const [range, setRange] = useState<DateRange>('today');
   const { goals, events, interruptions, loading, done, total, formatDateTime } = useDashboard(range);
 

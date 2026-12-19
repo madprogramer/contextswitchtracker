@@ -14,6 +14,8 @@ import { rangeLabel } from '../rangePresets';
 import { AgendaList, KIND_STYLE, WeekGrid } from './CalendarGrids';
 import { NewTaskAt } from './NewTaskAt';
 import { TaskQuickEdit } from './TaskQuickEdit';
+import { track } from '@/lib/telemetry/client';
+import { usePageView } from '@/features/telemetry/usePageView';
 
 type Mode = 'agenda' | 'week';
 type Sources = { tasks: boolean; events: boolean; interruptions: boolean; external: boolean };
@@ -60,6 +62,7 @@ function useExternalEvents(enabled: boolean, from: Date, to: Date) {
 
 /** Agenda (default) + week view of tasks, events, interruptions and external calendars. */
 export function CalendarView() {
+  usePageView('page.calendar');
   const supabase = createClient();
   const [mode, setMode] = useState<Mode>('agenda');
   const [sources, setSources] = useState<Sources>(DEFAULT_SOURCES);
@@ -108,8 +111,10 @@ export function CalendarView() {
 
   async function toggleDone(item: CalItem) {
     if (!item.task) return;
-    const { error: err } = await setTaskCompleted(supabase, { id: item.task.id, sequence: item.task.sequence ?? 0 }, !item.done);
+    const completing = !item.done;
+    const { error: err } = await setTaskCompleted(supabase, { id: item.task.id, sequence: item.task.sequence ?? 0 }, completing);
     if (err) console.error('toggle done:', err.message);
+    else if (completing) track('task.complete');
     await reload();
   }
 
@@ -148,7 +153,7 @@ export function CalendarView() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded border overflow-hidden text-sm">
           {(['agenda', 'week'] as const).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={`px-3 py-1 ${mode === m ? 'bg-black text-white' : 'bg-white'}`}>
+            <button key={m} type="button" onClick={() => { setMode(m); track(m === 'week' ? 'calendar.view.week' : 'calendar.view.agenda'); }} className={`px-3 py-1 ${mode === m ? 'bg-black text-white' : 'bg-white'}`}>
               {m === 'agenda' ? 'Agenda (2 weeks)' : 'Week'}
             </button>
           ))}

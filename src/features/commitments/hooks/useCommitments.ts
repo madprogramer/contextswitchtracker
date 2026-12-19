@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { today, toLocalDateString } from '@/lib/utils/date';
+import { track } from '@/lib/telemetry/client';
 import {
   REVISION_FIELDS,
   type Commitment,
@@ -198,7 +199,10 @@ export function useCommitments() {
     if (!userData.user) return null;
     const { data, error } = await supabase.from('commitments').insert({ ...input, user_id: userData.user.id }).select().single();
     if (error) { console.error('addCommitment:', error.message); return null; }
-    if (data) setCommitments((prev) => [data as Commitment, ...prev]);
+    if (data) {
+      setCommitments((prev) => [data as Commitment, ...prev]);
+      track('commitment.create');
+    }
     return (data as Commitment) ?? null;
   }
 
@@ -230,7 +234,10 @@ export function useCommitments() {
       }
     }
 
-    if (data) setCommitments((prev) => prev.map((c) => (c.id === id ? (data as Commitment) : c)));
+    if (data) {
+      setCommitments((prev) => prev.map((c) => (c.id === id ? (data as Commitment) : c)));
+      track('commitment.edit');
+    }
     return (data as Commitment) ?? null;
   }
 

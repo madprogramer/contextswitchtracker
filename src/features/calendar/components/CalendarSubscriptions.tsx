@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { insertTask, newTaskUid } from '@/features/tasks/api';
 import { useCalendarSubscriptions } from '../hooks/useCalendarSubscriptions';
 import type { ImportedCalendarEvent } from '../hooks/useCalendarSubscriptions';
+import { track } from '@/lib/telemetry/client';
 
 export function CalendarSubscriptions() {
   const supabase = createClient();
@@ -55,8 +56,10 @@ export function CalendarSubscriptions() {
       notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
       occurred_at: occurredAt,
     });
-    if (!error) setImported((prev) => new Set(prev).add(`event:${ev.uid}`));
-    else console.error('importAsEvent:', error.message);
+    if (!error) {
+      setImported((prev) => new Set(prev).add(`event:${ev.uid}`));
+      track('external.import_event');
+    } else console.error('importAsEvent:', error.message);
   }
 
   async function importAsTask(ev: ImportedCalendarEvent) {
@@ -74,8 +77,10 @@ export function CalendarSubscriptions() {
         : { dtstart_at: ev.start, due_at: ev.end ?? ev.start }),
     });
     // 23505 = unique violation: already imported earlier.
-    if (!error || error.code === '23505') setImported((prev) => new Set(prev).add(`task:${ev.uid}`));
-    else console.error('importAsTask:', error.message);
+    if (!error || error.code === '23505') {
+      setImported((prev) => new Set(prev).add(`task:${ev.uid}`));
+      if (!error) track('external.import_task');
+    } else console.error('importAsTask:', error.message);
   }
 
   if (loading) return <p className="text-sm text-gray-500">Loading calendar subscriptions…</p>;

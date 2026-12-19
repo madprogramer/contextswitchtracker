@@ -2,9 +2,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { isPrivacyLevel, type PrivacyLevel } from '@/lib/utils/schedule';
+import { track } from '@/lib/telemetry/client';
+import type { FeatureName } from '@/lib/telemetry/features';
 
 /** Day traffic lights for [from, to] (`YYYY-MM-DD`, local dates). Missing days are green (full). */
-export function useDayPrivacy(from: string, to: string) {
+export function useDayPrivacy(from: string, to: string, options?: { feature?: FeatureName }) {
+  const feature: FeatureName = options?.feature ?? 'calendar.day_light.set';
   const supabase = createClient();
   const [levels, setLevels] = useState<Map<string, PrivacyLevel>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -49,6 +52,8 @@ export function useDayPrivacy(from: string, to: string) {
       console.error('setDayLevel:', err.message);
       setError(err.message);
       setLevels(prev);
+    } else {
+      track(feature);
     }
   }
 

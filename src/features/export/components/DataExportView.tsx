@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useExportToken } from '../hooks/useExportToken';
 import { TelemetrySettings } from '@/features/telemetry/components/TelemetrySettings';
+import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
 
 const DATASETS = [
@@ -87,7 +88,7 @@ export function DataExportView() {
             <div className="flex flex-wrap items-center gap-2">
               <input className="flex-1 min-w-[240px] rounded border px-2 py-1 text-xs font-mono" readOnly value={exportUrl} />
               <Button type="button" variant="ghost" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy URL'}</Button>
-              <Button type="button" variant="ghost" onClick={() => window.open(exportUrl, '_blank')}>Open JSON</Button>
+              <Button type="button" variant="ghost" onClick={() => { track('data.json_preview'); window.open(exportUrl, '_blank'); }}>Open JSON</Button>
               <Button type="button" variant="ghost" onClick={() => void rotateToken()}>Rotate token</Button>
             </div>
 

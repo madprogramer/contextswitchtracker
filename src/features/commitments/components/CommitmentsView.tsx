@@ -9,6 +9,7 @@ import { useMetricDefinitions } from '@/features/metrics/hooks/useMetricDefiniti
 import { today } from '@/lib/utils/date';
 import { useCommitments } from '../hooks/useCommitments';
 import { CommitmentHistoryPanel } from './CommitmentHistoryPanel';
+import { usePageView } from '@/features/telemetry/usePageView';
 import type { Commitment, CommitmentPeriod, CommitmentStatus, CommitmentType, CommitmentUpdate, ObjectiveDirection } from '../types';
 
 function nextWeek() {
@@ -18,6 +19,7 @@ function nextWeek() {
 }
 
 export function CommitmentsView() {
+  usePageView('page.commitments');
   const { tags } = useTags();
   const { definitions: metricDefs } = useMetricDefinitions();
   const { commitments, metricLatest, loading, addCommitment, updateCommitment, removeCommitment, hoursForPeriod, objectiveStatus, needsReview, historyByCommitment, revisionsByCommitment } = useCommitments();

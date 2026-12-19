@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
 import { toLocalDateString } from '@/lib/utils/date';
+import { track } from '@/lib/telemetry/client';
 import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { DEFAULT_SOURCES, useSchedule, type ScheduleSources } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
@@ -58,10 +59,12 @@ export function ScheduleExport() {
   function downloadIcs() {
     const ics = scheduleToICS(items, { name: `Schedule ${label}`, includeNotes, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     downloadICS(`cst-schedule-${toLocalDateString(from)}_${toLocalDateString(to)}`, ics);
+    track('share.export_ics');
   }
 
   async function copyText() {
     await navigator.clipboard.writeText(text);
+    track('share.export_text');
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }

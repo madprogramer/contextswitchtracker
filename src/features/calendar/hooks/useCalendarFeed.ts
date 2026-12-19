@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { track } from '@/lib/telemetry/client';
 
 export type CalendarFeed = {
   id: string;
@@ -64,6 +65,7 @@ export function useCalendarFeed() {
       .single();
     if (error) { console.error('createFeed:', error.message); return null; }
     setFeed(data as CalendarFeed);
+    track('share.personal_feed.create');
     return data as CalendarFeed;
   }
 
@@ -81,6 +83,7 @@ export function useCalendarFeed() {
     const { data, error } = await supabase.from('calendar_feeds').update({ token, updated_at: new Date().toISOString() }).eq('id', feed.id).select().single();
     if (error) { console.error('rotateToken:', error.message); return null; }
     setFeed(data as CalendarFeed);
+    track('share.personal_feed.rotate');
     return data as CalendarFeed;
   }
 

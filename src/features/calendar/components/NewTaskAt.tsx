@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { createClient } from '@/lib/supabase/client';
 import { insertTask } from '@/features/tasks/api';
 import { fieldToStored, parseQuickTask } from '@/features/tasks/scheduleFields';
+import { track } from '@/lib/telemetry/client';
 
 /**
  * Creates a task from a calendar slot. With a time it becomes a task starting
@@ -43,6 +44,7 @@ export function NewTaskAt({ date, time, onClose, onCreated }: {
     });
     setBusy(false);
     if (err) { setError(err.message); return; }
+    track('calendar.task.quick_create');
     onCreated();
   }
 
