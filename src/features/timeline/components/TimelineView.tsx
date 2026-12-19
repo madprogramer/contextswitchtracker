@@ -371,11 +371,11 @@ export function TimelineView() {
               Metrics
             </button>
           </div>
-          <DateRangeButtons value={range} onChange={setRange} />
+          {view !== 'metrics' && <DateRangeButtons value={range} onChange={setRange} />}
         </div>
       </div>
 
-      {view === 'heatmap' && <HeatmapView />}
+      {view === 'heatmap' && <HeatmapView range={range} />}
       {view === 'metrics' && <MetricsView />}
       {view === 'feed' && (
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">

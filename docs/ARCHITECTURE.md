@@ -278,7 +278,7 @@ Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDAT
 ### Timeline, tags and heatmap
 
 - One textarea: **Enter** = event, **Ctrl/Cmd+Enter** = interruption, **Shift+Enter** = newline. `#hashtags` on an event create/attach tags.
-- Range presets: today, yesterday, last 7, last 30, lifetime, custom.
+- Range presets live once in the Timeline header (today, yesterday, last 7, last 30, lifetime, custom) and apply to the Feed and Heatmap tabs; the Metrics tab has its own chart range (7d/30d/90d/all).
 - Tags have optional categories; filter by tag; attach/detach existing tags on an event; "create task from event".
 - Heatmap rows = tags, columns = time buckets. Two measures: **Events** (event count) and **Characters** (title + notes length per event, a writing-density proxy); intensity scales to the active measure.
 - Metrics can be logged from the Timeline; Metrics tab draws series + regression line and exports CSV (single metric or all metrics by day, UTF-8 BOM for Excel).

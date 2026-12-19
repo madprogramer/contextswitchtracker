@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { DateRangeButtons } from '@/components/ui';
 import type { DateRange } from '@/lib/utils/date';
 import { track } from '@/lib/telemetry/client';
 import { useHeatmap } from '../hooks/useHeatmap';
@@ -13,8 +12,7 @@ function formatChars(n: number): string {
   return String(n);
 }
 
-export function HeatmapView() {
-  const [range, setRange] = useState<DateRange>('today');
+export function HeatmapView({ range }: { range: DateRange }) {
   const [measure, setMeasure] = useState<Measure>('events');
   const { buckets, rows, maxCount, maxChars, loading } = useHeatmap(range);
 
@@ -25,10 +23,7 @@ export function HeatmapView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h1 className="text-2xl font-semibold">Timeline Heatmap</h1>
-        <DateRangeButtons value={range} onChange={setRange} />
-      </div>
+      <h2 className="text-xl font-semibold">Heatmap</h2>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-gray-500">Measure:</span>

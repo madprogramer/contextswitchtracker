@@ -1,3 +1,12 @@
+2026-12-19 17:15 CET
+
+Ahmet: [pasted-image-1.png] Timeline view shows two sets of buttons let's resolve that (and sopt neglecting the devdiary smh)
+
+[DeepSeek V4.1 Flash 1214 Free]: Removed duplicate Timeline range controls.
+- HeatmapView no longer owns a range or renders its own `DateRangeButtons`; it receives `range` from TimelineView, so the single header control drives Feed and Heatmap. Its heading dropped to `h2` ("Heatmap") and the measure toggle stays.
+- Metrics keeps its own chart-specific range (7d/30d/90d/all, labelled "Range:"), so the header range control is hidden on the Metrics tab to avoid two competing sets of buttons.
+- ARCHITECTURE updated to document where the range control lives. tsc/eslint clean; build + devdiary follow. Point taken on devdiary cadence — logging each change again.
+
 2026-12-19 17:13 CET
 
 Ahmet: Optimization, we need an alternate view for the heatmap that counts char )(characters entered) count instead of event frequency. That's a good proxy for density
