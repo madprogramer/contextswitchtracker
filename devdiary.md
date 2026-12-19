@@ -1,3 +1,14 @@
+2026-12-19 16:05 CET
+
+Ahmet: Can we add something like a notification to assign a start/stop date overdue tasks, or those missing a stop date. And ofc, allow bulk assignment
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented scheduling reminder + bulk assignment (#19, commit 67a6ae8).
+- Model: "stop date" interpreted as task **due** date (`due_at`); start = `dtstart_at`. Added reminder banner on `/tasks#scheduling` counting overdue open tasks (due < now) and open tasks missing `due_at`; buttons select overdue / missing due / all needing dates. Also compact amber reminder line in Dashboard `UpcomingCard` and Timeline `TodayTasksPanel` linking to `/tasks#scheduling`.
+- Bulk assignment: selection checkbox per open task (alongside completion checkbox), bulk toolbar with Start + Due (stop) `DateTimeInput`s. Only fields with a date are applied; empty fields left unchanged; applies via existing `updateTask` path (SEQUENCE bump, optional-column retry); reports updated count and keeps failed tasks selected.
+- `useUpcomingTasks` now also loads `missingDue` (open tasks with `due_at is null`, limit 50) for the compact reminders.
+- Telemetry: added `task.bulk_schedule` event (fires once per bulk apply with ≥1 update); catalogue now 52 events + docs updated. No content/dates sent.
+- Verified: tsc/eslint clean; jiti telemetry pure tests pass (53 features incl. old.thing); next build clean. Not visually checked in a logged-in browser yet. Issue #19 left open for Ahmet's verification.
+
 2026-12-19 15:59 CET
 
 Ahmet: Yeah I meant "aggregate user info" as in operator-level analytics across multiple users rather than just my own long-term trends so scope #18
