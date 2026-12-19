@@ -1,6 +1,6 @@
 # Telemetry (optional, privacy-first)
 
-Status: **implemented, opt-in (off by default)** — migration `20261219150000_telemetry.sql` still has to be pushed to the live database once (`supabase db push`). Tracked on GitHub (#12 epic, #13–#16).
+Status: **implemented and live, opt-in (off by default)** — migration `20261219150000_telemetry.sql` is applied and the RLS matrix was verified against the live database on 2026-12-19. Tracked on GitHub (#12 epic, #13–#16).
 
 ## Goal
 
@@ -123,6 +123,6 @@ flowchart TD
 1. #13 Core + storage + opt-in switch — done (`c82b59c`).
 2. #14 Instrumentation — done (`43204f1`).
 3. #15 Usage summary page — done (`c82b59c`, `/usage`).
-4. #16 Privacy/security/retention review — code/doc side done; live RLS verification waits for `supabase db push` of `20261219150000_telemetry.sql` (anon-key anon/owner isolation check).
+4. #16 Privacy/security/retention review — done; live RLS verified 2026-12-19 with two temporary auth users (created and deleted cleanly): anon select returns `[]` and anon writes/RPC are rejected `401`/`42501`; each user reads/writes only own `user_settings`/`telemetry_events`, cross-user inserts/updates are rejected `403`/`42501`, cross-user deletes affect 0 rows, owner RPC aggregates `count` atomically (`+2`), owner delete-all clears rows, and deleting a user cascades their telemetry/settings to 0 rows.
 
 Settled open questions: toggle storage = reusable `user_settings` table; summary lives at `/usage` (linked from `/data#telemetry` and nav); page views are counted; local-hour buckets remain out of scope.

@@ -1,3 +1,14 @@
+2026-12-19 15:02 CET
+
+Ahmet: Migration complete.
+
+Ahmet: Also add another todo: We need user guides no how to use the features (hence the flowcharts) because new features can get overwhlmoing quickly. We must train users
+
+[DeepSeek V4.1 Flash 1214 Free]: Telemetry migration confirmed live + RLS verified; opened user-guides todo (#17).
+- Live checks: anon `GET user_settings`/`telemetry_events` → 200 `[]`; anon inserts/RPC → 401 `42501` RLS violation. Created two temporary auth users via admin API and deleted them in `finally` (cleanup verified 0 leftover rows in both tables): A upserted own `user_settings`, ran `increment_telemetry_event` twice (row count = 2); B read `[]` from both tables, was rejected 403 `42501` inserting/updating A's rows, and deleting A's rows changed nothing; B's RPC created only B's row; A delete-all cleared A's rows; deleting users cascaded settings + telemetry to 0 rows. Full RLS matrix passed.
+- GitHub: posted review evidence on #16; ticked completed checklists and settled decisions on #12–#16 (all still open for Ahmet's UI verification before closing). Opened #17 "User guides & training: flowchart-backed how-to docs so new features don't overwhelm users" (quick start, per-feature guides mapped to flowcharts, sharing/privacy/telemetry recipes, in-app help/README links, new-user walkthrough acceptance).
+- Docs: README/TELEMETRY/ARCHITECTURE now state telemetry migration live + RLS verified, no pending migrations, and reference #17 for user guides. Docs sync commit follows; no new secrets (used existing `.env.local` keys only, temporary test accounts removed).
+
 2026-12-19 14:51 CET
 
 Ahmet: updates pushed, continue from where left off

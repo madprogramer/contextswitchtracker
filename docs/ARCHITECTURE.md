@@ -334,8 +334,8 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Persisted UID for imported external events (needs a column); two-way CalDAV sync; remaining RRULE parts.
 - Goals as VTODO with CST extensions (#9, future).
 - Commitments' time allocation still uses hour bins rather than derived event durations.
-- Feature-usage telemetry implemented (#13–#15) — privacy/RLS live check (#16) waits for the telemetry migration to be pushed.
-- Pending migration to run on the live Supabase project: `20261219150000_telemetry.sql` (`supabase db push`). The earlier calendar privacy and task scheduling migrations are already live.
+- User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
+- No pending migrations: calendar privacy, task scheduling and telemetry (`20261219150000_telemetry.sql`) are live; telemetry RLS verified 2026-12-19.
 
 ## 13. Source map
 
