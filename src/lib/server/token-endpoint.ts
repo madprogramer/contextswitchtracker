@@ -61,6 +61,16 @@ export function clientIp(req: Request): string {
   return req.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
+/** Public origin (`https://host`) for links embedded in responses (ICS ATTACH etc.). */
+export function requestOrigin(req: Request): string {
+  const url = new URL(req.url);
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const proto = forwardedProto || url.protocol.replace(/:$/, '');
+  const host = forwardedHost || req.headers.get('host')?.trim() || url.host;
+  return `${proto}://${host}`;
+}
+
 /** Short, non-reversible token fingerprint for logs and rate-limit keys. Never log the token itself. */
 export function tokenFingerprint(token: string): string {
   return createHash('sha256').update(token).digest('hex').slice(0, 12);

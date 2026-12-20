@@ -91,6 +91,20 @@ function ShareRow({ share, onUpdate, onRotate, onDelete }: {
         <label className="flex items-center gap-1"><input type="checkbox" checked={share.include_interruptions} onChange={(e) => onUpdate({ include_interruptions: e.target.checked })} />Interruptions</label>
       </div>
 
+      <div className="flex flex-wrap gap-x-4 gap-y-1 items-center text-xs">
+        <span className="font-medium">Attachments:</span>
+        <label className="flex items-center gap-1" title="Share-link attachments are token-gated links, included only on fully transparent (green) items.">
+          <input type="checkbox" checked={share.include_exif} onChange={(e) => onUpdate({ include_exif: e.target.checked })} />
+          Include photo metadata (EXIF/GPS)
+        </label>
+        <span className="text-gray-500">
+          {share.include_exif
+            ? 'Photos are shared untouched with EXIF/GPS.'
+            : 'EXIF/GPS is stripped server-side (default).'}
+          {' '}Only fully transparent (green) items carry token-gated attachment links.
+        </span>
+      </div>
+
       <div className="flex flex-wrap gap-2 items-center">
         <input className="flex-1 min-w-[220px] rounded border px-2 py-1 text-xs font-mono" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={`${share.name} share URL`} />
         <Button type="button" onClick={() => void copy('https')}>{copied === 'https' ? 'Copied' : 'Copy URL'}</Button>

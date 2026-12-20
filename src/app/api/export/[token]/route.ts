@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { guardTokenRequest, recordTokenMiss } from '@/lib/server/token-endpoint';
+import { createZipStream, type ZipEntrySource } from '@/lib/server/zip';
+import {
+  attachmentArchivePath,
+  attachmentEntityType,
+  downloadAttachmentBlob,
+  maybeStripImageMetadata,
+} from '@/lib/server/attachment-files';
+import type { AttachmentRow } from '@/features/attachments/lib';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +34,8 @@ const DATASETS = {
 } as const;
 
 type DatasetKey = keyof typeof DATASETS;
+type ExportKey = DatasetKey | 'attachments';
+const ALL_EXPORT_KEYS: ExportKey[] = [...(Object.keys(DATASETS) as DatasetKey[]), 'attachments'];
 
 export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
@@ -36,7 +46,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const limited = guardTokenRequest(req, SCOPE_RL, token);
   if (limited) return limited;
 
-  let admin;
+  let admin: ReturnType<typeof createAdminClient>;
   try {
     admin = createAdminClient();
   } catch {
@@ -66,11 +76,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const requested = (url.searchParams.get('datasets') ?? '')
     .split(',')
     .map((s) => s.trim())
-    .filter((s): s is DatasetKey => s in DATASETS);
-  const keys: DatasetKey[] = requested.length > 0 ? requested : (Object.keys(DATASETS) as DatasetKey[]);
+    .filter((s): s is ExportKey => s === 'attachments' || s in DATASETS);
+  const keys: ExportKey[] = requested.length > 0 ? requested : ALL_EXPORT_KEYS;
+  const tableKeys = keys.filter((key): key is DatasetKey => key !== 'attachments');
+  const includeAttachmentMetadata = keys.includes('attachments');
+  const wantZip = (url.searchParams.get('format') ?? 'json').toLowerCase() === 'zip';
+  const stripExifParam = url.searchParams.get('strip_exif');
+  const stripExif = stripExifParam === '1' || stripExifParam === 'true';
 
   const results = await Promise.all(
-    keys.map(async (key) => {
+    tableKeys.map(async (key) => {
       const spec = DATASETS[key];
       if ('viaEvent' in spec && spec.viaEvent) {
         const { data, error } = await admin
@@ -95,6 +110,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     }),
   );
 
+  let attachmentRows: AttachmentRow[] = [];
+  let attachmentError: string | null = null;
+  if (includeAttachmentMetadata || wantZip) {
+    let attachmentQuery = admin.from('attachments').select('*').eq('user_id', userId);
+    if (since) attachmentQuery = attachmentQuery.gte('created_at', since);
+    const { data, error } = await attachmentQuery.order('created_at', { ascending: false }).limit(5000);
+    if (error) attachmentError = error.message;
+    else attachmentRows = (data ?? []) as unknown as AttachmentRow[];
+  }
+
   const datasets: Record<string, unknown> = {};
   const counts: Record<string, number> = {};
   const errors: Record<string, string> = {};
@@ -106,24 +131,100 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     datasets[key] = value;
     counts[key] = value.length;
   }
+  if (includeAttachmentMetadata) {
+    if (attachmentError) {
+      errors.attachments = attachmentError;
+    } else {
+      datasets.attachments = attachmentRows;
+      counts.attachments = attachmentRows.length;
+    }
+  }
 
   const body = {
     schema: SCHEMA,
     generated_at: new Date().toISOString(),
-    filters: { days, datasets: keys },
+    filters: wantZip
+      ? { days, datasets: keys, format: 'zip', strip_exif: stripExif }
+      : { days, datasets: keys },
     counts,
     errors: Object.keys(errors).length > 0 ? errors : undefined,
     data: datasets,
   };
 
-  return new NextResponse(JSON.stringify(body, null, 2), {
+  if (!wantZip) {
+    return new NextResponse(JSON.stringify(body, null, 2), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': 'inline; filename="contextswitchtracker.json"',
+        'Cache-Control': 'no-store, max-age=0',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+
+  // ZIP archive: manifest JSON first, then attachment originals (or EXIF-stripped
+  // copies when ?strip_exif=1). Streamed one entry at a time.
+  const selectedOwnerTypes = new Set<string>();
+  if (keys.includes('tasks')) selectedOwnerTypes.add('task');
+  if (keys.includes('events')) selectedOwnerTypes.add('event');
+  if (keys.includes('goals')) selectedOwnerTypes.add('goal');
+  const zipRows = requested.length > 0 && selectedOwnerTypes.size > 0
+    ? attachmentRows.filter((row) => {
+      const type = attachmentEntityType(row);
+      return type !== null && selectedOwnerTypes.has(type);
+    })
+    : attachmentRows;
+
+  const manifest = JSON.stringify(body, null, 2);
+  const skipped: string[] = [];
+  async function* zipEntries(): AsyncGenerator<ZipEntrySource> {
+    yield { name: 'contextswitchtracker.json', data: Buffer.from(manifest, 'utf8') };
+    if (!includeAttachmentMetadata && attachmentError) {
+      yield {
+        name: 'ATTACHMENT_ERRORS.txt',
+        data: Buffer.from(`Attachments could not be loaded: ${attachmentError}\n`, 'utf8'),
+      };
+      return;
+    }
+    for (const row of zipRows) {
+      const downloaded = await downloadAttachmentBlob(admin, row.storage_path);
+      if (!downloaded.ok) {
+        skipped.push(`${row.file_name}: ${downloaded.error}`);
+        continue;
+      }
+      let data: ZipEntrySource['data'] = downloaded.blob;
+      if (stripExif && row.mime_type.startsWith('image/')) {
+        try {
+          const original = Buffer.from(await downloaded.blob.arrayBuffer());
+          data = await maybeStripImageMetadata(original, row.mime_type, true);
+        } catch (err) {
+          console.error(`[data-export] EXIF strip failed id=${row.id}: ${err instanceof Error ? err.message : 'unknown'}`);
+          skipped.push(`${row.file_name}: could not strip photo metadata (file omitted)`);
+          continue;
+        }
+      }
+      yield { name: attachmentArchivePath(row), data };
+    }
+    if (skipped.length > 0) {
+      yield {
+        name: 'ATTACHMENT_ERRORS.txt',
+        data: Buffer.from(`Some attachments could not be bundled:\n${skipped.join('\n')}\n`, 'utf8'),
+      };
+    }
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  return new Response(createZipStream(zipEntries()), {
     status: 200,
     headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': 'inline; filename="contextswitchtracker.json"',
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="contextswitchtracker-${date}.zip"`,
       'Cache-Control': 'no-store, max-age=0',
       'X-Robots-Tag': 'noindex, nofollow',
       'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }

@@ -784,6 +784,7 @@ export interface Database {
           include_events: boolean;
           include_tasks: boolean;
           include_interruptions: boolean;
+          include_exif: boolean;
           time_zone: string;
           last_accessed_at: string | null;
           rotated_at: string | null;
@@ -800,6 +801,7 @@ export interface Database {
           include_events?: boolean;
           include_tasks?: boolean;
           include_interruptions?: boolean;
+          include_exif?: boolean;
           time_zone?: string;
           last_accessed_at?: string | null;
           rotated_at?: string | null;
@@ -816,6 +818,7 @@ export interface Database {
           include_events?: boolean;
           include_tasks?: boolean;
           include_interruptions?: boolean;
+          include_exif?: boolean;
           time_zone?: string;
           last_accessed_at?: string | null;
           rotated_at?: string | null;

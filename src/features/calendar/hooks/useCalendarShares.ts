@@ -6,7 +6,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import type { PrivacyLevel } from '@/lib/utils/schedule';
 
 export type CalendarShare = Database['public']['Tables']['calendar_shares']['Row'];
-type SharePatch = Partial<Pick<CalendarShare, 'name' | 'enabled' | 'level' | 'include_events' | 'include_tasks' | 'include_interruptions'>>;
+type SharePatch = Partial<Pick<CalendarShare, 'name' | 'enabled' | 'level' | 'include_events' | 'include_tasks' | 'include_interruptions' | 'include_exif'>>;
 
 function randomToken() {
   const bytes = new Uint8Array(24);

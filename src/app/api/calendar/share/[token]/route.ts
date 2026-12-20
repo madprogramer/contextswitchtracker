@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { guardTokenRequest, recordTokenMiss, tokenFingerprint } from '@/lib/server/token-endpoint';
+import { guardTokenRequest, recordTokenMiss, requestOrigin, tokenFingerprint } from '@/lib/server/token-endpoint';
+import { attachShareAttachmentLinks } from '@/lib/server/share-attachments';
 import { feedWindow, icsResponse, loadDayLevels, loadFeedItems, unavailable } from '@/lib/server/calendar-feed';
 import { applyPrivacy, deriveEventEnds, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
 
@@ -66,6 +67,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     timeZone: (share.time_zone as string) || 'UTC',
     uidSalt: share.id as string,
   });
+  const withAttachments = await attachShareAttachmentLinks(admin, {
+    userId,
+    shareToken: token,
+    origin: requestOrigin(req),
+    items: redacted,
+  });
+  if (withAttachments.error) {
+    // Attachments are additive: a failed lookup must not take the schedule down or leak anything.
+    console.error(`[${SCOPE}] attachment query failed token=${tokenFingerprint(token)}: ${withAttachments.error}`);
+  }
 
   // "Last used" for the owner, at most once an hour.
   const last = share.last_accessed_at ? Date.parse(share.last_accessed_at as string) : 0;
@@ -74,11 +85,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   }
 
   // The owner's link name stays private; recipients see a generic calendar name.
-  const body = scheduleToICS(redacted, {
+  const body = scheduleToICS(withAttachments.items, {
     name: 'Shared schedule',
     refreshMinutes: 15,
     includeNotes: true,
     timeZone: (share.time_zone as string) || 'UTC',
   });
-  return icsResponse(req, body, redacted, 'shared-schedule.ics');
+  return icsResponse(req, body, withAttachments.items, 'shared-schedule.ics');
 }

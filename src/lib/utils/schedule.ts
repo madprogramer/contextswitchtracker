@@ -167,20 +167,27 @@ export function applyPrivacy(items: ScheduleItem[], ctx: PrivacyContext): Schedu
     if (item.kind === 'task') {
       const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, item.uid) : item.uid;
       if (level === 'full') return { ...item, uid, level };
-      if (level === 'partial') return { ...item, uid, level, notes: null, sourceEventId: null };
+      if (level === 'partial') return { ...item, uid, level, notes: null, sourceEventId: null, attachments: undefined };
       return {
-        ...item, uid, level, title: 'Busy', notes: null, sourceEventId: null, priority: null, percentComplete: null,
+        ...item, uid, level, title: 'Busy', notes: null, sourceEventId: null, priority: null, percentComplete: null, attachments: undefined,
       };
     }
     // The UID must not reveal the item kind (e.g. "interruption") or internal ids.
     const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, `${item.kind}:${item.id}`) : item.uid;
     if (level === 'full') return { ...item, uid, level };
-    if (level === 'partial') return { ...item, uid, level, notes: null };
-    return { ...item, uid, level, title: 'Busy', notes: null };
+    if (level === 'partial') return { ...item, uid, level, notes: null, attachments: undefined };
+    return { ...item, uid, level, title: 'Busy', notes: null, attachments: undefined };
   });
 }
 
 /* ---------- items ---------- */
+
+/** Token-gated attachment link exposed to share recipients (only on fully transparent items). */
+export type ScheduleAttachment = {
+  url: string;
+  mimeType: string;
+  name?: string | null;
+};
 
 export type ScheduleEvent = {
   kind: 'event' | 'interruption';
@@ -195,6 +202,8 @@ export type ScheduleEvent = {
   end?: string | null;
   /** Interruptions only. */
   resolvedAt?: string | null;
+  /** Share-link attachment URLs (only present at full transparency). */
+  attachments?: ScheduleAttachment[];
   /** Set by `applyPrivacy`. */
   level?: PrivacyLevel;
 };
@@ -219,6 +228,8 @@ export type ScheduleTask = {
   /** Date-only due/start (stored as 23:59 / 00:00 local). Null = unknown (column not migrated yet). */
   dueAllDay?: boolean | null;
   dtstartAllDay?: boolean | null;
+  /** Share-link attachment URLs (only present at full transparency). */
+  attachments?: ScheduleAttachment[];
   /** Set by `applyPrivacy`. */
   level?: PrivacyLevel;
 };
@@ -321,11 +332,22 @@ function classFor(level: PrivacyLevel | undefined): string[] {
   return [];
 }
 
+/** RFC 5545 ATTACH URI properties; links are token-gated (no binaries in ICS). */
+function attachmentLines(attachments: ScheduleAttachment[] | undefined): string[] {
+  if (!attachments || attachments.length === 0) return [];
+  const lines: string[] = [];
+  for (const attachment of attachments) {
+    if (!attachment.url || !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(attachment.mimeType)) continue;
+    lines.push(`ATTACH;FMTTYPE=${attachment.mimeType}:${attachment.url.replace(/[\r\n]/g, '')}`);
+  }
+  return lines;
+}
+
 export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = {}): string {
   const includeNotes = opts.includeNotes ?? true;
   const components = items.map((item) => {
     if (item.kind === 'task') {
-      const extra = [...classFor(item.level)];
+      const extra = [...classFor(item.level), ...attachmentLines(item.attachments)];
       if (item.sourceEventId) extra.push(`X-CST-SOURCE-EVENT:${escapeText(item.sourceEventId)}`);
       return buildVTodo({
         uid: item.uid,
@@ -346,6 +368,8 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
       });
     }
     const interruption = item.kind === 'interruption';
+    const extra = item.level === 'busy' ? [...classFor('busy'), 'TRANSP:OPAQUE'] : [...classFor(item.level)];
+    extra.push(...attachmentLines(item.attachments));
     return buildVEvent({
       uid: item.uid ?? `cst-${item.kind}-${item.id}@contextswitchtracker`,
       title: displayTitle(item),
@@ -354,7 +378,7 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
       end: item.end ?? null,
       defaultDurationMinutes: interruption ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES,
       dtstamp: item.updatedAt,
-      extra: item.level === 'busy' ? [...classFor('busy'), 'TRANSP:OPAQUE'] : classFor(item.level),
+      extra,
     });
   });
   return buildCalendar(components, opts);

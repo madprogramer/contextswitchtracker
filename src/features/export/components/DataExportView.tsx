@@ -21,6 +21,7 @@ const DATASETS = [
   { key: 'commitment_history', label: 'Commitment daily history (satisfied/broken)' },
   { key: 'commitment_revisions', label: 'Commitment edit log' },
   { key: 'day_privacy', label: 'Day traffic lights (share links themselves are never exported)' },
+  { key: 'attachments', label: 'Attachment metadata (no binaries; files are bundled in the ZIP archive)' },
 ];
 
 export function DataExportView() {
@@ -28,6 +29,7 @@ export function DataExportView() {
   const { token, loading, createToken, updateToken, rotateToken } = useExportToken();
   const [days, setDays] = useState('');
   const [copied, setCopied] = useState(false);
+  const [includeExif, setIncludeExif] = useState(true);
 
   if (loading) return <p>Loading…</p>;
 
@@ -39,6 +41,10 @@ export function DataExportView() {
       ? `${baseUrl}?days=${Math.floor(daysNum)}`
       : baseUrl
     : '';
+  const zipParams = new URLSearchParams({ format: 'zip' });
+  if (Number.isFinite(daysNum) && daysNum > 0) zipParams.set('days', String(Math.floor(daysNum)));
+  if (!includeExif) zipParams.set('strip_exif', '1');
+  const zipUrl = token ? `${baseUrl}?${zipParams.toString()}` : '';
 
   async function copy() {
     if (!exportUrl) return;
@@ -97,8 +103,14 @@ export function DataExportView() {
 
             <details className="text-xs">
               <summary className="cursor-pointer text-gray-600">How to call it</summary>
-              <pre className="mt-2 overflow-x-auto rounded bg-gray-900 p-2 text-[11px] leading-relaxed text-gray-100">{`# Everything
+              <pre className="mt-2 overflow-x-auto rounded bg-gray-900 p-2 text-[11px] leading-relaxed text-gray-100">{`# Everything (JSON metadata only)
 curl -s "${baseUrl}" > cst.json
+
+# Full archive: JSON + photos/PDFs in one ZIP
+curl -s "${baseUrl}?format=zip" -o cst-archive.zip
+
+# Archive with EXIF/GPS stripped server-side
+curl -s "${baseUrl}?format=zip&strip_exif=1" -o cst-archive-stripped.zip
 
 # Only recent data, only a few datasets
 curl -s "${baseUrl}?days=90&datasets=events,metrics,tasks" > cst-recent.json
@@ -113,6 +125,42 @@ with urllib.request.urlopen("${baseUrl}") as r:
         )}
       </div>
 
+      {token && (
+        <div className="rounded border p-3 space-y-2">
+          <div>
+            <h2 className="font-medium">Archive (ZIP: JSON + photos/PDFs)</h2>
+            <p className="text-xs text-gray-500">
+              Downloads <code className="rounded bg-gray-100 px-1">contextswitchtracker.json</code> plus every attachment
+              original under <code className="rounded bg-gray-100 px-1">attachments/</code>. Uses the same token and
+              optional &quot;Limit to last … days&quot; filter as above.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={includeExif} onChange={(e) => setIncludeExif(e.target.checked)} />
+            Include photo metadata (EXIF/GPS) — archive default
+          </label>
+          <p className="text-xs text-gray-500">
+            {includeExif
+              ? 'Original photos are bundled untouched, preserving EXIF/GPS for archiving.'
+              : 'Image metadata (EXIF/GPS) is stripped server-side before bundling; PDFs are unchanged.'}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={zipUrl}
+              className="rounded bg-black px-3 py-2 text-sm font-medium text-white transition hover:bg-gray-800"
+              download
+            >
+              Download ZIP archive
+            </a>
+            <span className="text-xs text-gray-500">Stream-only; nothing is stored on the server.</span>
+          </div>
+          <p className="text-xs text-gray-500">
+            JSON-only export stays metadata-only and never embeds binaries. Share links go in the opposite direction:
+            they strip photo metadata by default unless enabled per link.
+          </p>
+        </div>
+      )}
+
       <div className="rounded border p-3 space-y-2">
         <h2 className="font-medium">What&apos;s in the bundle</h2>
         <ul className="grid gap-1 text-sm text-gray-700 sm:grid-cols-2">
@@ -126,6 +174,9 @@ with urllib.request.urlopen("${baseUrl}") as r:
         <p className="text-xs text-gray-500">
           Response: <code className="rounded bg-gray-100 px-1">{'{ schema, generated_at, filters, counts, data }'}</code>.
           Rows are raw table rows (ISO-8601 timestamps in UTC), so relations stay joinable via ids.
+          <code className="rounded bg-gray-100 px-1">attachments</code> holds metadata only; request{' '}
+          <code className="rounded bg-gray-100 px-1">?format=zip</code> to bundle the files (optional{' '}
+          <code className="rounded bg-gray-100 px-1">&amp;strip_exif=1</code> to strip EXIF/GPS).
         </p>
       </div>
 
