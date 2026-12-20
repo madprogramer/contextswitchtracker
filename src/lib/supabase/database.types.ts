@@ -12,6 +12,69 @@ export interface Database {
   };
   public: {
     Tables: {
+      attachments: {
+        Row: {
+          id: string;
+          user_id: string;
+          task_id: string | null;
+          event_id: string | null;
+          goal_id: string | null;
+          storage_path: string;
+          thumb_path: string | null;
+          display_path: string | null;
+          file_name: string;
+          mime_type: string;
+          size_bytes: number;
+          thumb_bytes: number | null;
+          display_bytes: number | null;
+          width: number | null;
+          height: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          task_id?: string | null;
+          event_id?: string | null;
+          goal_id?: string | null;
+          storage_path: string;
+          thumb_path?: string | null;
+          display_path?: string | null;
+          file_name: string;
+          mime_type: string;
+          size_bytes: number;
+          thumb_bytes?: number | null;
+          display_bytes?: number | null;
+          width?: number | null;
+          height?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          task_id?: string | null;
+          event_id?: string | null;
+          goal_id?: string | null;
+          storage_path?: string;
+          thumb_path?: string | null;
+          display_path?: string | null;
+          file_name?: string;
+          mime_type?: string;
+          size_bytes?: number;
+          thumb_bytes?: number | null;
+          display_bytes?: number | null;
+          width?: number | null;
+          height?: number | null;
+          created_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       goals: {
         Row: {
           id: string;

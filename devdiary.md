@@ -1,3 +1,14 @@
+2026-12-20 02:05 CET
+
+Ahmet: Advance
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented attachments/photo storage phases 2–4 (core live) and pushed migration.
+- Migration `20261220020000_attachments.sql` applied with `supabase db push --remote --yes`: private `attachments` bucket (10 MiB, JPEG/PNG/WebP/GIF/PDF), storage RLS scoped to `auth.uid()/...`, `attachments` metadata table (nullable task/event/goal FKs + exactly-one check, owner-only RLS, insert verifies linked entity ownership, cascade on entity delete), update/delete policies.
+- Client under `src/features/attachments/`: `lib.ts` (validation, paths, quota helpers), `image.ts` (browser canvas derivatives: 320px thumb + 2048px display, WebP ~0.8/0.82 with JPEG fallback, EXIF stripped; originals untouched, GIFs skip derivatives), `api.ts` (upload original+derivatives then metadata, cleanup on failure, object-first delete, signed URLs/download), `useAttachments` hook (loads all user metadata; sequential multi-file upload with per-file validation and originals+derivatives quota check; delete/deleteForEntity/removeAll), `AttachmentSection` (gallery first 4 + N, lightbox prev/next/Escape, signed previews refreshed every 4 min, signed original download, delete confirm, picker/drop/paste/mobile camera, errors, 80% quota warning), `StagedFilesPicker` (files staged on new task/event/goal and uploaded after insert), `AttachmentUsageCard` (`/data` usage bar, originals vs previews, delete-all).
+- Wired into TasksView (add form, open/edit/done rows), TimelineView (event capture + event rows), GoalsView (add form, rows, edit), DataExportView (usage card); entity deletes remove attachment objects first and keep entity on failure. Telemetry catalogue + docs add `attachment.upload/view/delete` (counts only). `database.types.ts` extended.
+- Verified: typecheck/eslint/next build clean. Live RLS matrix with 2 temporary users passed 29/29 (bucket private/limits/mimes, A upload/sign/download 200, public URL 400, B cannot read/update/delete metadata or link A's task/event/goal or impersonate A, B cannot upload into A folder/sign/delete A object, malformed two-owner/no-owner rows rejected, own event/goal attach works, task delete cascades metadata, owner delete works; temp users/objects removed). Not yet visually tested in a logged-in browser/iPhone HEIC; Ahmet please verify UI (issue #22).
+- Docs updated (`docs/ATTACHMENTS.md` implementation notes + phase checkboxes, `docs/ARCHITECTURE.md` routes/data map/flow/source map/gaps, `README.md`); phase 5 (archive ZIP + EXIF option + share-link attachments) and phase 6 (orphan cleanup/user guide/manual checks) still pending.
+
 2026-12-20 01:56 CET
 
 Ahmet (on attachment plan decisions): scope = Tasks + events + goals; files = Images + PDF, 10 MB/file, 500 MB/user; privacy/EXIF = "Keep EXIF but give user option to include/remove when sharing. Remember CST is a primary archiving channel"; images = client-side derivatives + iOS picker conversion.

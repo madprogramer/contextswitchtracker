@@ -14,6 +14,9 @@ import { EMPTY_FIELD, fieldToStored, formatTaskWhen, storedToField, type DateTim
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskList, type TaskStatus } from '../types';
 import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
+import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
+import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
+import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -44,6 +47,9 @@ const PRIORITY_LABEL: Record<number, string> = {
 export function TasksView() {
   usePageView('page.tasks');
   const { tasks, lists, loading, addTask, createList, toggleDone, updateTask, removeTask, importVTodos, promoteToGoal } = useTasks();
+  const attachments = useAttachments();
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
 
   // add form
   const [title, setTitle] = useState('');
@@ -113,8 +119,25 @@ export function TasksView() {
     setStart(EMPTY_FIELD);
     setPriority(0);
     const created = await addTask(draft);
-    if (created) track('task.create');
+    if (created) {
+      track('task.create');
+      if (stagedFiles.length > 0) {
+        const errs = await attachments.uploadMany({ type: 'task', id: created.id }, stagedFiles);
+        setStagedFiles([]);
+        if (errs.length > 0) setAttachmentNotice(errs);
+        else setAttachmentNotice([]);
+      }
+    }
     setSubmitting(false);
+  }
+
+  async function removeTaskWithAttachments(taskId: string) {
+    const errs = await attachments.removeForEntity({ type: 'task', id: taskId });
+    if (errs.length > 0) {
+      setAttachmentNotice(errs);
+      return;
+    }
+    await removeTask(taskId);
   }
 
   async function onPromote(task: Task) {
@@ -302,6 +325,13 @@ export function TasksView() {
         </div>
       </div>
 
+      {(attachments.error || attachmentNotice.length > 0) && (
+        <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" role="alert">
+          {attachments.error && <p>{attachments.error}</p>}
+          {attachmentNotice.map((notice, i) => <p key={i}>{notice}</p>)}
+        </div>
+      )}
+
       <div id="scheduling" className="space-y-2 scroll-mt-4">
         {(overdueOpen.length > 0 || missingDueOpen.length > 0) && (
           <section className="rounded border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm">
@@ -374,6 +404,7 @@ export function TasksView() {
           rows={2}
           disabled={submitting}
         />
+        <StagedFilesPicker files={stagedFiles} onChange={setStagedFiles} disabled={submitting} />
         <div className="flex flex-wrap items-center gap-2">
           <DateTimeInput label="Start" value={start} onChange={setStart} />
           <DateTimeInput label="Due" value={due} onChange={setDue} />
@@ -452,10 +483,18 @@ export function TasksView() {
                       {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                     </select>
                   </div>
+                  <AttachmentSection
+                    entity={{ type: 'task', id: task.id }}
+                    attachments={attachments.attachmentsFor('task', task.id)}
+                    onUpload={(files) => attachments.uploadMany({ type: 'task', id: task.id }, files)}
+                    onDelete={attachments.remove}
+                    quota={attachments.quota}
+                    label={task.title}
+                  />
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" onClick={() => void saveEdit(task)}>Save</Button>
                     <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
-                    <Button type="button" variant="danger" className="ml-auto" onClick={() => { void removeTask(task.id); setEditingId(null); }}>delete</Button>
+                    <Button type="button" variant="danger" className="ml-auto" onClick={() => { void removeTaskWithAttachments(task.id); setEditingId(null); }}>delete</Button>
                   </div>
                 </div>
               ) : (
@@ -471,6 +510,15 @@ export function TasksView() {
                     </div>
                     {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
                     <p className="text-[11px] text-gray-400 font-mono break-all">{task.uid}</p>
+                    <AttachmentSection
+                      entity={{ type: 'task', id: task.id }}
+                      attachments={attachments.attachmentsFor('task', task.id)}
+                      onUpload={(files) => attachments.uploadMany({ type: 'task', id: task.id }, files)}
+                      onDelete={attachments.remove}
+                      quota={attachments.quota}
+                      compact
+                      label={task.title}
+                    />
                   </div>
                   <TrafficLight
                     value={task.privacy ?? 'full'}
@@ -497,10 +545,21 @@ export function TasksView() {
             {done.filter(matchesFilter).map((task) => (
               <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70">
                 <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
-                <span className={`flex-1 min-w-[200px] whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
+                <div className="flex-1 min-w-[200px] space-y-1">
+                  <span className={`whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
+                  <AttachmentSection
+                    entity={{ type: 'task', id: task.id }}
+                    attachments={attachments.attachmentsFor('task', task.id)}
+                    onUpload={(files) => attachments.uploadMany({ type: 'task', id: task.id }, files)}
+                    onDelete={attachments.remove}
+                    quota={attachments.quota}
+                    compact
+                    label={task.title}
+                  />
+                </div>
                 {task.completed_at && <span className="text-xs text-gray-400">completed {new Date(task.completed_at).toLocaleDateString()}</span>}
                 <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
-                <Button type="button" variant="danger" onClick={() => void removeTask(task.id)}>delete</Button>
+                <Button type="button" variant="danger" onClick={() => void removeTaskWithAttachments(task.id)}>delete</Button>
               </li>
             ))}
           </ul>

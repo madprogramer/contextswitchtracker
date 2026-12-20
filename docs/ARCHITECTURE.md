@@ -26,13 +26,13 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
-| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day) |
-| `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap |
-| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion |
+| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
+| `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
+| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
-| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; opt-in telemetry switch + delete-all |
+| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
@@ -80,6 +80,10 @@ erDiagram
   USERS ||--o{ EXPORT_TOKENS : shares
   USERS ||--o{ CALENDAR_SHARES : shares
   USERS ||--o{ DAY_PRIVACY : marks
+  USERS ||--o{ ATTACHMENTS : stores
+  TASKS ||--o{ ATTACHMENTS : has
+  EVENTS ||--o{ ATTACHMENTS : has
+  GOALS ||--o{ ATTACHMENTS : has
 
   EVENTS ||--o{ EVENT_TAGS : tagged
   TAGS ||--o{ EVENT_TAGS : applied
@@ -105,6 +109,7 @@ Key tables:
 - `day_privacy` — per-day traffic light (`user_id`, `date`, `level`); no row = `full`.
 - `calendar_subscriptions` — external ICS URLs (server-side only) + display name/color.
 - `export_tokens` — JSON export bearer tokens.
+- `attachments` — owner-only metadata for photo/PDF blobs in the private Supabase Storage bucket `attachments` (originals untouched; client-generated thumb/display derivatives; exactly one of `task_id`/`event_id`/`goal_id`; cascades on entity delete). Migration `20261220020000_attachments.sql`.
 
 ## 5. Schedule model & shared API (`src/lib/utils/schedule.ts`)
 
@@ -312,7 +317,26 @@ flowchart LR
   E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
 ```
 
-Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
+Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported. Attachment metadata/ZIP bundle is planned in #22 (phase 5).
+
+## 11a. Attachments / photo storage (`tasks`, `timeline`, `goals`, `/data`)
+
+Core live 2026-12-20; details in [ATTACHMENTS.md](ATTACHMENTS.md). Migration `20261220020000_attachments.sql` applied.
+
+```mermaid
+flowchart LR
+  U["Browser (signed-in user)"] -->|"1. upload original + EXIF-stripped derivatives"| S["Private Storage bucket 'attachments'"]
+  U -->|"2. insert metadata row (owner RLS + entity ownership check)"| DB[("public.attachments")]
+  U -->|"3. createSignedUrls (5 min TTL)"| S
+  S -->|"short-lived signed URL"| U
+  U -->|"delete: remove objects then metadata"| S
+  U -->|"entity delete: removeForEntity first"| DB
+```
+
+- Bucket is private (no public URLs), 10 MiB/file, JPEG/PNG/WebP/GIF/PDF. Storage RLS only allows objects under `auth.uid()/...`; `attachments` RLS is owner-only with linked entity ownership on insert.
+- Originals are stored untouched (EXIF/GPS preserved for archival). Browser generates 320px thumbnail + 2048px display WebP/JPEG derivatives (EXIF stripped); GIFs keep original only. 500 MB per-user soft quota (originals + derivatives), warning at 80%.
+- UI: reusable `AttachmentSection` on task/event/goal rows + edit forms, `StagedFilesPicker` for new rows, lightbox with download/delete, drag/drop/paste/camera; `/data` usage card + delete-all.
+- Still pending (phase 5): archive ZIP export + EXIF-strip option, attachments in JSON export, share-link attachments, orphan cleanup script.
 
 ## 11b. Optional telemetry (`/usage`, `/data#telemetry`)
 
@@ -339,8 +363,8 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Commitments' time allocation still uses hour bins rather than derived event durations.
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
-- Attachments / photo storage — plan in [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22 (private Supabase Storage bucket + owner RLS + signed URLs; no migration yet).
-- No pending migrations: calendar privacy, task scheduling and telemetry (`20261219150000_telemetry.sql`) are live; telemetry RLS verified 2026-12-19.
+- Attachments / photo storage — core live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: archive ZIP/EXIF sharing, share-link attachments, orphan cleanup, manual iPhone/HEIC check.
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`) and attachments (`20261220020000_attachments.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29).
 
 ## 13. Source map
 
@@ -354,6 +378,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
 | Dashboard / export | `src/features/dashboard/*`, `src/features/export/*` |
 | Telemetry | `src/features/telemetry/*`, `src/lib/telemetry/*` (catalogue, queue, summary), `supabase/migrations/20261219150000_telemetry.sql` |
+| Attachments | `src/features/attachments/*` (lib, image derivatives, api, hook, AttachmentSection/StagedFilesPicker/AttachmentUsageCard), `supabase/migrations/20261220020000_attachments.sql` |
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |

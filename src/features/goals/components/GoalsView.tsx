@@ -6,6 +6,9 @@ import type { DateRange } from '@/lib/utils/date';
 import type { Goal, GoalStatus } from '../types';
 import { useGoals, derivedStatus } from '../hooks/useGoals';
 import { usePageView } from '@/features/telemetry/usePageView';
+import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
+import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
+import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 
 const STATUS_COLORS: Record<GoalStatus, string> = {
   pending: 'text-gray-500',
@@ -44,6 +47,27 @@ export function GoalsView() {
   const [editDate, setEditDate] = useState('');
   const [editCriterion, setEditCriterion] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const attachments = useAttachments();
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
+
+  async function handleAddGoal(e: React.FormEvent) {
+    const created = await addGoal(e);
+    if (created && stagedFiles.length > 0) {
+      const errs = await attachments.uploadMany({ type: 'goal', id: created.id }, stagedFiles);
+      setStagedFiles([]);
+      setAttachmentNotice(errs);
+    }
+  }
+
+  async function removeGoalWithAttachments(id: string) {
+    const errs = await attachments.removeForEntity({ type: 'goal', id });
+    if (errs.length > 0) {
+      setAttachmentNotice(errs);
+      return;
+    }
+    await remove(id);
+  }
 
   function startEdit(g: Goal) {
     setEditingId(g.id);
@@ -90,6 +114,13 @@ export function GoalsView() {
         </div>
       )}
 
+      {(attachments.error || attachmentNotice.length > 0) && (
+        <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" role="alert">
+          {attachments.error && <p>{attachments.error}</p>}
+          {attachmentNotice.map((notice, i) => <p key={i}>{notice}</p>)}
+        </div>
+      )}
+
       {yesterdayPending.length > 0 && (
         <div className="rounded border border-orange-300 bg-orange-50 p-3 space-y-2">
           <p className="text-sm font-medium">
@@ -116,7 +147,7 @@ export function GoalsView() {
         </div>
       )}
 
-      <form onSubmit={addGoal} className="space-y-2 rounded border p-3">
+      <form onSubmit={(e) => void handleAddGoal(e)} className="space-y-2 rounded border p-3">
         <Textarea
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -134,6 +165,7 @@ export function GoalsView() {
           placeholder="Notes (optional)"
           rows={2}
         />
+        <StagedFilesPicker files={stagedFiles} onChange={setStagedFiles} />
         <Button type="submit">Add goal</Button>
       </form>
 
@@ -162,6 +194,14 @@ export function GoalsView() {
                   placeholder="Notes"
                   rows={2}
                 />
+                <AttachmentSection
+                  entity={{ type: 'goal', id: g.id }}
+                  attachments={attachments.attachmentsFor('goal', g.id)}
+                  onUpload={(files) => attachments.uploadMany({ type: 'goal', id: g.id }, files)}
+                  onDelete={attachments.remove}
+                  quota={attachments.quota}
+                  label={g.title}
+                />
                 <div className="flex gap-2">
                   <Button type="button" onClick={() => saveEdit(g.id)}>Save</Button>
                   <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
@@ -187,6 +227,15 @@ export function GoalsView() {
               {g.carried_from && (
                 <p className="text-xs text-orange-600">carried over from previous goal</p>
               )}
+              <AttachmentSection
+                entity={{ type: 'goal', id: g.id }}
+                attachments={attachments.attachmentsFor('goal', g.id)}
+                onUpload={(files) => attachments.uploadMany({ type: 'goal', id: g.id }, files)}
+                onDelete={attachments.remove}
+                quota={attachments.quota}
+                compact
+                label={g.title}
+              />
               <div className="flex gap-2 flex-wrap">
                 <Button type="button" disabled={status === 'done'} onClick={() => setStatus(g, 'done')}>Done</Button>
                 <Button type="button" variant="danger" disabled={status === 'failed'} onClick={() => setStatus(g, 'failed')}>Failed</Button>
@@ -195,7 +244,7 @@ export function GoalsView() {
                   <Button type="button" variant="ghost" onClick={() => setStatus(g, 'pending')}>Reset</Button>
                 )}
                 <Button type="button" variant="ghost" onClick={() => startEdit(g)}>Edit</Button>
-                <Button type="button" variant="danger" onClick={() => remove(g.id)}>Delete</Button>
+                <Button type="button" variant="danger" onClick={() => void removeGoalWithAttachments(g.id)}>Delete</Button>
               </div>
             </li>
           );

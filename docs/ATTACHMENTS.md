@@ -1,6 +1,6 @@
 # Attachments & photo storage — implementation plan
 
-Status: **planned (not implemented)**. Tracked in GitHub issue #22. Nothing in this document is live yet.
+Status: **phases 2–4 implemented and live (2026-12-20)** — private bucket, metadata table/RLS, upload/gallery/lightbox/delete UI for tasks, events and goals, quota warnings and Data-page usage/delete-all. Phase 5 (archive ZIP + share-link attachments) and phase 6 (orphan cleanup script, final docs/user guide) are pending. Tracked in GitHub issue #22.
 
 ## Why
 
@@ -102,6 +102,22 @@ using (bucket_id = 'attachments' and owner_id = (select auth.jwt()->>'sub'));
 
 Bucket creation belongs in a new migration (`supabase db push` required). The same migration adds the `attachments` table, indexes, RLS and the storage policies.
 
+## Implementation notes (live 2026-12-20)
+
+- Migration `20261220020000_attachments.sql` is applied on the linked project. It creates the private `attachments` bucket (10 MiB/file; `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `application/pdf`), the `attachments` table + indexes + owner RLS, and `storage.objects` policies scoped to the first path segment = `auth.uid()`. Insert also requires the linked task/event/goal to belong to `auth.uid()`; `check (num_nonnulls(task_id, event_id, goal_id) = 1)` enforces exactly one owner.
+- Client code lives in `src/features/attachments/`:
+  - `lib.ts` — pure validation/limits/path/usage helpers.
+  - `image.ts` — browser-only derivative generation (320px thumb + 2048px display, WebP q≈0.8/0.82, JPEG fallback). Originals stay untouched; GIFs skip derivatives so animation survives.
+  - `api.ts` — Storage upload/remove, metadata insert/delete, signed URL helpers. Order: upload original + derivatives first, insert metadata row last; any failure removes already-uploaded objects.
+  - `hooks/useAttachments.ts` — one per-user metadata load (all entities), sequential multi-file upload with per-file validation + quota check (originals + derivatives), delete/delete-for-entity/delete-all.
+  - `components/AttachmentSection.tsx` — gallery (first 4 + `+N`), lightbox with prev/next/Escape, view/download original, delete confirmation; file picker, drag-and-drop, clipboard paste, mobile camera input (`capture="environment"`), per-file errors, quota warning at 80%.
+  - `components/StagedFilesPicker.tsx` — stages files before a new task/event/goal exists; uploaded right after insert.
+  - `components/AttachmentUsageCard.tsx` — `/data` usage bar, originals vs previews breakdown, delete-all attachments.
+- Wired into `TasksView` (add form, open rows, edit mode, done rows), `TimelineView` (event capture form + event rows), `GoalsView` (add form, rows, edit mode). Deleting a task/event/goal in those views removes attachment objects first, then the entity; if an object deletion fails the view shows an error and keeps the entity so no object is silently orphaned.
+- Telemetry: `attachment.upload`, `attachment.view`, `attachment.delete` (counts only; added to `features.ts` and `docs/TELEMETRY.md`).
+- Live RLS matrix verified 2026-12-20 with two temporary users, all 29 checks passed: bucket is private with 10 MiB cap and allowed MIME list; bucket rejects `text/plain` and >10 MiB; A uploads/signs/downloads own object and gets 200; public bucket URL is 400; B sees 0 metadata rows, cannot update/delete A's row, cannot insert rows linking A's entities or impersonating A, cannot upload into A's folder, cannot sign A's object, and delete does not remove A's object; exactly-one-owner and owner checks reject malformed rows; A can attach to own task/event/goal; task delete cascades metadata; A can delete own storage object. Temporary users and objects cleaned up.
+- Pending: phase 5 (ZIP archive export with optional EXIF stripping, JSON metadata/export inclusion, share-link attachments) and phase 6 (orphan cleanup script, manual browser/iPhone HEIC verification, user guide #17).
+
 ## Upload / delete flows
 
 ```mermaid
@@ -159,11 +175,11 @@ Estimated: originals dominate — 500 MB/user is roughly 50–100 phone photos a
 ## Phases
 
 1. **Plan + decisions** (this doc, #22) — done 2026-12-20: tasks + events + goals, images + PDF, 10 MB/file, 500 MB/user, originals preserved, client-side derivatives, explicit EXIF choice on share/export.
-2. **Schema + storage** — migration for bucket, storage policies, `attachments` table + RLS; `supabase db push`.
-3. **Core UI** — reusable attachment section in tasks, events and goals: upload (picker/drop/paste/camera), derivatives, gallery/lightbox, delete.
-4. **Quota + data page** — per-user usage, warnings, delete-all attachments, orphan cleanup script.
-5. **Archive + sharing** — JSON metadata + ZIP bundle from `/api/export/[token]`, `strip_exif` option, token-gated attachment URLs for share links; EXIF toggle in the UI.
-6. **Hardening + docs** — live RLS matrix with two temporary users, upload/delete/export tests, implementation notes, ARCHITECTURE flow, user guide (#17).
+2. **Schema + storage** — done: migration `20261220020000_attachments.sql` applied 2026-12-20; live RLS matrix passed 29/29.
+3. **Core UI** — done: reusable `AttachmentSection` in tasks, events and goals (picker/drop/paste/camera, derivatives, gallery/lightbox, delete; staged files for new rows).
+4. **Quota + data page** — done: per-user usage/warnings at 80%/full, `/data` usage card + delete-all attachments; entity deletes remove objects first.
+5. **Archive + sharing** — pending: JSON metadata + ZIP bundle from `/api/export/[token]`, `strip_exif` option, token-gated attachment URLs for share links; EXIF toggle in the UI.
+6. **Hardening + docs** — pending: orphan cleanup script for leftovers, upload/delete/export tests, manual browser/iPhone HEIC checks, ARCHITECTURE final flow, user guide (#17).
 
 ## Test plan
 

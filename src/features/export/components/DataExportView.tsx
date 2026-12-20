@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useExportToken } from '../hooks/useExportToken';
 import { TelemetrySettings } from '@/features/telemetry/components/TelemetrySettings';
+import { AttachmentUsageCard } from '@/features/attachments/components/AttachmentUsageCard';
 import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
 
@@ -127,6 +128,8 @@ with urllib.request.urlopen("${baseUrl}") as r:
           Rows are raw table rows (ISO-8601 timestamps in UTC), so relations stay joinable via ids.
         </p>
       </div>
+
+      <AttachmentUsageCard />
 
       <TelemetrySettings />
     </div>

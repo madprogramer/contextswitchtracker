@@ -96,6 +96,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `external.add`, `external.refresh`, `external.import_event`, `external.import_task` | Subscription actions |
 | `data.export_token.create`, `data.export_token.rotate` | Data export token actions |
 | `data.json_preview` | Opening the JSON export URL from the app |
+| `attachment.upload`, `attachment.delete`, `attachment.view` | Attachment uploaded, deleted, or preview lightbox opened (counts only — never filenames, MIME types, sizes or contents) |
 | `telemetry.enabled` | Telemetry switched on |
 
 Not tracked: feature content, errors (keep those in server logs with fingerprints), response times, share-link/feed recipient behaviour.

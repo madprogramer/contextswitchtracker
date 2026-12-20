@@ -17,6 +17,9 @@ import Link from 'next/link';
 import { TodayTasksPanel } from '@/features/tasks/components/TodayTasksPanel';
 import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
+import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
+import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
+import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -115,6 +118,9 @@ export function TimelineView() {
   const [exportedText, setExportedText] = useState('');
   const [showExport, setShowExport] = useState(false);
   const [taskCreated, setTaskCreated] = useState<Set<string>>(new Set());
+  const attachments = useAttachments();
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
 
   const eventEntries = useMemo(() => {
     const query = textFilter.trim().toLowerCase();
@@ -172,8 +178,22 @@ export function TimelineView() {
     if (event) {
       await applyTagsToNewEvent(event, saved);
       track('timeline.event.create');
+      if (stagedFiles.length > 0) {
+        const errs = await attachments.uploadMany({ type: 'event', id: event.id }, stagedFiles);
+        setStagedFiles([]);
+        setAttachmentNotice(errs);
+      }
     }
     setSubmitting(false);
+  }
+
+  async function handleRemoveEvent(id: string) {
+    const errs = await attachments.removeForEntity({ type: 'event', id });
+    if (errs.length > 0) {
+      setAttachmentNotice(errs);
+      return;
+    }
+    await removeEvent(id);
   }
 
   /** Tags picked above + inline #tokens (auto-created when new). */
@@ -447,6 +467,13 @@ export function TimelineView() {
               </div>
             </div>
 
+            {(attachments.error || attachmentNotice.length > 0) && (
+              <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" role="alert">
+                {attachments.error && <p>{attachments.error}</p>}
+                {attachmentNotice.map((notice, i) => <p key={i}>{notice}</p>)}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               <Textarea
                 value={text}
@@ -477,6 +504,7 @@ export function TimelineView() {
                   </button>
                 )}
               </div>
+              <StagedFilesPicker files={stagedFiles} onChange={setStagedFiles} disabled={submitting} />
               <div className="flex gap-2">
                 <Button type="button" onClick={handleEvent} disabled={submitting || !text.trim()}>Add event (Enter)</Button>
                 <Button type="button" variant="ghost" onClick={handleInterruption} disabled={submitting || !text.trim()}>Add interruption (Ctrl/Cmd+Enter)</Button>
@@ -573,7 +601,18 @@ export function TimelineView() {
                       }));
                     }}>export .ics</Button>
                     <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })}>edit</Button>
-                    <Button variant="danger" onClick={() => removeEvent(entry.item.id)}>delete</Button>
+                    <Button variant="danger" onClick={() => void handleRemoveEvent(entry.item.id)}>delete</Button>
+                    <div className="basis-full">
+                      <AttachmentSection
+                        entity={{ type: 'event', id: entry.item.id }}
+                        attachments={attachments.attachmentsFor('event', entry.item.id)}
+                        onUpload={(files) => attachments.uploadMany({ type: 'event', id: entry.item.id }, files)}
+                        onDelete={attachments.remove}
+                        quota={attachments.quota}
+                        compact
+                        label={(entry.item as Event).title}
+                      />
+                    </div>
                   </li>
                 );
               })}

@@ -50,9 +50,9 @@ export function useGoals(range: DateRange = 'today') {
     void load();
   }, [load]);
 
-  async function addGoal(e: React.FormEvent) {
+  async function addGoal(e: React.FormEvent): Promise<Goal | null> {
     e.preventDefault();
-    if (submittingRef.current || !title.trim()) return;
+    if (submittingRef.current || !title.trim()) return null;
     submittingRef.current = true;
     const savedTitle = title;
     const savedCriterion = criterion;
@@ -62,7 +62,7 @@ export function useGoals(range: DateRange = 'today') {
     setNotes('');
     try {
       const { data: userData } = await supabase.auth.getUser();
-      if (!userData.user) { setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return; }
+      if (!userData.user) { setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return null; }
       const { data, error } = await supabase
         .from('goals')
         .insert({
@@ -76,16 +76,18 @@ export function useGoals(range: DateRange = 'today') {
         })
         .select()
         .single();
-      if (error) { setError(error.message); setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return; }
+      if (error) { setError(error.message); setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return null; }
       if (data) {
         setGoals((g) => [...g, data as Goal]);
         setError(null);
         track('goal.create');
-      } else {
-        setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
+        return data as Goal;
       }
+      setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
+      return null;
     } catch {
       setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes);
+      return null;
     } finally {
       submittingRef.current = false;
     }

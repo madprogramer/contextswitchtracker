@@ -85,6 +85,11 @@ export const FEATURE_CATALOGUE = [
   { name: 'data.export_token.rotate', label: 'Export token rotated', category: 'Data', kind: 'action' },
   { name: 'data.json_preview', label: 'JSON export opened', category: 'Data', kind: 'action' },
 
+  // Attachments
+  { name: 'attachment.upload', label: 'Photo/file attachment uploaded', category: 'Attachments', kind: 'action' },
+  { name: 'attachment.view', label: 'Attachment preview opened', category: 'Attachments', kind: 'action' },
+  { name: 'attachment.delete', label: 'Attachment deleted', category: 'Attachments', kind: 'action' },
+
   // Telemetry itself
   { name: 'telemetry.enabled', label: 'Telemetry turned on', category: 'Telemetry', kind: 'action' },
 ] as const satisfies readonly TelemetryFeatureDef[];
