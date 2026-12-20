@@ -1,3 +1,12 @@
+2026-12-20 01:56 CET
+
+Ahmet (on attachment plan decisions): scope = Tasks + events + goals; files = Images + PDF, 10 MB/file, 500 MB/user; privacy/EXIF = "Keep EXIF but give user option to include/remove when sharing. Remember CST is a primary archiving channel"; images = client-side derivatives + iOS picker conversion.
+
+[DeepSeek V4.1 Flash 1214 Free]: Finalized attachments plan with decisions (still no feature code/migration).
+- Design updated in `docs/ATTACHMENTS.md`: store originals untouched (EXIF/GPS preserved) for archival; client-side 320px thumb + 2048px display derivative (EXIF-stripped); upload path `user_id/<entity>/<uuid>.<ext>`; attachments for tasks, events and goals in v1 (nullable FKs + one-set check; RLS verifies ownership of linked entity); quota counts originals + derivatives.
+- Sharing/export: explicit "Include photo metadata (EXIF/GPS)" toggle on share/export surfaces — archive defaults to include, share defaults to strip (server-side `sharp`; already in node_modules as Next optional dep, add as direct dep when implementing). Archive export gets ZIP bundle + metadata from `/api/export/[token]` with `?strip_exif=1`; share links get token-gated attachment URLs/`ATTACH` entries; ICS feeds still carry no binaries. Planned phases 2–6 (migration, core UI for all 3 entities, quota/data page, archive+sharing, hardening/docs).
+- GitHub #22 updated with decisions; awaiting go-ahead to execute phase 2 (new migration requires `supabase db push`). No secrets added; no app code touched.
+
 2026-12-20 01:21 CET
 
 Ahmet: One more critical feature I am missing is photos / blob stoage. How does Vikunja do it? S3? I want sometghing that will work fine on supabase, let's make a plan before eecuting anything

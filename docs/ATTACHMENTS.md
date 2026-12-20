@@ -37,7 +37,8 @@ flowchart LR
 - **Metadata table `attachments`** with owner-only RLS, linked to the owning task/event/goal and cascading on delete.
 - **No service-role key in the browser**; no third-party CDN or script.
 - **Signed URLs** (5 minutes) generated on demand for thumbnails/lightbox/download; never stored in the DB.
-- **Client-side image processing** instead of Supabase Image Transformations (Pro-only, metered): re-encode to max 2048 px WebP/JPEG at ~0.82 quality and generate a 320 px thumbnail before upload. This also **strips EXIF/GPS** by default.
+- **Client-side derivatives** instead of Supabase Image Transformations (Pro-only, metered): upload the **original bytes untouched** (CST is the primary archive, so EXIF/GPS is preserved), plus a 320 px thumbnail and a max-2048 px display copy generated in the browser. The display copy is only for fast previews, never the archive master.
+- **EXIF is a sharing/export choice**: the archive export and share UI get an "include photo metadata (EXIF/GPS)" toggle. Server-side `sharp` (already present as a Next.js optional dependency) produces a stripped copy on demand when the option is off.
 
 ### Free-plan envelope (verified 2026-12-19)
 
@@ -46,7 +47,7 @@ flowchart LR
 - Image transformations are **not** included on Free (Pro only, 100/month then $5 per 1,000) — hence client-side thumbnails.
 - No bucket exists on the project today (`/storage/v1/bucket` returned `[]`).
 
-## Proposed data model
+## Data model
 
 ```sql
 create table public.attachments (
@@ -55,11 +56,14 @@ create table public.attachments (
   task_id uuid references public.tasks(id) on delete cascade,
   event_id uuid references public.events(id) on delete cascade,
   goal_id uuid references public.goals(id) on delete cascade,
-  storage_path text not null unique,      -- user_id/<entity>/<uuid>.<ext>; no user filename
-  thumb_path text,                        -- optional client-generated thumbnail
+  storage_path text not null unique,      -- user_id/<entity>/<uuid>.<ext>; original, untouched
+  thumb_path text,                        -- client-generated 320px preview (EXIF stripped)
+  display_path text,                      -- client-generated max-2048px preview (EXIF stripped)
   file_name text not null,                -- original name, display only
   mime_type text not null,
-  size_bytes bigint not null check (size_bytes > 0),
+  size_bytes bigint not null check (size_bytes > 0),  -- original bytes
+  thumb_bytes bigint,
+  display_bytes bigint,
   width int,
   height int,
   created_at timestamptz not null default now(),
@@ -69,7 +73,8 @@ create table public.attachments (
 
 - Indexes: `(user_id, created_at desc)`, `(task_id)`, `(event_id)`, `(goal_id)`.
 - RLS: owner-only `select/insert/update/delete` on `user_id = auth.uid()`; insert also verifies the linked task/event/goal belongs to the same user.
-- Start with `task_id`; `event_id`/`goal_id` stay nullable so later phases need no table rewrite.
+- All three owners (`task_id`, `event_id`, `goal_id`) are wired in v1; exactly one is set per attachment.
+- Quota usage counts originals **and** stored derivatives (`size_bytes + thumb_bytes + display_bytes`).
 
 ### Bucket + storage policies (migration)
 
@@ -103,9 +108,9 @@ Bucket creation belongs in a new migration (`supabase db push` required). The sa
 flowchart TD
   A["Pick / drop / paste / camera"] --> B{"Type + size + quota OK?"}
   B -->|no| C["Inline error; nothing uploaded"]
-  B -->|yes| D["Image: decode, downscale to 2048px, re-encode (EXIF stripped), make 320px thumb"]
-  D --> E["Upload original to user_id/task_id/uuid.ext"]
-  E --> F["Upload thumb (optional)"]
+  B -->|yes| D["Image: keep original bytes (EXIF intact); make 320px thumb + 2048px display copy (EXIF stripped)"]
+  D --> E["Upload original to user_id/entity/uuid.ext"]
+  E --> F["Upload thumb + display copies"]
   F --> G["Insert attachments row"]
   G -->|ok| H["Signed URLs for gallery + telemetry attachment.upload"]
   G -->|fail| I["Best-effort remove uploaded objects"]
@@ -118,11 +123,12 @@ flowchart TD
 - Deleting a task cascades metadata rows but **not** objects (Postgres cannot call Storage); `removeTask` will delete objects first, plus a service-role-only cleanup script reconciles leftovers.
 - A failed upload never leaves a half-visible row: object first, row second.
 
-## UI (phase 1: tasks)
+## UI (v1: tasks, events, goals)
 
-- **Add form / task row:** "Attach photos / files" button, drag-and-drop, paste from clipboard (screenshots), and a mobile "Take photo" input (`accept="image/*" capture="environment"`).
-- **Gallery:** up to 4 thumbnails per task in the list with `+N`; click opens a lightbox with signed URL, filename, size, download and delete.
-- **Edit mode:** add/remove attachments without leaving the task editor.
+- Reusable `AttachmentSection` component (`entity: task | event | goal`) used by the task editor/list, timeline event rows and goal rows.
+- **Add:** "Attach photos / files" button, drag-and-drop, paste from clipboard (screenshots), and a mobile "Take photo" input (`accept="image/*" capture="environment"`). New tasks/events/goals stage files and upload after the row exists.
+- **Gallery:** up to 4 thumbnails per row with `+N`; click opens a lightbox with signed URL, filename, size, download and delete.
+- **Edit mode:** add/remove attachments without leaving the editor.
 - **States:** upload progress, per-file errors (too large/type), quota warning at 80 %, empty state, retry.
 - **Accessibility:** `alt` = filename, focusable buttons, no colour-only status.
 
@@ -130,32 +136,34 @@ flowchart TD
 
 - Private bucket only; no public URLs, no third-party scripts/CDN.
 - Owner-only RLS on metadata **and** storage objects; signed URLs expire in 5 minutes.
-- **EXIF/GPS stripped** by default via client re-encode; original file name kept only as display text.
-- Attachments are **not** included in ICS feeds, share links or public token routes in v1 (calendar clients cannot fetch signed URLs).
-- JSON export (`/api/export/[token]`): metadata only (no bytes, no signed URLs) in v1; opt-in attachment links can be a later, explicit decision.
+- **Originals keep EXIF/GPS** because CST is the primary archive. Preview derivatives are EXIF-stripped so the UI does not leak metadata accidentally.
+- **Sharing/export choice:** every share/export surface has "Include photo metadata (EXIF/GPS)". Archive default = **include** (preserve everything); share default = **exclude** (strip server-side with `sharp`). The choice is explicit, never silent.
+- Attachments are **not** embedded in ICS feeds (calendar clients cannot carry binaries). Share links get token-gated attachment URLs/`ATTACH` entries with the same privacy level as the item; JSON/ZIP export bundles bytes.
+- **Archive export:** `/api/export/[token]` gains an attachment bundle (ZIP) plus metadata; `?strip_exif=1` serves stripped copies. Metadata-only JSON remains available for scripts.
 - Per-user quota + per-file cap enforced client-side and by the bucket; show usage on `/data`.
 - Telemetry: counts only (`attachment.upload`, `attachment.delete`, `attachment.view`); no filenames, MIME types, sizes or contents.
 
-## Limits (recommended defaults)
+## Limits (agreed)
 
-| Setting | Recommendation | Notes |
+| Setting | Value | Notes |
 |---|---|---|
 | Per file | **10 MB** | Bucket + client; Vikunja defaults to 20 MB. |
 | Per user | **500 MB soft cap** | Leaves headroom in the 1 GB Free tier; configurable constant. |
 | Types | JPEG, PNG, WebP, GIF, PDF | iOS picker converts HEIC to JPEG when `accept` excludes HEIC; verify on iPhone. |
 | Video | out of scope v1 | Egress/storage cost. |
-| Images | max edge 2048 px, WebP q≈0.82, 320 px thumb | Client-side; EXIF stripped. |
+| Originals | untouched, up to 10 MB | Archive master; EXIF/GPS preserved. |
+| Derivatives | 320 px thumb + max 2048 px display copy | Client-side WebP q≈0.82; EXIF stripped. |
 
-Estimated: 500 re-encoded photos ≈ 200–300 MB plus ~15 MB thumbnails — comfortably inside 1 GB.
+Estimated: originals dominate — 500 MB/user is roughly 50–100 phone photos at full size, plus ~10–20 % for derivatives. The quota is a soft cap with warnings at 80 %; raise it only with a paid Supabase plan.
 
 ## Phases
 
-1. **Plan + decisions** (this doc, #22) — confirm scope, types, limits, EXIF and sharing behaviour.
+1. **Plan + decisions** (this doc, #22) — done 2026-12-20: tasks + events + goals, images + PDF, 10 MB/file, 500 MB/user, originals preserved, client-side derivatives, explicit EXIF choice on share/export.
 2. **Schema + storage** — migration for bucket, storage policies, `attachments` table + RLS; `supabase db push`.
-3. **Task attachments UI** — upload (picker/drop/paste/camera), client compression + thumbnails, gallery/lightbox, delete.
+3. **Core UI** — reusable attachment section in tasks, events and goals: upload (picker/drop/paste/camera), derivatives, gallery/lightbox, delete.
 4. **Quota + data page** — per-user usage, warnings, delete-all attachments, orphan cleanup script.
-5. **More entities (optional)** — events and goals reuse the same table/bucket.
-6. **Hardening + docs** — live RLS matrix with two temporary users, upload/delete/export tests, `docs/ATTACHMENTS.md` implementation notes, ARCHITECTURE flow, user guide (#17).
+5. **Archive + sharing** — JSON metadata + ZIP bundle from `/api/export/[token]`, `strip_exif` option, token-gated attachment URLs for share links; EXIF toggle in the UI.
+6. **Hardening + docs** — live RLS matrix with two temporary users, upload/delete/export tests, implementation notes, ARCHITECTURE flow, user guide (#17).
 
 ## Test plan
 
@@ -163,15 +171,17 @@ Estimated: 500 re-encoded photos ≈ 200–300 MB plus ~15 MB thumbnails — com
 - Live RLS matrix (like telemetry #16): user A uploads; B cannot list, sign, download or delete A's object; direct private URL fails; metadata rows are owner-only; deleting a task cascades rows; deleting an attachment removes the object; temp users/objects cleaned up.
 - Manual: add from file picker, drag-drop, clipboard paste, iPhone camera/HEIC, large file rejection, quota warning, lightbox/download/delete, build/lint/typecheck.
 
-## Open decisions (need Ahmet)
+## Decisions (answered by Ahmet, 2026-12-20)
 
-1. **Scope v1:** tasks only (recommended) or tasks + events + goals at once?
-2. **Allowed files:** images + PDF (recommended), images only, or any file?
-3. **Limits:** 10 MB/file + 500 MB/user (recommended), 20 MB + 1 GB, or something else?
-4. **EXIF:** always strip/re-encode (recommended) or keep originals untouched?
-5. **Sharing/export:** keep attachments private and out of feeds/shares/JSON export (recommended) or expose signed links later?
-6. **HEIC:** rely on the iOS picker converting to JPEG (recommended) or add a HEIC transcoder dependency?
-7. **Thumbnails:** client-side (recommended on Free) or enable Supabase Image Transformations (Pro)?
+1. **Scope v1:** tasks + events + goals.
+2. **Allowed files:** images + PDF.
+3. **Limits:** 10 MB/file, 500 MB/user.
+4. **EXIF/archive:** keep originals untouched (EXIF/GPS preserved) — CST is the primary archiving channel. Provide an explicit include/remove-EXIF option when sharing/exporting; archive defaults to include, share defaults to strip.
+5. **Images:** client-side derivatives + iOS picker conversion; no HEIC transcoder dependency in v1.
+6. **Sharing/export:** attachments are included in archive export and token-gated share links, with the EXIF choice above. ICS feeds still carry no binaries.
+7. **Thumbnails:** client-side (no Supabase Pro transforms).
+
+Remaining implementation choice: ZIP archive streaming (service-role route, rate-limited) vs. per-file endpoints. Recommendation: a single ZIP endpoint with `?strip_exif=1` and dataset filters, because "archive" is the primary use.
 
 ## Sources
 
