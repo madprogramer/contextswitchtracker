@@ -32,7 +32,7 @@ flowchart LR
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
-| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
+| `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; ZIP archive export with EXIF/GPS toggle; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
@@ -40,8 +40,9 @@ Public token routes (excluded from the auth proxy in `proxy.ts`):
 | Route | Auth | Purpose |
 |---|---|---|
 | `/api/calendar/feed/[token]` | token | Personal full-detail ICS feed |
-| `/api/calendar/share/[token]` | token | Privacy-redacted ICS feed for one recipient |
-| `/api/export/[token]` | token | JSON data bundle for scripts/AI |
+| `/api/calendar/share/[token]` | token | Privacy-redacted ICS feed for one recipient (`ATTACH` links for fully transparent items) |
+| `/api/calendar/share/[token]/attachments/[id]` | token | Token-gated attachment download; mirrors current item transparency; strips EXIF unless the link opted in |
+| `/api/export/[token]` | token | JSON data bundle (`?format=zip` adds attachments as a ZIP; `?strip_exif=1` strips image metadata) |
 | `/api/calendar/subscriptions/events` | Supabase session | Fetch + parse external ICS URLs server-side |
 
 ## 3. Authentication flow
@@ -105,7 +106,7 @@ Key tables:
 - `tags` + `event_tags` — tags and optional categories on events.
 - `commitments`, `commitment_time_logs`, `commitment_history`, `commitment_revisions` — long-term allocations/objectives and their history.
 - `calendar_feeds` — personal ICS feed token, include flags, `time_zone`.
-- `calendar_shares` — per-recipient share links: name, token, level, include flags, `time_zone`, `last_accessed_at`, `rotated_at`.
+- `calendar_shares` — per-recipient share links: name, token, level, include flags, `include_exif` (default false; strip photo metadata on attachment downloads), `time_zone`, `last_accessed_at`, `rotated_at`.
 - `day_privacy` — per-day traffic light (`user_id`, `date`, `level`); no row = `full`.
 - `calendar_subscriptions` — external ICS URLs (server-side only) + display name/color.
 - `export_tokens` — JSON export bearer tokens.
@@ -317,11 +318,13 @@ flowchart LR
   E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
 ```
 
-Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy. Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported. Attachment metadata/ZIP bundle is planned in #22 (phase 5).
+Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy, attachments (metadata only). Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
+
+`?format=zip` streams a ZIP containing `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<name>`. Originals are bundled untouched by default; `?strip_exif=1` strips image EXIF/GPS server-side with `sharp` (PDFs unchanged; GIF stays animated). `?datasets=...` narrows both the manifest and the bundled files; unreadable/missing files are listed in `ATTACHMENT_ERRORS.txt` and logged. Share tokens never authorize the export route.
 
 ## 11a. Attachments / photo storage (`tasks`, `timeline`, `goals`, `/data`)
 
-Core live 2026-12-20; details in [ATTACHMENTS.md](ATTACHMENTS.md). Migration `20261220020000_attachments.sql` applied.
+Live 2026-12-20; details in [ATTACHMENTS.md](ATTACHMENTS.md). Migrations `20261220020000_attachments.sql` + `20261220030000_share_attachments.sql` applied.
 
 ```mermaid
 flowchart LR
@@ -331,12 +334,21 @@ flowchart LR
   S -->|"short-lived signed URL"| U
   U -->|"delete: remove objects then metadata"| S
   U -->|"entity delete: removeForEntity first"| DB
+  X["Script / archive client"] -->|"GET /api/export/TOKEN?format=zip[&strip_exif=1]"| E["Export route (service role)"]
+  E --> S
+  E --> DB
+  R["Share-link recipient (ICS + ATTACH)"] -->|"GET /api/calendar/share/TOKEN/attachments/ID"| A["Share attachment route (service role)"]
+  A --> S
+  A --> DB
 ```
 
 - Bucket is private (no public URLs), 10 MiB/file, JPEG/PNG/WebP/GIF/PDF. Storage RLS only allows objects under `auth.uid()/...`; `attachments` RLS is owner-only with linked entity ownership on insert.
 - Originals are stored untouched (EXIF/GPS preserved for archival). Browser generates 320px thumbnail + 2048px display WebP/JPEG derivatives (EXIF stripped); GIFs keep original only. 500 MB per-user soft quota (originals + derivatives), warning at 80%.
 - UI: reusable `AttachmentSection` on task/event/goal rows + edit forms, `StagedFilesPicker` for new rows, lightbox with download/delete, drag/drop/paste/camera; `/data` usage card + delete-all.
-- Still pending (phase 5): archive ZIP export + EXIF-strip option, attachments in JSON export, share-link attachments, orphan cleanup script.
+- Archive: `/api/export/[token]` JSON includes `attachments` metadata; `?format=zip` streams manifest + files (`?strip_exif=1` strips image metadata, default keeps originals untouched). Data page exposes an EXIF/GPS checkbox and download link.
+- Share links: `calendar_shares.include_exif` defaults false. Share ICS carries `ATTACH;FMTTYPE=...:<url>` only for items that are `full` after link × day × task lights; the download route re-checks link enabled + current item transparency on every request (so redaction/disable takes effect immediately), strips image EXIF/GPS unless opted in, passes PDFs unchanged, and is rate-limited separately. Goals, personal feed and one-off exports carry no attachment links.
+- Operator cleanup: `npm run cleanup:attachments` (dry run) / `-- --apply` / `-- --user <uuid> --apply` reconciles orphan objects and broken metadata rows using the service-role key from the server environment.
+- Telemetry stays counts-only; public token/share routes are not tracked.
 
 ## 11b. Optional telemetry (`/usage`, `/data#telemetry`)
 
@@ -363,8 +375,8 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Commitments' time allocation still uses hour bins rather than derived event durations.
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
-- Attachments / photo storage — core live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: archive ZIP/EXIF sharing, share-link attachments, orphan cleanup, manual iPhone/HEIC check.
-- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`) and attachments (`20261220020000_attachments.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29).
+- Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`) and attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72.
 
 ## 13. Source map
 
@@ -378,8 +390,8 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
 | Dashboard / export | `src/features/dashboard/*`, `src/features/export/*` |
 | Telemetry | `src/features/telemetry/*`, `src/lib/telemetry/*` (catalogue, queue, summary), `supabase/migrations/20261219150000_telemetry.sql` |
-| Attachments | `src/features/attachments/*` (lib, image derivatives, api, hook, AttachmentSection/StagedFilesPicker/AttachmentUsageCard), `supabase/migrations/20261220020000_attachments.sql` |
+| Attachments | `src/features/attachments/*` (lib, image derivatives, api, hook, AttachmentSection/StagedFilesPicker/AttachmentUsageCard), `src/lib/server/{attachment-files,share-attachments,zip}.ts`, `src/app/api/calendar/share/[token]/attachments/[id]/route.ts`, `scripts/cleanup-orphan-attachments.mjs`, `supabase/migrations/{20261220020000_attachments,20261220030000_share_attachments}.sql` |
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
-| Server-only helpers | `src/lib/server/calendar-feed.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
+| Server-only helpers | `src/lib/server/calendar-feed.ts`, `share-attachments.ts`, `attachment-files.ts`, `zip.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |
 | Tests | ad-hoc jiti scripts (not committed); lint/typecheck/build via npm scripts and CI |

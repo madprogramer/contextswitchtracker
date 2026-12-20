@@ -20,7 +20,7 @@ Set goals, track progress, manage interruptions!
 ## Docs
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
-- [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — photo/PDF attachments on tasks, events and goals: private Supabase Storage bucket + owner RLS + short-lived signed URLs; migration `20261220020000_attachments.sql` applied, core UI + quota live 2026-12-20 (archive ZIP/share-link attachments pending).
+- [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — photo/PDF attachments on tasks, events and goals: private Supabase Storage bucket + owner RLS + short-lived signed URLs, ZIP archive export with EXIF/GPS toggle, token-gated share-link attachments; migrations `20261220020000_attachments.sql` + `20261220030000_share_attachments.sql` applied, live 2026-12-20.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Migration `20261219150000_telemetry.sql` is applied and RLS-verified. User guides/training docs are planned in GitHub issue #17; operator-level aggregate analytics across users in #18.
 
 ## Setup
@@ -68,6 +68,7 @@ Example: link green × day green × task yellow → title only. Link green × da
 
 ### Share links (for other people)
 - Calendar → *Share links*: name it after who it's for, pick a light, choose tasks/events/interruptions (interruptions off by default), then **Copy URL** / **Copy webcal://**.
+- **Attachments on share links** follow fully transparent (green) items only (share link light × day light × task light = full); yellow/red items get no links and direct attachment URLs return `404`. Each link has an **Include photo metadata (EXIF/GPS)** checkbox, **off by default** (photos are stripped server-side with `sharp`; PDFs unchanged). Shared attachments appear as `ATTACH` entries in the ICS (`/api/calendar/share/<token>/attachments/<id>`), re-checked on every download so disabling/rotating the link or redacting the item cuts access immediately. Personal feeds and one-off exports never include attachments.
 - **Preview what they see** renders the next 7 days exactly as that link will publish them.
 - Endpoint: `/api/calendar/share/[token]` (same window, UTC, ETag, rate limits as the personal feed). UIDs are salted per link, so they reveal neither internal ids nor the item kind, and two recipients can't match items across links. The calendar is named "Shared schedule" (your link names stay private).
 - The route **fails closed**: if lights can't be loaded it returns `503` rather than an unredacted calendar.
@@ -101,7 +102,7 @@ Feed behaviour (`/api/calendar/feed/[token]`, and share links):
 - If a query fails the feed returns `503` instead of a partial calendar (a partial feed would make calendar apps delete items).
 
 ### Rate limiting (feeds, share links, data export)
-`/api/calendar/feed/*`, `/api/calendar/share/*` and `/api/export/*` are rate limited per 10 minutes: 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
+`/api/calendar/feed/*`, `/api/calendar/share/*`, `/api/calendar/share/*/attachments/*` and `/api/export/*` are rate limited per 10 minutes (attachment downloads use their own per-token bucket): 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
 - Limits are **in-memory per server instance** (`src/lib/server/token-endpoint.ts`): on serverless hosting each warm instance counts separately and counters reset on cold start. Good enough against naive hammering/guessing; use a shared store (Redis/Upstash) or the host's firewall for hard limits.
 - The client IP comes from `x-forwarded-for` / `x-real-ip`. Vercel sets these; if you self-host without a proxy that overwrites them, clients can spoof the IP (per-token limits still apply).
 
@@ -119,12 +120,20 @@ Notes:
 - Times: `TZID` (IANA, common Windows/Outlook names, `/mozilla.org/.../Europe/Berlin`-style ids) is honoured; floating times use the calendar's `X-WR-TIMEZONE`, else your browser zone. All-day items keep their date in every zone.
 - **Recurring events** are expanded for the range being viewed: `RRULE` with `FREQ=DAILY/WEEKLY/MONTHLY/YEARLY`, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (incl. `1MO`, `-1FR`), `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`; in the event's own zone (DST-safe), minus `EXDATE`, with moved/cancelled occurrences (`RECURRENCE-ID`) applied. Not supported: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDATE`. `STATUS:CANCELLED` events are hidden.
 
+## Attachments (photos / PDFs)
+
+Attach up to **10 MB/file** of JPEG, PNG, WebP, GIF or PDF to tasks, events and goals (**500 MB/user** soft quota, warning at 80%). Files are private by default (private Storage bucket, owner RLS, 5-minute signed URLs). Originals are stored **untouched with EXIF/GPS**; smaller thumbnails/display previews are generated in your browser with EXIF stripped. Add files from the edit form, drag-and-drop, clipboard paste, or **Take photo** on a phone (iOS converts HEIC to JPEG through the picker).
+
+- **Delete:** removing a file deletes its objects, then its metadata row. Deleting a task/event/goal deletes its objects first and keeps the entity if that fails.
+- **Archive:** on the **Data** page, download a ZIP with `contextswitchtracker.json` + attachment originals under `attachments/`. **Include photo metadata (EXIF/GPS)** is on by default for archives; untick it (or add `&strip_exif=1`) to strip image metadata server-side. JSON export stays metadata-only (`attachments` rows, no binaries).
+- **Operator cleanup:** `npm run cleanup:attachments` (dry run) reports orphan objects and metadata rows whose original is missing; add `-- --apply` (and optionally `-- --user <uuid>`) to remove them. Uses the server-side service-role env from `.env.local`. Details: [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md).
+
 ## Data export (scripts / AI)
 
 Two ways to get your data out, both read-only.
 
 ### JSON bundle for scripts and AI
-`GET /api/export/<token>` returns one JSON document with your goals, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history and commitment edits.
+`GET /api/export/<token>` returns one JSON document with your goals, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
 
 1. Run migrations (`supabase db push`) so `export_tokens` exists.
 2. Open **Data** in the nav → **Create export token**.
@@ -132,12 +141,15 @@ Two ways to get your data out, both read-only.
 
 Query parameters:
 - `?days=90` — only time-based rows (events, interruptions, metrics, tasks, history) from the last N days; defaults to everything.
-- `?datasets=events,metrics,tasks` — subset of the bundle.
+- `?datasets=events,metrics,tasks` — subset of the bundle (`attachments` is also a valid dataset key).
+- `?format=zip` — return a ZIP archive: `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<filename>`. Add `&strip_exif=1` to strip image EXIF/GPS server-side (PDFs unchanged; originals untouched by default). `&datasets=...` also limits which attached files are bundled.
 
 Response shape: `{ schema: "cst.export.v1", generated_at, filters, counts, data: { <dataset>: [...] } }`. Rows are raw table rows with ISO-8601 (UTC) timestamps, so you can join them by id.
 
 ```bash
 curl -s "http://localhost:3000/api/export/<token>?days=30&datasets=events,metrics" > cst.json
+curl -s "http://localhost:3000/api/export/<token>?format=zip" -o cst-archive.zip
+curl -s "http://localhost:3000/api/export/<token>?format=zip&strip_exif=1" -o cst-archive-stripped.zip
 ```
 
 Treat the URL as a secret; it grants read access. **Rotate token** to revoke.

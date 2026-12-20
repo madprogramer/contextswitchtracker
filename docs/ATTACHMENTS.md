@@ -1,6 +1,6 @@
 # Attachments & photo storage — implementation plan
 
-Status: **phases 2–4 implemented and live (2026-12-20)** — private bucket, metadata table/RLS, upload/gallery/lightbox/delete UI for tasks, events and goals, quota warnings and Data-page usage/delete-all. Phase 5 (archive ZIP + share-link attachments) and phase 6 (orphan cleanup script, final docs/user guide) are pending. Tracked in GitHub issue #22.
+Status: **phases 2–6 implemented and live (2026-12-20)** — private bucket, metadata table/RLS, upload/gallery/lightbox/delete UI for tasks, events and goals, quota warnings, Data-page usage/delete-all, ZIP archive export with EXIF/GPS toggle, token-gated share-link attachments with per-link EXIF/GPS toggle, and the orphan-cleanup script. Only manual browser/iPhone HEIC verification (and the broader all-feature guide #17) remains open. Tracked in GitHub issue #22.
 
 ## Why
 
@@ -116,7 +116,16 @@ Bucket creation belongs in a new migration (`supabase db push` required). The sa
 - Wired into `TasksView` (add form, open rows, edit mode, done rows), `TimelineView` (event capture form + event rows), `GoalsView` (add form, rows, edit mode). Deleting a task/event/goal in those views removes attachment objects first, then the entity; if an object deletion fails the view shows an error and keeps the entity so no object is silently orphaned.
 - Telemetry: `attachment.upload`, `attachment.view`, `attachment.delete` (counts only; added to `features.ts` and `docs/TELEMETRY.md`).
 - Live RLS matrix verified 2026-12-20 with two temporary users, all 29 checks passed: bucket is private with 10 MiB cap and allowed MIME list; bucket rejects `text/plain` and >10 MiB; A uploads/signs/downloads own object and gets 200; public bucket URL is 400; B sees 0 metadata rows, cannot update/delete A's row, cannot insert rows linking A's entities or impersonating A, cannot upload into A's folder, cannot sign A's object, and delete does not remove A's object; exactly-one-owner and owner checks reject malformed rows; A can attach to own task/event/goal; task delete cascades metadata; A can delete own storage object. Temporary users and objects cleaned up.
-- Pending: phase 5 (ZIP archive export with optional EXIF stripping, JSON metadata/export inclusion, share-link attachments) and phase 6 (orphan cleanup script, manual browser/iPhone HEIC verification, user guide #17).
+- **Phase 5 (archive + sharing) live:**
+  - `/api/export/[token]` JSON now includes the `attachments` metadata dataset (metadata only — no binaries). `?format=zip` streams a ZIP (`src/lib/server/zip.ts`, STORE streaming writer) containing `contextswitchtracker.json` + `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<name>`. Archive default includes originals untouched; `?strip_exif=1` strips image EXIF/GPS server-side with `sharp` (auto-oriented, GIF stays animated, PDF unchanged). `&datasets=...` limits the manifest and bundled files; missing/failed entries go into `ATTACHMENT_ERRORS.txt` inside the ZIP and are logged.
+  - Data page has an **Archive (ZIP: JSON + photos/PDFs)** card with an **Include photo metadata (EXIF/GPS)** checkbox (default on) and a download link; curl docs show `?format=zip` / `?format=zip&strip_exif=1`.
+  - Migration `20261220030000_share_attachments.sql` adds `calendar_shares.include_exif boolean not null default false` (share links default to strip). Share-link ICS adds `ATTACH;FMTTYPE=<mime>:<url>` lines pointing at token-gated `/api/calendar/share/[token]/attachments/[id]` URLs — only for fully transparent (`full`) items after link × day × task lights; partial/busy items, goals, disabled/invalid tokens and redacted days get no links and 404 on direct download. The attachment route re-checks link enabled + current item transparency on every request (so revocation/redaction takes effect immediately), serves images with EXIF/GPS stripped unless `include_exif` is on, leaves PDFs unchanged, and is rate-limited separately.
+  - Share links UI has a per-link **Include photo metadata (EXIF/GPS)** checkbox (default off) with a note that attachments only follow fully transparent (green) items. Personal feed and one-off schedule exports still carry no attachments/binaries.
+  - Telemetry remains counts-only; public token/share routes are never tracked.
+- **Phase 6 (hardening + docs) live:**
+  - `scripts/cleanup-orphan-attachments.mjs` (`npm run cleanup:attachments`, dry-run by default; `--apply`; optional `--user <uuid>`) scans the private bucket + metadata rows, reports/deletes orphan objects (no metadata) and broken metadata rows (original object missing) in chunks. Reads service-role env from `.env.local`/environment; never browser-side.
+  - Live verification 2026-12-20: phase 5 HTTP integration **72/72 checks passed** (export JSON metadata, default ZIP byte-identical originals + manifest, stripped ZIP has no EXIF marker + PDF unchanged + tasks filter only task files and omits non-task attachments, unknown token 404, share ICS 3 ATTACH lines only for green items, default share download strips EXIF/valid JPEG, `include_exif` returns original byte-identical, PDF unchanged, partial/busy-task/busy-day/goal/no-task/no-event/wrong-token/invalid-id/disabled share downloads 404, disabling share cuts off immediately and re-enabling restores). ZIPs passed Python `zipfile.testzip`; sharp stripping tested for JPEG/PNG/WebP/GIF. Cleanup script fixture test passed (dry-run then `--apply` removed 1 orphan object + 1 broken metadata row, kept referenced object/row). `tsc`, `eslint`, `next build` clean.
+- Pending: manual browser drag/drop/paste/camera/lightbox/HEIC check on a real iPhone (cannot be automated here); full all-feature user guide remains tracked in #17.
 
 ## Upload / delete flows
 
@@ -130,13 +139,14 @@ flowchart TD
   F --> G["Insert attachments row"]
   G -->|ok| H["Signed URLs for gallery + telemetry attachment.upload"]
   G -->|fail| I["Best-effort remove uploaded objects"]
-  H --> J["Delete: remove metadata row, then storage object; cleanup job reconciles orphans"]
+  H --> J["Delete: remove storage objects then metadata row"]
+  J --> K["cleanup:attachments --apply reconciles leftovers (orphans / missing originals)"]
 ```
 
 - Validate client-side **and** rely on bucket MIME/size limits; never trust the extension.
 - Object path uses UUIDs only (`<user_id>/<task_id>/<uuid>.<ext>`), so no path traversal and no filename guessing.
 - If metadata insert fails, remove the uploaded object.
-- Deleting a task cascades metadata rows but **not** objects (Postgres cannot call Storage); `removeTask` will delete objects first, plus a service-role-only cleanup script reconciles leftovers.
+- Deleting a task cascades metadata rows but **not** objects (Postgres cannot call Storage); `removeTask`/event/goal deletes remove objects first, plus the service-role-only cleanup script (`npm run cleanup:attachments`) reconciles leftovers.
 - A failed upload never leaves a half-visible row: object first, row second.
 
 ## UI (v1: tasks, events, goals)
@@ -155,7 +165,7 @@ flowchart TD
 - **Originals keep EXIF/GPS** because CST is the primary archive. Preview derivatives are EXIF-stripped so the UI does not leak metadata accidentally.
 - **Sharing/export choice:** every share/export surface has "Include photo metadata (EXIF/GPS)". Archive default = **include** (preserve everything); share default = **exclude** (strip server-side with `sharp`). The choice is explicit, never silent.
 - Attachments are **not** embedded in ICS feeds (calendar clients cannot carry binaries). Share links get token-gated attachment URLs/`ATTACH` entries with the same privacy level as the item; JSON/ZIP export bundles bytes.
-- **Archive export:** `/api/export/[token]` gains an attachment bundle (ZIP) plus metadata; `?strip_exif=1` serves stripped copies. Metadata-only JSON remains available for scripts.
+- **Archive export:** `/api/export/[token]` serves the attachment archive (`?format=zip`) plus metadata; `?strip_exif=1` serves stripped copies. Metadata-only JSON remains available for scripts.
 - Per-user quota + per-file cap enforced client-side and by the bucket; show usage on `/data`.
 - Telemetry: counts only (`attachment.upload`, `attachment.delete`, `attachment.view`); no filenames, MIME types, sizes or contents.
 
@@ -178,14 +188,35 @@ Estimated: originals dominate — 500 MB/user is roughly 50–100 phone photos a
 2. **Schema + storage** — done: migration `20261220020000_attachments.sql` applied 2026-12-20; live RLS matrix passed 29/29.
 3. **Core UI** — done: reusable `AttachmentSection` in tasks, events and goals (picker/drop/paste/camera, derivatives, gallery/lightbox, delete; staged files for new rows).
 4. **Quota + data page** — done: per-user usage/warnings at 80%/full, `/data` usage card + delete-all attachments; entity deletes remove objects first.
-5. **Archive + sharing** — pending: JSON metadata + ZIP bundle from `/api/export/[token]`, `strip_exif` option, token-gated attachment URLs for share links; EXIF toggle in the UI.
-6. **Hardening + docs** — pending: orphan cleanup script for leftovers, upload/delete/export tests, manual browser/iPhone HEIC checks, ARCHITECTURE final flow, user guide (#17).
+5. **Archive + sharing** — done: JSON metadata + streaming ZIP bundle from `/api/export/[token]?format=zip`, `strip_exif=1`, token-gated share-link attachments/`ATTACH` entries, per-link and archive EXIF/GPS toggles; live integration 72/72.
+6. **Hardening + docs** — done: orphan cleanup script, upload/delete/export live tests, ARCHITECTURE + README + this doc, user guide section below; only manual browser/iPhone HEIC verification remains (plus full guide #17).
+
+## Using attachments (user guide)
+
+**Add files**
+- **New task/event/goal:** before saving, pick photos/PDFs in the *Photos / PDFs* field on the add form; files are staged and uploaded right after the row is created (if an upload fails, the row stays and the error is shown).
+- **Existing task/event/goal:** open *Edit*, use **Attach files**, or drag files onto the attachments box, paste a screenshot from the clipboard, or use **Take photo** on a phone. Allowed: JPEG, PNG, WebP, GIF, PDF up to **10 MB/file**; total per user **500 MB** (warning at 80%). iOS converts HEIC to JPEG through the picker.
+- Rows show up to 4 thumbnails + `+N`; click any thumbnail to open the lightbox (←/→, Esc, download original, delete with confirmation).
+
+**Privacy & originals**
+- Every upload is private (private bucket, owner RLS, 5-minute signed URLs). Originals are kept **untouched with EXIF/GPS**; thumbnails and display previews are EXIF-stripped derivatives generated in your browser.
+- Deleting a file removes its stored objects and metadata. Deleting a task/event/goal removes its attachment objects first; if that fails the entity is kept and an error is shown.
+
+**Back up / archive (`Data` page)**
+- **Attachment storage** card: usage bar (originals vs previews), delete-all attachments.
+- **Archive (ZIP: JSON + photos/PDFs):** tick/untick **Include photo metadata (EXIF/GPS)** (on by default for archives) and click **Download ZIP archive**. Unticked = EXIF/GPS stripped server-side. The JSON endpoint stays metadata-only (`attachments` rows) for scripts; `?format=zip` adds the files.
+- Orphan files/rows can be reconciled by the operator with `npm run cleanup:attachments` (dry run) then `npm run cleanup:attachments -- --apply` (or `npm run cleanup:attachments -- --user <uuid> --apply`).
+
+**Share links (`Calendar → Share / export`)**
+- Attachments are shared only on **fully transparent (green)** items (share link light × day light × task light = full). Yellow/red items carry no attachment links and direct URLs return 404.
+- Each share link has **Include photo metadata (EXIF/GPS)** (off by default: photos are stripped server-side, PDFs unchanged). Recipients see `ATTACH` links in the ICS feed; disabling/rotating the link or redacting the item cuts off downloads immediately. One-off schedule exports and the personal feed do not include attachments.
 
 ## Test plan
 
 - Pure tests (jiti): validation (type/size), path builder, quota sum, image-name/extension mapping, formatBytes.
 - Live RLS matrix (like telemetry #16): user A uploads; B cannot list, sign, download or delete A's object; direct private URL fails; metadata rows are owner-only; deleting a task cascades rows; deleting an attachment removes the object; temp users/objects cleaned up.
-- Manual: add from file picker, drag-drop, clipboard paste, iPhone camera/HEIC, large file rejection, quota warning, lightbox/download/delete, build/lint/typecheck.
+- Live phase 5/6 integration (2026-12-20): export JSON + ZIP + `strip_exif=1` + dataset filter, share ICS attachment visibility, token-gated attachment downloads (strip/include, PDF, denials, revocation), cleanup script fixture; 72/72 HTTP checks + cleanup script checks passed.
+- Manual: add from file picker, drag-drop, clipboard paste, iPhone camera/HEIC, large file rejection, quota warning, lightbox/download/delete, build/lint/typecheck. **(browser/iPhone pass still to be done by Ahmet)**
 
 ## Decisions (answered by Ahmet, 2026-12-20)
 
