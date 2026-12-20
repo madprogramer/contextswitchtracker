@@ -20,6 +20,7 @@ Set goals, track progress, manage interruptions!
 ## Docs
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
+- [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — plan for photo/file attachments (Supabase private bucket + RLS + signed URLs); not implemented yet.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Migration `20261219150000_telemetry.sql` is applied and RLS-verified. User guides/training docs are planned in GitHub issue #17; operator-level aggregate analytics across users in #18.
 
 ## Setup

@@ -339,6 +339,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Commitments' time allocation still uses hour bins rather than derived event durations.
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
+- Attachments / photo storage — plan in [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22 (private Supabase Storage bucket + owner RLS + signed URLs; no migration yet).
 - No pending migrations: calendar privacy, task scheduling and telemetry (`20261219150000_telemetry.sql`) are live; telemetry RLS verified 2026-12-19.
 
 ## 13. Source map

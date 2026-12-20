@@ -1,3 +1,12 @@
+2026-12-20 01:21 CET
+
+Ahmet: One more critical feature I am missing is photos / blob stoage. How does Vikunja do it? S3? I want sometghing that will work fine on supabase, let's make a plan before eecuting anything
+
+[DeepSeek V4.1 Flash 1214 Free]: Researched and wrote the attachments plan — no feature code or migrations executed.
+- Vikunja: task attachments stored through `files.type` = `local` or `s3` (S3-compatible: AWS/MinIO/B2) with `files.s3.endpoint/bucket/region/accesskey/secretkey`; default `files.maxsize` 20MB; `service.enabletaskattachments`; metadata in DB, binaries keyed by opaque file ID, MIME/size validated server-side, bucket stays private because Vikunja serves the bytes.
+- Supabase fit: private Storage bucket `attachments` + RLS on `storage.objects` (first path folder = `auth.uid()`), owner-only `attachments` metadata table, short-lived signed URLs (5 min), no service role in browser. Free tier verified: 1GB storage, 5GB + 5GB cached egress, 50MB/file cap, image transformations Pro-only — so thumbnails/compression client-side (also strips EXIF/GPS). Current project has **no** storage buckets (`/storage/v1/bucket` → `[]`).
+- Plan doc `docs/ATTACHMENTS.md`: schema (nullable task/event/goal FKs + check), bucket creation + storage policy SQL, upload/delete/orphan-cleanup flows, task gallery/lightbox/paste/camera UI, privacy rules (no feeds/shares, JSON export metadata only), recommended 10MB/file + 500MB/user, phases, RLS test matrix, and 7 open decisions. README + ARCHITECTURE point to it; GitHub issue #22 opened. Awaiting Ahmet's decisions before phase 2 (migration) or any code.
+
 2026-12-19 18:10 CET
 
 Ahmet: Let's track outstanding issues per day and how many are closed (useful to see) and if you can also do this retroacftively it would be great but if it's not possible that's fine to let it start from Dec 19
