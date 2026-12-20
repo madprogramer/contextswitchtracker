@@ -6,6 +6,7 @@ Ahmet (on attachment plan decisions): scope = Tasks + events + goals; files = Im
 - Design updated in `docs/ATTACHMENTS.md`: store originals untouched (EXIF/GPS preserved) for archival; client-side 320px thumb + 2048px display derivative (EXIF-stripped); upload path `user_id/<entity>/<uuid>.<ext>`; attachments for tasks, events and goals in v1 (nullable FKs + one-set check; RLS verifies ownership of linked entity); quota counts originals + derivatives.
 - Sharing/export: explicit "Include photo metadata (EXIF/GPS)" toggle on share/export surfaces — archive defaults to include, share defaults to strip (server-side `sharp`; already in node_modules as Next optional dep, add as direct dep when implementing). Archive export gets ZIP bundle + metadata from `/api/export/[token]` with `?strip_exif=1`; share links get token-gated attachment URLs/`ATTACH` entries; ICS feeds still carry no binaries. Planned phases 2–6 (migration, core UI for all 3 entities, quota/data page, archive+sharing, hardening/docs).
 - GitHub #22 updated with decisions; awaiting go-ahead to execute phase 2 (new migration requires `supabase db push`). No secrets added; no app code touched.
+- Ahmet chose **plan only for now** — no migration/UI work until he gives the go-ahead.
 
 2026-12-20 01:21 CET
 
