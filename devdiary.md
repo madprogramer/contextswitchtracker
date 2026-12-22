@@ -1,3 +1,15 @@
+2026-12-22 21:01 CET
+
+Ahmet: I need to add in features for OCR, so I can scan in text notes, need utilities to split/merge timeline blocks, handle time zones... And finally a wizard for importing from either Vikunja or Trello so I can fine-tune the specs for the task format. We cannot do that all at once so let's construct a todo list / issues on GitHub
+
+[DeepSeek V4.1 Flash 1214 Free]: Created backlog issues on GitHub for the four new feature areas (no feature code or migrations yet).
+- **#27 Epic** with checklist/suggested order (time zones first as foundation, timeline split/merge after #5 duration direction, OCR independent, import wizard after time-zone + task-format decisions).
+- **#23 OCR: scan photos/PDFs into editable text notes** — local/browser-first OCR (self-hosted Tesseract.js/WASM + PDF page rasterisation, no third-party API/CDN), editable preview → insert into notes/copy, English+Danish first; open questions on client vs server fallback, page limits, result destination/languages. Uses attachments #22.
+- **#24 Timeline: split and merge event/interruption blocks** — split at time inside effective interval, merge adjacent blocks with combined notes/union tags/attachment handling, guardrails + confirmation, day-boundary/time-zone aware; open questions on notes/attachments policy, linking split parts, interruptions, dependency on #5 explicit end time.
+- **#25 Time zones: one owner time zone for days, lights, tasks and exports** — persisted owner IANA zone setting replacing browser-derived per-surface zones, consistent day lights/all-day tasks/task history/heatmap/reminders/export cutoffs/feed windows, stable calendar dates across TZ changes + DST tests, server routes never rely on server TZ; open questions on travel mode, per-item zones, share-recipient evaluation.
+- **#26 Import wizard: Vikunja and Trello → CST tasks** — step wizard (source → select → mapping → dry-run preview → idempotent import → summary), Vikunja API/export + Trello board JSON, mapping of lists/projects, labels/tags, status, priority 0–5/0–9, dates/all-day, subtasks/checklists, optional attachments later; open task-format decisions (task tags, checklists, date/all-day mapping, re-import policy, rollback) for Ahmet to fine-tune. Tokens only in memory, never logged/stored.
+- No app files changed; backlog only + this diary entry.
+
 2026-12-20 02:14 CET
 
 Ahmet: Advance
