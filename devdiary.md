@@ -1,3 +1,25 @@
+2026-12-24 23:01 CET
+
+Ahmet (2026-12-25 planning round): asked to keep planning in GitHub issues rather than implement everything at once. Requests:
+- "Tasks and Goals need more harmonization"
+- "it should be possible to drag tasks onto a calendar visual to 'book' slots" (depending on what is doable at a given moment)
+- "goals should be re-arrangeable top to bottom"
+- "I need more guides on how to easily export events and tasks for the day because I feel I am under-utilising that feature."
+- "I want to be able to broadcast my schedule to people more quickly, so calendar export and tasks ought to be more prominent. A modified calendar view might help with this."
+- Machine time: "I have a very unique problem that my tasks take up machine time. Sometimes it's .sh execution, other times it's AI execution on a remote host. I would like to have a way to IN ADDITION TO MY OWN TIME, also measure time for tasks I have delegated to machines. Over time this might also accommodate people, but again design-philosophy for now is to organize my own needs before organizing others."
+- Import/export: "Maybe this should be organized into a wizard for importing, dry runs and all. If there were a standard for this that task might be very easy - as well as exporting out. I will investigate this possibility and if non-existent maybe that's worth creating a second project out of."
+
+[DeepSeek V4.1 Flash 1214 Free]: Planning-only round — converted the new requests into GitHub issues and linked them into epics; no app code, schema or migrations changed.
+- **#28 Epic: task/goal workspace, machine time & task exchange standard** with suggested order (goals reorder → daily export guide → harmonization → machine time → calendar booking → exchange spike).
+- **#29 Harmonize tasks and goals** — parity table of tasks vs goals, options A/B/C (separate-but-harmonized / partial field parity / unify), shared UX primitives, task↔goal conversion/linking, open field decisions.
+- **#30 Calendar: drag tasks onto week grid to book slots** — unscheduled/open task tray, pointer/touch drag drop with snap + conflict preview, move/resize booked blocks, keyboard/touch non-drag fallback, time-zone-aware slot math; open questions on what booking sets (`dtstart_at`+`due_at` vs separate booking/event), default duration, overdue handling, tray scope.
+- **#31 Goals: drag-and-drop manual ordering** — `position` column already exists; drag handle + up/down keyboard fallback per date, optimistic persist (batched updates or small `reorder_goals` RPC), fix `goals.length` position collisions on add/carry-over/delete.
+- **#32 Daily export workflow + guide** — click-by-click "export today's events & tasks" guide in #17, one-click Today `.ics` download/copy text/link to privacy-safe share from Calendar/Dashboard/etc., discoverability hints, DST-safe day bounds; open questions on today's task inclusion rules and placement.
+- **#33 Machine/delegated execution time tracking** — additive `task_executions` ledger (actor_type machine now, person later; started/ended/status/runner label/external_id; no commands/prompts/secrets), manual UI + scoped hashed automation tokens for programmatic ingestion (`/api/automation/executions/...`, idempotent), task UI machine-total alongside own time, export metadata, open questions on metric (wall-clock vs CPU/tokens), concurrency, token scope.
+- **#34 Spike: standard task interchange format** — research VTODO/todo.txt/Taskwarrior/CSV/Vikunja/Trello/JSON-LD etc. against CST field matrix (goals/criterion, machine time, privacy, time zones, attachments), decide adopt/extend/new spec + possible second project, feeds #26 adapters.
+- Updated **#10** (broadcast epic) with #30/#32 and 2026-12-25 note; **#27** (OCR/timeline/timezone/import epic) cross-links #34/#28/#10; commented on **#26** (wizard + #34 spike), **#2** (prominence → #30/#32), **#17** (daily guide → #32).
+- Backlog only; implementation awaits Ahmet's priority choice and open-question answers in each issue. Existing #22 manual browser/iPhone HEIC check still pending from Ahmet.
+
 2026-12-22 21:01 CET
 
 Ahmet: I need to add in features for OCR, so I can scan in text notes, need utilities to split/merge timeline blocks, handle time zones... And finally a wizard for importing from either Vikunja or Trello so I can fine-tune the specs for the task format. We cannot do that all at once so let's construct a todo list / issues on GitHub
