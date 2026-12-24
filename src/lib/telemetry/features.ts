@@ -57,6 +57,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'goal.create', label: 'Goal created', category: 'Goals', kind: 'action' },
   { name: 'goal.status', label: 'Goal status changed', category: 'Goals', kind: 'action' },
   { name: 'goal.carryover', label: 'Goals carried over', category: 'Goals', kind: 'action' },
+  { name: 'goal.reorder', label: 'Goal reordered', category: 'Goals', kind: 'action' },
 
   // Commitments
   { name: 'commitment.create', label: 'Commitment created', category: 'Commitments', kind: 'action' },

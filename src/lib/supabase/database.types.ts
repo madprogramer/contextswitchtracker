@@ -927,6 +927,10 @@ export interface Database {
         Args: { p_feature: string; p_day: string; p_count?: number };
         Returns: undefined;
       };
+      reorder_goals: {
+        Args: { p_date: string; p_ids: string[] };
+        Returns: undefined;
+      };
     },
     Enums: Record<string, never>,
     CompositeTypes: Record<string, never>,

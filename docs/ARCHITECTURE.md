@@ -28,7 +28,7 @@ flowchart LR
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
 | `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
 | `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
-| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; photo/PDF attachments |
+| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
@@ -101,7 +101,7 @@ Key tables:
 - `events` (`occurred_at`, title, notes) — timeline markers; no fixed duration (derived at read time).
 - `interruptions` (`occurred_at`, `resolved_at`, `event_id`) — branches on the timeline.
 - `tasks` — CalDAV-shaped: `uid`, `title`, `notes`, `due_at`, `dtstart_at`, `due_all_day`, `dtstart_all_day`, `priority`, `status`, `percent_complete`, `completed_at`, `list_id`, `parent_id`, `sequence`, `privacy`.
-- `goals` — daily checklist with `status` (`pending` / `done` / `failed` / `carried`), `criterion`, date, position.
+- `goals` — daily checklist with `status` (`pending` / `done` / `failed` / `carried`), `criterion`, date, `position` (manual order per day, compacted by `reorder_goals(date, uuid[])`, migration `20261225010000_reorder_goals.sql`).
 - `metrics` + `metric_definitions` — numeric observations tied to a metric name/category.
 - `tags` + `event_tags` — tags and optional categories on events.
 - `commitments`, `commitment_time_logs`, `commitment_history`, `commitment_revisions` — long-term allocations/objectives and their history.
@@ -293,6 +293,8 @@ Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDAT
 ### Goals
 
 - Daily checklist with `done when…` criterion and notes; statuses pending/done/failed/carried; carry-over moves unfinished goals to the next day; failed/carried show reset.
+- **Manual order (#31):** goals are ordered by `position` inside each date and grouped by day when a multi-day range is selected. Drag the ⠿ handle (pointer events cover mouse/pen/touch; live drop indicator), use ↑/↓ buttons, or focus a row and press Alt+↑/Alt+↓; moves announce the new position via an `aria-live` region and keep focus on the moved row.
+- Reorder is optimistic in `useGoals.reorderGoal` (pure helpers in `src/features/goals/order.ts`); it persists via the atomic security-invoker RPC `reorder_goals(p_date, p_ids)` which rejects duplicates, missing/extra goals, wrong dates and foreign rows, then rolls back local state and shows an error on failure. Add/carry-over ask the server for `max(position)+1` on that date.
 - Dashboard shows done/total for the selected range.
 
 ### Commitments
@@ -376,7 +378,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
-- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`) and attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72.
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`) and `reorder_goals` (`20261225010000_reorder_goals.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20).
 
 ## 13. Source map
 
@@ -394,4 +396,4 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `share-attachments.ts`, `attachment-files.ts`, `zip.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |
-| Tests | ad-hoc jiti scripts (not committed); lint/typecheck/build via npm scripts and CI |
+| Tests | `src/features/goals/order.test.ts` (`npx jiti src/features/goals/order.test.ts`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |

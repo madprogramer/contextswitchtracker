@@ -1,3 +1,15 @@
+2026-12-24 23:08 CET
+
+Ahmet: Let's do #31 next
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented #31 — manual top-to-bottom ordering for goals (per day), migration applied remotely.
+- **Ordering model/helpers (`src/features/goals/order.ts`):** pure functions to sort/group by date + position (+ created_at/id tie-break), list ordered ids per date, compute `nextGoalPosition` (`max + 1`), move a goal to an index or by ±1 inside its own date while compacting that date's positions to `0..n-1` and leaving other dates untouched. Defaults chosen from #31 proposal: drag **plus** ↑/↓ buttons; all statuses reorderable (no locking); multi-day ranges grouped under date headings; tasks ordering left for #29; per-user/date integer positions (no fractional rank needed in single-user app).
+- **Atomic persistence:** migration `20261225010000_reorder_goals.sql` adds security-invoker RPC `reorder_goals(p_date date, p_ids uuid[])` (requires auth; rejects duplicate ids, partial/missing goals, ids from another date or another user; updates only `user_id = auth.uid()` rows and fails/rolls back the whole call on any mismatch). Executable by `authenticated` only. Pushed to linked project `scjjbcgsxyawzhfchqjf`; `database.types.ts` updated.
+- **Hook (`useGoals`):** load orders by date/position/created_at; add/carry-over query server `max(position)+1` for today instead of `goals.length` (fixes multi-day/delete collisions); `reorderGoal(id, targetIndex)` applies optimistic local order via helper, calls RPC, rolls back + shows visible error on failure, one reorder in flight at a time, tracks counts-only `goal.reorder` on success; returns `reordering`.
+- **UI (`GoalsView`):** goals grouped by day when range has multiple dates; ⠿ drag handle using Pointer Events + pointer capture (mouse/pen/touch, `touch-none`) with live blue drop indicator, dimmed dragged row, drop resolved only within the same date; ↑/↓ buttons disabled at bounds; keyboard Alt+↑/Alt+↓ on a focused row; moved row regains focus and `aria-live="polite"` announces new position; editing rows keep existing form; delete/carry-over/attachments unchanged.
+- **Telemetry/docs:** `goal.reorder` added to catalogue (`src/lib/telemetry/features.ts`, `docs/TELEMETRY.md`); README goals section, ARCHITECTURE route/data/goals/status/source map updated.
+- **Verified:** `npx jiti src/features/goals/order.test.ts` all helper tests passed; live RPC/RLS verification with 2 temporary users (cleaned up) 20/20 checks — valid reorder compacts 0..n-1 and leaves other dates alone, duplicates/partial/wrong-date/foreign-id/other-user attempts rejected with order rolled back, RLS hides A goals from B, empty array no-op, anon RPC rejected, B can reorder own goal; `npm run typecheck`, `npm run lint`, `npm run build` clean. Manual browser/iPhone touch-drag check still pending from Ahmet before closing #31.
+
 2026-12-24 23:01 CET
 
 Ahmet (2026-12-25 planning round): asked to keep planning in GitHub issues rather than implement everything at once. Requests:

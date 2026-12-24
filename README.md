@@ -128,6 +128,13 @@ Attach up to **10 MB/file** of JPEG, PNG, WebP, GIF or PDF to tasks, events and 
 - **Archive:** on the **Data** page, download a ZIP with `contextswitchtracker.json` + attachment originals under `attachments/`. **Include photo metadata (EXIF/GPS)** is on by default for archives; untick it (or add `&strip_exif=1`) to strip image metadata server-side. JSON export stays metadata-only (`attachments` rows, no binaries).
 - **Operator cleanup:** `npm run cleanup:attachments` (dry run) reports orphan objects and metadata rows whose original is missing; add `-- --apply` (and optionally `-- --user <uuid>`) to remove them. Uses the server-side service-role env from `.env.local`. Details: [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md).
 
+## Goals (`/goals`)
+
+- Daily checklist with a falsifiable `done when…` criterion and notes; statuses pending/done/failed/carried; carry-over moves unfinished goals to the next day (or discard them).
+- **Reorder top to bottom** within each day: drag the ⠿ handle (mouse, pen or touch), use the **↑ / ↓** buttons, or focus a goal row and press **Alt+↑ / Alt+↓**. Moves are optimistic, announce the new position for screen readers, and roll back with an error if saving fails. When a range spans several days, goals are grouped by date and never move across days.
+- Order is stored in `goals.position` (compacted to `0..n-1` per date through the atomic `reorder_goals(p_date, p_ids)` RPC; migration `20261225010000_reorder_goals.sql`). New and carried-over goals append to the end.
+- Dashboard shows done/total for the selected range.
+
 ## Data export (scripts / AI)
 
 Two ways to get your data out, both read-only.
