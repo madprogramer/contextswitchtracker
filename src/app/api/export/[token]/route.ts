@@ -18,6 +18,7 @@ const SCOPE_RL = 'data-export';
 /** Tables included in the bundle. `time` marks the column used by the `days` filter. */
 const DATASETS = {
   goals: { table: 'goals', time: null, order: { column: 'date', ascending: false } },
+  goal_tasks: { table: 'goal_tasks', time: null, order: { column: 'created_at', ascending: true } },
   events: { table: 'events', time: 'occurred_at', order: { column: 'occurred_at', ascending: false } },
   interruptions: { table: 'interruptions', time: 'occurred_at', order: { column: 'occurred_at', ascending: false } },
   metrics: { table: 'metrics', time: 'recorded_at', order: { column: 'recorded_at', ascending: true } },

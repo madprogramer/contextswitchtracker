@@ -123,6 +123,33 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      goal_tasks: {
+        Row: {
+          user_id: string;
+          goal_id: string;
+          task_id: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          goal_id: string;
+          task_id: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          goal_id?: string;
+          task_id?: string;
+          created_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       events: {
         Row: {
           id: string;
@@ -210,6 +237,7 @@ export interface Database {
           value: number | null;
           unit: string | null;
           goal_id: string | null;
+          goal_completed_at: string | null;
           recorded_at: string;
           created_at: string;
           updated_at: string;
@@ -222,6 +250,7 @@ export interface Database {
           value?: number | null;
           unit?: string | null;
           goal_id?: string | null;
+          goal_completed_at?: string | null;
           recorded_at?: string;
           created_at?: string;
           updated_at?: string;
@@ -234,6 +263,7 @@ export interface Database {
           value?: number | null;
           unit?: string | null;
           goal_id?: string | null;
+          goal_completed_at?: string | null;
           recorded_at?: string;
           created_at?: string;
           updated_at?: string;

@@ -2,21 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { today, type DateRange } from '@/lib/utils/date';
-import type { Goal, GoalStatus } from '../types';
+import { goalLifecycleStatus, taskLifecycleStatus } from '@/lib/utils/lifecycle';
+import type { Goal } from '../types';
 import { useGoals, derivedStatus } from '../hooks/useGoals';
 import { groupGoalsByDate, orderIndexForDate, orderedIdsForDate } from '../order';
 import { usePageView } from '@/features/telemetry/usePageView';
 import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
-
-const STATUS_COLORS: Record<GoalStatus, string> = {
-  pending: 'text-gray-500',
-  done: 'text-green-600',
-  failed: 'text-red-600',
-  carried: 'text-orange-600',
-};
 
 const DRAG_THRESHOLD_PX = 5;
 const DROP_HYSTERESIS_PX = 8;
@@ -41,6 +36,8 @@ export function GoalsView() {
   const [range, setRange] = useState<DateRange>('today');
   const {
     goals,
+    tasks,
+    links,
     loading,
     error,
     title,
@@ -54,6 +51,9 @@ export function GoalsView() {
     reordering,
     setStatus,
     updateGoal,
+    linkGoalToTask,
+    unlinkGoalFromTask,
+    convertGoalToTask,
     carryOver,
     discardGoal,
     carryOverSelected,
@@ -71,6 +71,8 @@ export function GoalsView() {
   const attachments = useAttachments();
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
+  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
+  const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const groups = useMemo(() => groupGoalsByDate(goals), [goals]);
   const multiDay = groups.length > 1;
@@ -325,6 +327,31 @@ export function GoalsView() {
     await carryOverSelected(selected);
   }
 
+  const tasksById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+
+  function linkedTaskIds(goalId: string): string[] {
+    return links.filter((l) => l.goal_id === goalId).map((l) => l.task_id);
+  }
+
+  async function handleLinkGoal(goalId: string) {
+    const taskId = linkTargets[goalId];
+    if (!taskId) return;
+    const ok = await linkGoalToTask(goalId, taskId);
+    if (ok) setLinkTargets((prev) => ({ ...prev, [goalId]: '' }));
+  }
+
+  async function handleConvertGoal(goal: Goal) {
+    if (convertingId) return;
+    setConvertingId(goal.id);
+    const task = await convertGoalToTask(goal);
+    if (task) {
+      const errs = await attachments.copyForEntity({ type: 'goal', id: goal.id }, { type: 'task', id: task.id });
+      if (errs.length > 0) setAttachmentNotice(errs);
+      setAnnouncement(`Converted ${goal.title} to a linked task.`);
+    }
+    setConvertingId(null);
+  }
+
   if (loading) return <p>Loading…</p>;
 
   return (
@@ -445,6 +472,9 @@ export function GoalsView() {
                 );
               }
 
+              const linkedIds = linkedTaskIds(g.id);
+              const linkedTasks = linkedIds.map((id) => tasksById.get(id)).filter((t): t is NonNullable<typeof t> => Boolean(t));
+              const availableTasks = tasks.filter((t) => !linkedIds.includes(t.id));
               const isDragging = dragging?.active === true && dragging.id === g.id;
               const dropEdge =
                 dragging && dragging.active && dragging.id !== g.id && dragging.date === g.date
@@ -493,9 +523,7 @@ export function GoalsView() {
                     >
                       ⠿
                     </button>
-                    <span className={`font-medium ${STATUS_COLORS[status]}`}>
-                      [{status}]
-                    </span>
+                    <StatusBadge status={goalLifecycleStatus(status)} />
                     <span className={`whitespace-pre-wrap break-words ${status === 'done' ? 'line-through text-gray-400' : ''}`}>
                       {g.title}
                     </span>
@@ -508,6 +536,61 @@ export function GoalsView() {
                   {g.carried_from && (
                     <p className="text-xs text-orange-600">carried over from previous goal</p>
                   )}
+                  <div className="space-y-2 rounded border bg-gray-50 p-2">
+                    <p className="text-xs font-medium text-gray-600">
+                      Linked tasks ({linkedTasks.length})
+                    </p>
+                    {linkedTasks.length > 0 && (
+                      <ul className="space-y-1">
+                        {linkedTasks.map((t) => (
+                          <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
+                            <StatusBadge status={taskLifecycleStatus(t)} title={`CalDAV STATUS:${t.status}`} />
+                            <span className={t.status === 'COMPLETED' ? 'line-through text-gray-400' : ''}>
+                              {t.title}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="ml-auto"
+                              onClick={() => void unlinkGoalFromTask(g.id, t.id)}
+                              aria-label={`Unlink task ${t.title}`}
+                            >
+                              unlink
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        className="rounded border px-2 py-1 text-xs"
+                        value={linkTargets[g.id] ?? ''}
+                        onChange={(e) => setLinkTargets((prev) => ({ ...prev, [g.id]: e.target.value }))}
+                        aria-label={`Link a task to ${g.title}`}
+                      >
+                        <option value="">Link a task…</option>
+                        {availableTasks.map((t) => (
+                          <option key={t.id} value={t.id}>{t.title}</option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={!linkTargets[g.id]}
+                        onClick={() => void handleLinkGoal(g.id)}
+                      >
+                        Link task
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={convertingId === g.id}
+                        onClick={() => void handleConvertGoal(g)}
+                      >
+                        {convertingId === g.id ? 'Converting…' : 'Convert to task'}
+                      </Button>
+                    </div>
+                  </div>
                   <AttachmentSection
                     entity={{ type: 'goal', id: g.id }}
                     attachments={attachments.attachmentsFor('goal', g.id)}

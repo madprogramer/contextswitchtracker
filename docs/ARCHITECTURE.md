@@ -26,15 +26,15 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today** (.ics/text) |
-| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
+| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
 | `/timeline` | `TimelineView` | **Export today** header action, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
-| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); photo/PDF attachments |
+| `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); linked tasks (many-to-many) + convert to task; photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today** |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export (`?preset=today#export` presets Today), personal feed, external calendar subscriptions |
 | `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; ZIP archive export with EXIF/GPS toggle; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
-| `/guide` | `GuidePage` (server page) | In-app guides; first recipe: exporting just today's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
+| `/guide` | `GuidePage` (server page) | In-app guides: link tasks and daily goals (`/guide#tasks-goals`), export just today's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
 
@@ -86,6 +86,8 @@ erDiagram
   TASKS ||--o{ ATTACHMENTS : has
   EVENTS ||--o{ ATTACHMENTS : has
   GOALS ||--o{ ATTACHMENTS : has
+  GOALS ||--o{ GOAL_TASKS : linked
+  TASKS ||--o{ GOAL_TASKS : linked
 
   EVENTS ||--o{ EVENT_TAGS : tagged
   TAGS ||--o{ EVENT_TAGS : applied
@@ -103,7 +105,8 @@ Key tables:
 - `interruptions` (`occurred_at`, `resolved_at`, `event_id`) — branches on the timeline.
 - `tasks` — CalDAV-shaped: `uid`, `title`, `notes`, `due_at`, `dtstart_at`, `due_all_day`, `dtstart_all_day`, `priority`, `status`, `percent_complete`, `completed_at`, `list_id`, `parent_id`, `sequence`, `privacy`.
 - `goals` — daily checklist with `status` (`pending` / `done` / `failed` / `carried`), `criterion`, date, `position` (manual order per day, compacted by `reorder_goals(date, uuid[])`, migration `20261225010000_reorder_goals.sql`).
-- `metrics` + `metric_definitions` — numeric observations tied to a metric name/category.
+- `goal_tasks` — owner-RLS many-to-many link between a goal and a task (`goal_id`, `task_id`, cascade on both); migration `20261225130000_goal_task_links.sql`.
+- `metrics` + `metric_definitions` — numeric observations tied to a metric name/category; nullable `goal_id` plus `goal_completed_at` stamped/cleared when a linked goal is marked done/reset (no values invented).
 - `tags` + `event_tags` — tags and optional categories on events.
 - `commitments`, `commitment_time_logs`, `commitment_history`, `commitment_revisions` — long-term allocations/objectives and their history.
 - `calendar_feeds` — personal ICS feed token, include flags, `time_zone`.
@@ -276,6 +279,9 @@ flowchart TD
 - **Task history** (`/tasks#history`, `TaskHistoryChart.tsx` + pure `taskHistory.ts`): SVG chart of outstanding tasks at end of each local day (line) and tasks closed that day (bars), with 14d / 30d / 90d / All spans. Computed retrospectively from each task's `created_at` and `completed_at`: `outstanding` = created on/before that day and not completed by day end; `closed` = `COMPLETED` tasks with `completed_at` that local day; CANCELLED tasks are ignored. No snapshot table — deleting or re-opening tasks rewrites past days. Live check against Dec 2026 data reproduced history back to 2026-12-01 (65 outstanding, 46 closed).
 - Calendar view placement (`features/calendar/calendarItems.ts`): tasks by start else due; all-day when date-only; external events by date when all-day; open timed tasks overlapping a timed external event get `conflicts` ("clashes with …").
 - Quick add is available on the Dashboard card and Timeline → Tasks today; calendar view has a "+ task" slot/create dialog using the same parser.
+- **Lifecycle harmonization (#29):** `src/lib/utils/lifecycle.ts` maps pure lifecycle helpers shared with goals (`StatusBadge` in `src/components/ui/StatusBadge.tsx`): task `COMPLETED`→done, `CANCELLED`→failed, overdue open (due local date before today)→carried, `IN-PROCESS`→in process, else pending. `CANCELLED` stays `STATUS:CANCELLED` in VTODO; carry-over moves `due_at` to today keeping local clock time (all-day stays 23:59); failed/reset use `taskStatusPatch` (bump `SEQUENCE`, normalize `done`/`percent_complete`/`completed_at`). Tasks deliberately have no manual order.
+- **Task ↔ goal linking/conversion:** `goal_tasks` many-to-many; hooks upsert/delete owner rows; conversion copies notes (`criterion` ↔ `Done when: …`), maps statuses explicitly, sets end-of-day date-only due from `goals.date`, and copies attachments via `useAttachments.copyForEntity` → `copyAttachment` (storage objects + metadata). Goal carry-over copies task links to the new goal.
+- **Directional propagation:** `propagate_goal_completion()` DB trigger runs after goal insert/status update: goal newly `done` completes linked open tasks (`COMPLETED`, 100%, `completed_at`, `SEQUENCE++`) and stamps `metrics.goal_completed_at` for linked rows; leaving `done` clears the metric stamp but does not touch tasks. Tasks/metrics never auto-update goals.
 
 ## 10. External calendar subscriptions
 
@@ -314,6 +320,7 @@ Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDAT
 - Daily checklist with `done when…` criterion and notes; statuses pending/done/failed/carried; carry-over moves unfinished goals to the next day; failed/carried show reset.
 - **Manual order (#31):** goals are ordered by `position` inside each date and grouped by day when a multi-day range is selected. Drag the ⠿ handle (pointer events cover mouse/pen/touch; live drop indicator), use ↑/↓ buttons, or focus a row and press Alt+↑/Alt+↓; moves announce the new position via an `aria-live` region and keep focus on the moved row.
 - Reorder is optimistic in `useGoals.reorderGoal` (pure helpers in `src/features/goals/order.ts`); it persists via the atomic security-invoker RPC `reorder_goals(p_date, p_ids)` which rejects duplicates, missing/extra goals, wrong dates and foreign rows, then rolls back local state and shows an error on failure. Add/carry-over ask the server for `max(position)+1` on that date.
+- **Tasks ↔ goals (#29):** goal rows list linked tasks with the shared lifecycle badge and provide link/unlink controls plus **Convert to task** (linked task with notes + `Done when: <criterion>`, date-only due at end of day, persisted status mapped, attachments copied). Goal completion completes linked open tasks and stamps linked metric observations through the DB trigger; resetting clears the metric stamp but leaves tasks alone. Carry-over copies task links. Goals stay private to `/goals` + JSON/ZIP export — excluded from calendar, share links, feeds and `.ics` exports.
 - Dashboard shows done/total for the selected range.
 
 ### Commitments
@@ -339,7 +346,7 @@ flowchart LR
   E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
 ```
 
-Included datasets: goals, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy, attachments (metadata only). Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
+Included datasets: goals, goal_tasks, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy, attachments (metadata only). Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
 
 `?format=zip` streams a ZIP containing `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<name>`. Originals are bundled untouched by default; `?strip_exif=1` strips image EXIF/GPS server-side with `sharp` (PDFs unchanged; GIF stays animated). `?datasets=...` narrows both the manifest and the bundled files; unreadable/missing files are listed in `ATTACHMENT_ERRORS.txt` and logged. Share tokens never authorize the export route.
 
@@ -397,7 +404,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — first daily-export recipe live at `/guide#export-today` + [USER_GUIDES.md](USER_GUIDES.md) (#32); broader guide set tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
-- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`) and `reorder_goals` (`20261225010000_reorder_goals.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20).
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`), `reorder_goals` (`20261225010000_reorder_goals.sql`) and goal/task links (`20261225130000_goal_task_links.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20), goal/task link RLS + propagation verified 2026-12-25 (27/27).
 
 ## 13. Source map
 
@@ -406,7 +413,8 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Routes/pages | `src/app/(app)/*`, `src/app/api/*` |
 | Shared UI | `src/components/ui/*`, `src/components/layout/Nav.tsx` |
 | Calendar feature | `src/features/calendar/*` |
-| Tasks feature | `src/features/tasks/*` (`scheduleFields.ts` quick-add, `api.ts` insert/completion) |
+| Tasks feature | `src/features/tasks/*` (`scheduleFields.ts` quick-add, `api.ts` insert/completion, `useTasks` goal linking/lifecycle) |
+| Lifecycle / links | `src/lib/utils/lifecycle.ts`, `src/components/ui/StatusBadge.tsx`, `src/features/goals/hooks/useGoals.ts` (`linkGoalToTask`, `convertGoalToTask`), `src/features/attachments/api.ts` (`copyAttachment`) |
 | Timeline/metrics/heatmap | `src/features/timeline/*`, `src/features/metrics/*`, `src/features/tags/*` |
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
 | Dashboard / export | `src/features/dashboard/*`, `src/features/export/*`, `src/features/calendar/components/TodayExport.tsx`, `src/features/calendar/todayExport.ts`, `src/app/(app)/guide/page.tsx` |
@@ -415,4 +423,4 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `share-attachments.ts`, `attachment-files.ts`, `zip.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |
-| Tests | `src/features/goals/order.test.ts`, `src/features/calendar/todayExport.test.ts` (`JITI_ALIAS='{"@/":"<repo>/src/"}' npx jiti <file>`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |
+| Tests | `src/features/goals/order.test.ts`, `src/features/calendar/todayExport.test.ts`, `src/lib/utils/lifecycle.test.ts` (`JITI_ALIAS='{"@/":"<repo>/src/"}' npx jiti <file>`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |

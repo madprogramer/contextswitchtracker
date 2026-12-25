@@ -116,6 +116,100 @@ export async function uploadAttachment(
   return { ok: true, row: data as AttachmentRow };
 }
 
+function extensionFromPath(path: string | null): string | null {
+  if (!path) return null;
+  const base = path.split('/').pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  return dot >= 0 ? base.slice(dot + 1) : null;
+}
+
+function mimeForDerivative(blob: Blob, path: string): string {
+  if (blob.type) return blob.type;
+  const ext = extensionFromPath(path)?.toLowerCase();
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'gif') return 'image/gif';
+  return 'application/octet-stream';
+}
+
+/** Duplicates an attachment's stored objects + metadata onto another entity (e.g. task ↔ goal conversion). */
+export async function copyAttachment(
+  supabase: Supabase,
+  userId: string,
+  row: AttachmentRow,
+  to: AttachmentEntity,
+): Promise<{ ok: true; row: AttachmentRow } | { ok: false; error: string }> {
+  const id = crypto.randomUUID();
+  const originalDest = attachmentOriginalPath(userId, to, id, row.mime_type, row.file_name);
+  const thumbExt = extensionFromPath(row.thumb_path);
+  const displayExt = extensionFromPath(row.display_path);
+  const thumbDest = row.thumb_path && thumbExt ? attachmentDerivativePath(userId, to, id, 'thumb', thumbExt) : null;
+  const displayDest = row.display_path && displayExt ? attachmentDerivativePath(userId, to, id, 'display', displayExt) : null;
+
+  const uploaded: string[] = [];
+  async function copyObject(sourcePath: string, destPath: string, contentType?: string): Promise<string | null> {
+    const { data: blob, error: downloadError } = await supabase.storage.from(ATTACHMENTS_BUCKET).download(sourcePath);
+    if (downloadError || !blob) {
+      return downloadError ? attachmentErrorMessage(downloadError) : 'Attachment file is missing from storage.';
+    }
+    const { error: uploadError } = await supabase.storage.from(ATTACHMENTS_BUCKET).upload(destPath, blob, {
+      contentType: contentType ?? mimeForDerivative(blob, sourcePath),
+      cacheControl: '3600',
+      upsert: false,
+    });
+    if (uploadError) return attachmentErrorMessage(uploadError);
+    uploaded.push(destPath);
+    return null;
+  }
+
+  async function cleanup() {
+    if (uploaded.length === 0) return;
+    await supabase.storage.from(ATTACHMENTS_BUCKET).remove(uploaded);
+  }
+
+  const originalError = await copyObject(row.storage_path, originalDest, row.mime_type);
+  if (originalError) return { ok: false, error: originalError };
+  if (row.thumb_path && thumbDest) {
+    const err = await copyObject(row.thumb_path, thumbDest);
+    if (err) {
+      await cleanup();
+      return { ok: false, error: err };
+    }
+  }
+  if (row.display_path && displayDest) {
+    const err = await copyObject(row.display_path, displayDest);
+    if (err) {
+      await cleanup();
+      return { ok: false, error: err };
+    }
+  }
+
+  const insert: AttachmentInsert = {
+    id,
+    user_id: userId,
+    task_id: to.type === 'task' ? to.id : null,
+    event_id: to.type === 'event' ? to.id : null,
+    goal_id: to.type === 'goal' ? to.id : null,
+    storage_path: originalDest,
+    thumb_path: thumbDest,
+    display_path: displayDest,
+    file_name: row.file_name,
+    mime_type: row.mime_type,
+    size_bytes: row.size_bytes,
+    thumb_bytes: row.thumb_bytes,
+    display_bytes: row.display_bytes,
+    width: row.width,
+    height: row.height,
+  };
+  const { data, error } = await supabase.from('attachments').insert(insert).select().single();
+  if (error || !data) {
+    await cleanup();
+    return { ok: false, error: attachmentErrorMessage(error) };
+  }
+  return { ok: true, row: data as AttachmentRow };
+}
+
 export async function deleteAttachment(
   supabase: Supabase,
   row: Pick<AttachmentRow, 'id' | 'storage_path' | 'thumb_path' | 'display_path'>,

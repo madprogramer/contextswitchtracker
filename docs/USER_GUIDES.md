@@ -2,6 +2,39 @@
 
 Click-by-click recipes for common CST tasks. The same guide is available in the app at **Guide** (`/guide`). More guides are planned in GitHub issue #17.
 
+## Link tasks and daily goals
+
+Use this when a promise/responsibility (task) supports a daily hypothesis (goal), or when the same item belongs on both lists. Tasks and goals stay separate tables, but they can be linked many-to-many and converted both ways.
+
+### What each list is for
+
+- **Tasks** (`/tasks`) = promises (to yourself or others) or responsibilities. They keep the CalDAV/VTODO shape (`UID`, `STATUS`, `PRIORITY`, dates, lists) and have no manual drag ordering — lists/taxonomy are primary.
+- **Goals** (`/goals`) = today's falsifiable agenda hypotheses (`done when…` criterion). They can fail if impossible or carry over if unfinished at the end of the day; they stay private to `/goals` + data export (never in calendar, share links, feeds or `.ics`).
+
+### Link an existing task and goal
+
+1. On **Tasks** (`/tasks`), open the row's details. Under **Link to goal…**, pick a goal (`date · title`) and click **Link**. Repeat to link the task to more than one goal.
+2. Or on **Goals** (`/goals`), open a goal row's **Linked tasks** box, pick a task from **Link a task…** and click **Link task**.
+3. Remove a link with the **×** chip on Tasks or **unlink** on a goal row. Links are saved in `goal_tasks` (owner-only RLS) and survive only while both items exist.
+
+### Convert between a task and a goal
+
+1. **Task → goal:** on a task row click **Convert to today's goal**. CST creates a new goal dated today (notes copied, status mapped: completed→done, cancelled→failed, open→pending), links it to the task, and copies the task's attachments.
+2. **Goal → task:** on a goal row click **Convert to task**. CST creates a CalDAV task with the goal's notes plus `Done when: <criterion>`, a date-only due at the end of the goal's date, mapped status (done→completed, failed→cancelled, pending/carried→needs action), copies attachments, and links the task back.
+3. The original item is kept; edit or delete it separately if you no longer need it.
+
+### Task carry-over and failure
+
+1. Open tasks whose due date is before today's local date show the shared **carried** badge and appear in **Carried over from previous days**.
+2. Click **Carry over** on a row (or **Carry over all to today**) to move its due date to today at the same time; date-only tasks stay end-of-day.
+3. Click **Failed** to mark it failed (`STATUS:CANCELLED` in VTODO/ICS) or **Reset** to return it to `NEEDS-ACTION`. Completed/failed tasks live under **Done / failed** and can be reset from there.
+
+### One-way completion propagation
+
+1. Marking a goal **done** automatically completes its linked open tasks (cancelled/already-completed tasks are left alone) and stamps `goal_completed_at` on linked metric observations without inventing values.
+2. Resetting that goal clears the metric completion stamp, but **does not** re-open tasks.
+3. Completing tasks or logging metrics never changes a goal's status automatically — goals require your own assessment against the `done when…` criterion.
+
 ## Export just today's events & tasks
 
 Use this when you want today's schedule in a calendar app, an email, or a chat message — without subscribing to your whole feed.

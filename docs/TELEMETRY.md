@@ -84,10 +84,13 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `task.create`, `task.complete`, `task.import`, `task.export_ics` | Task create (form/promote), complete, VTODO import, .ics export |
 | `task.bulk_schedule` | Start/due assigned to selected tasks from the scheduling reminder |
 | `task.overdue_badge_click` | Nav overdue badge opened |
+| `task.carryover`, `task.fail`, `task.reset` | Goal-style task lifecycle actions (carry overdue to today, mark failed = VTODO CANCELLED, reset) |
+| `task.link`, `task.unlink`, `task.convert_to_goal` | Linking/unlinking a task to a goal; task→goal conversion |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |
 | `timeline.tag.create`, `timeline.export_selected` | Tag/export actions |
 | `timeline.heatmap.view`, `timeline.heatmap.chars`, `timeline.metrics.view` | Tabs opened; heatmap character measure selected |
 | `goal.create`, `goal.status`, `goal.carryover`, `goal.reorder` | Goals actions (reorder = manual order saved, drag or ↑/↓) |
+| `goal.link`, `goal.unlink`, `goal.convert_to_task` | Linking/unlinking a goal to a task; goal→task conversion |
 | `commitment.create`, `commitment.edit`, `commitment.history_view` | Commitments actions |
 | `share.link.create`, `share.link.rotate`, `share.link.delete`, `share.link.preview` | Share-link lifecycle |
 | `share.day_light.set` | Day light changed on share hub |
@@ -98,7 +101,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `external.add`, `external.refresh`, `external.import_event`, `external.import_task` | Subscription actions |
 | `data.export_token.create`, `data.export_token.rotate` | Data export token actions |
 | `data.json_preview` | Opening the JSON export URL from the app |
-| `attachment.upload`, `attachment.delete`, `attachment.view` | Attachment uploaded, deleted, or preview lightbox opened (counts only — never filenames, MIME types, sizes or contents) |
+| `attachment.upload`, `attachment.delete`, `attachment.view`, `attachment.copy` | Attachment uploaded, deleted, preview lightbox opened, or copied during task↔goal conversion (counts only — never filenames, MIME types, sizes or contents) |
 | `telemetry.enabled` | Telemetry switched on |
 
 Not tracked: feature content, errors (keep those in server logs with fingerprints), response times, share-link/feed recipient behaviour.

@@ -42,6 +42,12 @@ export const FEATURE_CATALOGUE = [
   { name: 'task.bulk_schedule', label: 'Tasks: bulk start/due assigned', category: 'Tasks', kind: 'action' },
   { name: 'task.export_ics', label: 'Task exported as .ics', category: 'Tasks', kind: 'action' },
   { name: 'task.overdue_badge_click', label: 'Overdue badge clicked', category: 'Tasks', kind: 'action' },
+  { name: 'task.carryover', label: 'Task carried over to today', category: 'Tasks', kind: 'action' },
+  { name: 'task.fail', label: 'Task marked failed', category: 'Tasks', kind: 'action' },
+  { name: 'task.reset', label: 'Task reset to needs action', category: 'Tasks', kind: 'action' },
+  { name: 'task.link', label: 'Task linked to a goal', category: 'Tasks', kind: 'action' },
+  { name: 'task.unlink', label: 'Task unlinked from a goal', category: 'Tasks', kind: 'action' },
+  { name: 'task.convert_to_goal', label: 'Task converted to a goal', category: 'Tasks', kind: 'action' },
 
   // Timeline
   { name: 'timeline.event.create', label: 'Timeline: event logged', category: 'Timeline', kind: 'action' },
@@ -58,6 +64,9 @@ export const FEATURE_CATALOGUE = [
   { name: 'goal.status', label: 'Goal status changed', category: 'Goals', kind: 'action' },
   { name: 'goal.carryover', label: 'Goals carried over', category: 'Goals', kind: 'action' },
   { name: 'goal.reorder', label: 'Goal reordered', category: 'Goals', kind: 'action' },
+  { name: 'goal.link', label: 'Goal linked to a task', category: 'Goals', kind: 'action' },
+  { name: 'goal.unlink', label: 'Goal unlinked from a task', category: 'Goals', kind: 'action' },
+  { name: 'goal.convert_to_task', label: 'Goal converted to a task', category: 'Goals', kind: 'action' },
 
   // Commitments
   { name: 'commitment.create', label: 'Commitment created', category: 'Commitments', kind: 'action' },
@@ -93,6 +102,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'attachment.upload', label: 'Photo/file attachment uploaded', category: 'Attachments', kind: 'action' },
   { name: 'attachment.view', label: 'Attachment preview opened', category: 'Attachments', kind: 'action' },
   { name: 'attachment.delete', label: 'Attachment deleted', category: 'Attachments', kind: 'action' },
+  { name: 'attachment.copy', label: 'Attachment copied during conversion', category: 'Attachments', kind: 'action' },
 
   // Telemetry itself
   { name: 'telemetry.enabled', label: 'Telemetry turned on', category: 'Telemetry', kind: 'action' },

@@ -10,6 +10,7 @@ import { usePageView } from '@/features/telemetry/usePageView';
 
 const DATASETS = [
   { key: 'goals', label: 'Goals (daily, with status + carry-over)' },
+  { key: 'goal_tasks', label: 'Goal ↔ task links' },
   { key: 'events', label: 'Events (timeline, notes, tags via event_tags)' },
   { key: 'interruptions', label: 'Interruptions' },
   { key: 'metrics', label: 'Metrics (numeric observations)' },

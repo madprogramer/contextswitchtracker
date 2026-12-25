@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import { track } from '@/lib/telemetry/client';
 import {
   attachmentErrorMessage,
+  copyAttachment,
   deleteAttachment,
   uploadAttachment,
   ATTACHMENTS_MIGRATION_HINT,
@@ -165,6 +166,37 @@ export function useAttachments() {
     [supabase, applyRows],
   );
 
+  /** Copies every attachment from one entity to another (conversions #29). */
+  const copyForEntity = useCallback(
+    async (from: AttachmentEntity, to: AttachmentEntity): Promise<string[]> => {
+      const fromCol = entityColumn(from.type);
+      const list = rowsRef.current.filter((row) => row[fromCol] === from.id);
+      if (list.length === 0) return [];
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return ['Not signed in.'];
+      const errors: string[] = [];
+      let usage = attachmentUsageBytes(rowsRef.current);
+      for (const row of list) {
+        const adding = (row.size_bytes ?? 0) + (row.thumb_bytes ?? 0) + (row.display_bytes ?? 0);
+        const quotaError = validateQuota(usage, adding);
+        if (quotaError) {
+          errors.push(`${row.file_name}: ${quotaError}`);
+          continue;
+        }
+        const result = await copyAttachment(supabase, userData.user.id, row, to);
+        if (!result.ok) {
+          errors.push(`${row.file_name}: ${result.error}`);
+          continue;
+        }
+        applyRows([result.row, ...rowsRef.current]);
+        usage += adding;
+        track('attachment.copy');
+      }
+      return errors;
+    },
+    [supabase, applyRows],
+  );
+
   const removeAll = useCallback(async (): Promise<string[]> => {
     const list = [...rowsRef.current];
     const errors: string[] = [];
@@ -196,6 +228,7 @@ export function useAttachments() {
     uploadMany,
     remove,
     removeForEntity,
+    copyForEntity,
     removeAll,
     usageBytes,
     quota,

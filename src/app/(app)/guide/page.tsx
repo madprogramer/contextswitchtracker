@@ -10,6 +10,109 @@ export default function GuidePage() {
         </p>
       </div>
 
+      <article id="tasks-goals" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Link tasks and daily goals</h2>
+          <p className="text-sm text-gray-600">
+            Use this when a promise or responsibility (task) supports a daily hypothesis (goal), or when the same item
+            belongs on both lists. Tasks and goals stay separate tables, but can be linked many-to-many and converted
+            both ways.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">What each list is for</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              <strong>Tasks</strong> (<Link href="/tasks" className="underline">/tasks</Link>) = promises (to yourself
+              or others) or responsibilities. They keep the CalDAV/VTODO shape (<code>UID</code>, <code>STATUS</code>,{' '}
+              <code>PRIORITY</code>, dates, lists) and have no manual drag ordering — lists and taxonomy stay primary.
+            </li>
+            <li>
+              <strong>Goals</strong> (<Link href="/goals" className="underline">/goals</Link>) = today&apos;s
+              falsifiable agenda hypotheses (<code>done when…</code> criterion). They can fail if impossible or carry
+              over if unfinished at the end of the day; they stay private to <code>/goals</code> + data export (never
+              in calendar, share links, feeds or <code>.ics</code>).
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Link an existing task and goal</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              On <Link href="/tasks" className="underline">Tasks</Link>, open the row&apos;s details. Under{' '}
+              <strong>Link to goal…</strong>, pick a goal (<code>date · title</code>) and click <strong>Link</strong>.
+              Repeat to link the task to more than one goal.
+            </li>
+            <li>
+              Or on <Link href="/goals" className="underline">Goals</Link>, open a goal row&apos;s{' '}
+              <strong>Linked tasks</strong> box, pick a task from <strong>Link a task…</strong> and click{' '}
+              <strong>Link task</strong>.
+            </li>
+            <li>
+              Remove a link with the <strong>×</strong> chip on Tasks or <strong>unlink</strong> on a goal row. Links
+              are stored in <code>goal_tasks</code> (owner-only RLS) and survive only while both items exist.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Convert between a task and a goal</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              <strong>Task → goal:</strong> on a task row click <strong>Convert to today&apos;s goal</strong>. CST
+              creates a new goal dated today (notes copied, status mapped: completed→done, cancelled→failed,
+              open→pending), links it to the task, and copies the task&apos;s attachments.
+            </li>
+            <li>
+              <strong>Goal → task:</strong> on a goal row click <strong>Convert to task</strong>. CST creates a CalDAV
+              task with the goal notes plus <code>Done when: &lt;criterion&gt;</code>, a date-only due at the end of the
+              goal&apos;s date, mapped status (done→completed, failed→cancelled, pending/carried→needs action), copies
+              attachments, and links the task back.
+            </li>
+            <li>The original item is kept; edit or delete it separately if you no longer need it.</li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Task carry-over and failure</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Open tasks whose due date is before today&apos;s local date show the shared <strong>carried</strong> badge
+              and appear in <strong>Carried over from previous days</strong>.
+            </li>
+            <li>
+              Click <strong>Carry over</strong> on a row (or <strong>Carry over all to today</strong>) to move its due
+              date to today at the same time; date-only tasks stay end-of-day.
+            </li>
+            <li>
+              Click <strong>Failed</strong> to mark it failed (<code>STATUS:CANCELLED</code> in VTODO/ICS) or{' '}
+              <strong>Reset</strong> to return it to <code>NEEDS-ACTION</code>. Completed/failed tasks live under{' '}
+              <strong>Done / failed</strong> and can be reset from there.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">One-way completion propagation</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Marking a goal <strong>done</strong> automatically completes its linked open tasks (cancelled or
+              already-completed tasks are left alone) and stamps <code>goal_completed_at</code> on linked metric
+              observations without inventing values.
+            </li>
+            <li>
+              Resetting that goal clears the metric completion stamp, but <strong>does not</strong> re-open tasks.
+            </li>
+            <li>
+              Completing tasks or logging metrics never changes a goal&apos;s status automatically — goals require
+              your own assessment against the <code>done when…</code> criterion.
+            </li>
+          </ol>
+        </section>
+      </article>
+
       <article id="export-today" className="space-y-4 rounded border p-4 scroll-mt-4">
         <div>
           <h2 className="text-xl font-semibold">Export just today&apos;s events &amp; tasks</h2>

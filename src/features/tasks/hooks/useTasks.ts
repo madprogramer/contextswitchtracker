@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { today } from '@/lib/utils/date';
+import { nextTaskDueToday, taskStatusPatch, taskStatusToGoalStatus } from '@/lib/utils/lifecycle';
 import type { ParsedVTodo } from '@/lib/utils/vtodo';
+import type { Goal, GoalTaskLink } from '@/features/goals/types';
 import type { Task, TaskList } from '../types';
 import { insertTask, isMissingColumnError, withoutOptional, type TaskDraft } from '../api';
 import { track } from '@/lib/telemetry/client';
@@ -24,15 +26,21 @@ export function useTasks() {
   const supabase = createClient();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [lists, setLists] = useState<TaskList[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [links, setLinks] = useState<GoalTaskLink[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [{ data: rows }, { data: listRows }] = await Promise.all([
+    const [{ data: rows }, { data: listRows }, { data: goalRows }, { data: linkRows }] = await Promise.all([
       supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('task_lists').select('*').order('name', { ascending: true }),
+      supabase.from('goals').select('*').order('date', { ascending: false }).order('position', { ascending: true }).limit(500),
+      supabase.from('goal_tasks').select('*').limit(5000),
     ]);
     setTasks((rows ?? []) as Task[]);
     setLists((listRows ?? []) as TaskList[]);
+    setGoals((goalRows ?? []) as Goal[]);
+    setLinks((linkRows ?? []) as GoalTaskLink[]);
     setLoading(false);
   }, [supabase]);
 
@@ -163,6 +171,59 @@ export function useTasks() {
     return { imported, skipped: todos.length - imported };
   }
 
+  async function linkTaskToGoal(taskId: string, goalId: string): Promise<boolean> {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return false;
+    const { error } = await supabase
+      .from('goal_tasks')
+      .upsert(
+        { user_id: userData.user.id, goal_id: goalId, task_id: taskId },
+        { onConflict: 'goal_id,task_id', ignoreDuplicates: true },
+      );
+    if (error) { console.error('linkTaskToGoal:', error.message); return false; }
+    setLinks((prev) =>
+      prev.some((l) => l.goal_id === goalId && l.task_id === taskId)
+        ? prev
+        : [...prev, { user_id: userData.user.id, goal_id: goalId, task_id: taskId, created_at: new Date().toISOString() }],
+    );
+    track('task.link');
+    return true;
+  }
+
+  async function unlinkTaskFromGoal(taskId: string, goalId: string): Promise<boolean> {
+    const { error } = await supabase.from('goal_tasks').delete().eq('goal_id', goalId).eq('task_id', taskId);
+    if (error) { console.error('unlinkTaskFromGoal:', error.message); return false; }
+    setLinks((prev) => prev.filter((l) => !(l.goal_id === goalId && l.task_id === taskId)));
+    track('task.unlink');
+    return true;
+  }
+
+  /** Goal-style carry-over: move an overdue open task's due date to today. */
+  async function carryOverTask(task: Task) {
+    if (!task.due_at) return null;
+    const row = await updateTask(task.id, { due_at: nextTaskDueToday(task.due_at) });
+    if (row) track('task.carryover');
+    return row;
+  }
+
+  /** Goal-style failed lifecycle mapped to CalDAV CANCELLED. */
+  async function failTask(task: Task) {
+    const row = await updateTask(task.id, taskStatusPatch(task, 'CANCELLED'));
+    if (row) track('task.fail');
+    return row;
+  }
+
+  async function resetTask(task: Task) {
+    const row = await updateTask(task.id, taskStatusPatch(task, 'NEEDS-ACTION'));
+    if (row) track('task.reset');
+    return row;
+  }
+
+  /**
+   * Convert a task into today's goal (copying title/notes, explicit status
+   * mapping) and link the new goal back to the task. Attachments are copied by
+   * the view via `useAttachments.copyForEntity` so storage/quota stay there.
+   */
   async function promoteToGoal(task: Task) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return null;
@@ -175,18 +236,35 @@ export function useTasks() {
         user_id: userData.user.id,
         date: today(),
         title: task.title,
-        status: 'pending',
+        notes: task.notes,
+        status: taskStatusToGoalStatus(task.status),
         position: pos,
       })
       .select()
       .single();
     if (error) { console.error('promoteToGoal:', error.message); return null; }
-    return data;
+    const goal = data as Goal;
+    setGoals((prev) => [goal, ...prev.filter((g) => g.id !== goal.id)]);
+    const { error: linkError } = await supabase
+      .from('goal_tasks')
+      .insert({ user_id: userData.user.id, goal_id: goal.id, task_id: task.id });
+    if (linkError) {
+      console.error('promoteToGoal link:', linkError.message);
+    } else {
+      setLinks((prev) => [
+        ...prev.filter((l) => !(l.goal_id === goal.id && l.task_id === task.id)),
+        { user_id: userData.user.id, goal_id: goal.id, task_id: task.id, created_at: new Date().toISOString() },
+      ]);
+    }
+    track('task.convert_to_goal');
+    return goal;
   }
 
   return {
     tasks,
     lists,
+    goals,
+    links,
     loading,
     addTask,
     createList,
@@ -194,6 +272,11 @@ export function useTasks() {
     updateTask,
     removeTask,
     importVTodos,
+    linkTaskToGoal,
+    unlinkTaskFromGoal,
+    carryOverTask,
+    failTask,
+    resetTask,
     promoteToGoal,
     reload: load,
   };

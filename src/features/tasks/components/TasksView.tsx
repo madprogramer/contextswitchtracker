@@ -7,6 +7,8 @@ import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
 import Link from 'next/link';
 import { TrafficLight } from '@/components/ui/TrafficLight';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { isTaskCarried, taskLifecycleStatus } from '@/lib/utils/lifecycle';
 import { useTasks } from '../hooks/useTasks';
 import { DateTimeInput } from './DateTimeInput';
 import { TaskHistoryChart } from './TaskHistoryChart';
@@ -47,7 +49,25 @@ const PRIORITY_LABEL: Record<number, string> = {
 
 export function TasksView() {
   usePageView('page.tasks');
-  const { tasks, lists, loading, addTask, createList, toggleDone, updateTask, removeTask, importVTodos, promoteToGoal } = useTasks();
+  const {
+    tasks,
+    lists,
+    goals,
+    links,
+    loading,
+    addTask,
+    createList,
+    toggleDone,
+    updateTask,
+    removeTask,
+    importVTodos,
+    linkTaskToGoal,
+    unlinkTaskFromGoal,
+    carryOverTask,
+    failTask,
+    resetTask,
+    promoteToGoal,
+  } = useTasks();
   const attachments = useAttachments();
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
@@ -64,7 +84,9 @@ export function TasksView() {
 
   // list filter / editing
   const [filterList, setFilterList] = useState('');
-  const [promoted, setPromoted] = useState<Set<string>>(new Set());
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [carryBusy, setCarryBusy] = useState(false);
+  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -142,8 +164,28 @@ export function TasksView() {
   }
 
   async function onPromote(task: Task) {
-    const res = await promoteToGoal(task);
-    if (res) setPromoted((prev) => new Set(prev).add(task.id));
+    if (convertingId) return;
+    setConvertingId(task.id);
+    const goal = await promoteToGoal(task);
+    if (goal) {
+      const errs = await attachments.copyForEntity({ type: 'task', id: task.id }, { type: 'goal', id: goal.id });
+      if (errs.length > 0) setAttachmentNotice(errs);
+    }
+    setConvertingId(null);
+  }
+
+  async function carryOverAll(toCarry: Task[]) {
+    if (carryBusy || toCarry.length === 0) return;
+    setCarryBusy(true);
+    for (const task of toCarry) await carryOverTask(task);
+    setCarryBusy(false);
+  }
+
+  async function handleLinkTask(taskId: string) {
+    const goalId = linkTargets[taskId];
+    if (!goalId) return;
+    const ok = await linkTaskToGoal(taskId, goalId);
+    if (ok) setLinkTargets((prev) => ({ ...prev, [taskId]: '' }));
   }
 
   function startEdit(task: Task) {
@@ -210,6 +252,9 @@ export function TasksView() {
   const done = tasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
   const matchesFilter = (t: Task) => !filterList || t.list_id === filterList;
   const visible = open.filter(matchesFilter);
+  const nowDate = new Date(now);
+  const carriedOpen = visible.filter((t) => isTaskCarried(t, nowDate));
+  const goalsById = new Map(goals.map((g) => [g.id, g]));
   const overdueOpen = now > 0
     ? open.filter((t) => t.due_at && new Date(t.due_at).getTime() < now)
     : [];
@@ -268,9 +313,13 @@ export function TasksView() {
   }
 
   function statusBadge(task: Task) {
-    if (task.status === 'IN-PROCESS') return <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">in process</span>;
-    if (task.status === 'CANCELLED') return <span className="rounded bg-gray-200 px-2 py-0.5 text-xs text-gray-600">cancelled</span>;
-    return null;
+    const lifecycle = taskLifecycleStatus(task, nowDate);
+    const title = lifecycle === 'carried'
+      ? 'Due before today — carry over to today'
+      : task.status === 'CANCELLED'
+        ? 'CalDAV STATUS:CANCELLED (shown as failed)'
+        : `CalDAV STATUS:${task.status}`;
+    return <StatusBadge status={lifecycle} title={title} />;
   }
 
   function dueBadge(task: Task) {
@@ -300,7 +349,10 @@ export function TasksView() {
         <div>
           <h1 className="text-2xl font-semibold">Tasks</h1>
           <p className="text-sm text-gray-500">
-            Mini todos captured from events or added here. CalDAV/VTODO-shaped: UID, status, priority, due date, and lists map to standard fields.
+            Promises and responsibilities (CalDAV/VTODO-shaped: UID, status, priority, due date, lists map to standard fields).
+            Tasks overdue from earlier days show as <strong>carried</strong> and can be carried over to today or marked failed (VTODO <code>CANCELLED</code>).
+            Link tasks to daily goals (many-to-many) or convert between them; marking a goal done completes its linked open tasks.{' '}
+            <Link href="/guide#tasks-goals" className="underline">Guide</Link>.
             The traffic light on each task caps what share links show (green = full, yellow = shortened title + excerpt with task metadata stripped, red = busy).
           </p>
         </div>
@@ -335,6 +387,22 @@ export function TasksView() {
       )}
 
       <div id="scheduling" className="space-y-2 scroll-mt-4">
+        {carriedOpen.length > 0 && (
+          <section className="rounded border border-orange-300 bg-orange-50 p-3 space-y-2 text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-medium text-orange-900">Carried over from previous days ({carriedOpen.length})</p>
+                <p className="text-xs text-orange-800">
+                  Open tasks whose due date is before today. Carry them over to today (keeping the time) or mark failed.
+                </p>
+              </div>
+              <Button type="button" onClick={() => void carryOverAll(carriedOpen)} disabled={carryBusy}>
+                {carryBusy ? 'Carrying over…' : 'Carry over all to today'}
+              </Button>
+            </div>
+          </section>
+        )}
+
         {(overdueOpen.length > 0 || missingDueOpen.length > 0) && (
           <section className="rounded border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -443,6 +511,12 @@ export function TasksView() {
       <ul className="space-y-2">
         {visible.map((task) => {
           const isEditing = editingId === task.id;
+          const linkedGoals = links
+            .filter((l) => l.task_id === task.id)
+            .map((l) => goalsById.get(l.goal_id))
+            .filter((g): g is NonNullable<typeof g> => Boolean(g));
+          const linkedGoalIds = new Set(linkedGoals.map((g) => g.id));
+          const availableGoals = goals.filter((g) => !linkedGoalIds.has(g.id));
           return (
             <li key={task.id} className={`flex flex-wrap items-start gap-2 border rounded px-3 py-2 ${selectedIds.has(task.id) ? 'border-black bg-gray-50' : ''}`}>
               {selectMode && (
@@ -511,6 +585,50 @@ export function TasksView() {
                       {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
                     </div>
                     {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
+                    {(linkedGoals.length > 0 || goals.length > 0) && (
+                      <div className="space-y-1 text-xs">
+                        {linkedGoals.length > 0 && (
+                          <ul className="flex flex-wrap items-center gap-1">
+                            {linkedGoals.map((g) => (
+                              <li key={g.id} className="flex items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700">
+                                <span>goal: {g.title}</span>
+                                <button
+                                  type="button"
+                                  className="text-gray-400 hover:text-red-600"
+                                  aria-label={`Unlink goal ${g.title}`}
+                                  onClick={() => void unlinkTaskFromGoal(task.id, g.id)}
+                                >
+                                  ×
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {goals.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <select
+                              className="rounded border px-2 py-1 text-xs"
+                              value={linkTargets[task.id] ?? ''}
+                              onChange={(e) => setLinkTargets((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                              aria-label={`Link ${task.title} to a goal`}
+                            >
+                              <option value="">Link to goal…</option>
+                              {availableGoals.map((g) => (
+                                <option key={g.id} value={g.id}>{g.date} · {g.title}</option>
+                              ))}
+                            </select>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={!linkTargets[task.id]}
+                              onClick={() => void handleLinkTask(task.id)}
+                            >
+                              Link
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <p className="text-[11px] text-gray-400 font-mono break-all">{task.uid}</p>
                     <AttachmentSection
                       entity={{ type: 'task', id: task.id }}
@@ -529,8 +647,17 @@ export function TasksView() {
                   />
                   <Button type="button" variant="ghost" onClick={() => startEdit(task)}>edit</Button>
                   <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
-                  <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={promoted.has(task.id)}>
-                    {promoted.has(task.id) ? 'Added to today' : 'Add to today’s goals'}
+                  {taskLifecycleStatus(task, nowDate) === 'carried' && (
+                    <Button type="button" variant="ghost" onClick={() => void carryOverTask(task)}>Carry over</Button>
+                  )}
+                  {task.status !== 'COMPLETED' && task.status !== 'CANCELLED' && (
+                    <Button type="button" variant="danger" onClick={() => void failTask(task)}>Failed</Button>
+                  )}
+                  {task.status !== 'NEEDS-ACTION' && (
+                    <Button type="button" variant="ghost" onClick={() => void resetTask(task)}>Reset</Button>
+                  )}
+                  <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={convertingId === task.id}>
+                    {convertingId === task.id ? 'Converting…' : 'Convert to today’s goal'}
                   </Button>
                 </>
               )}
@@ -542,13 +669,16 @@ export function TasksView() {
 
       {done.filter(matchesFilter).length > 0 && (
         <details className="space-y-2">
-          <summary className="cursor-pointer text-sm text-gray-600">Done / cancelled ({done.filter(matchesFilter).length})</summary>
+          <summary className="cursor-pointer text-sm text-gray-600">Done / failed ({done.filter(matchesFilter).length})</summary>
           <ul className="space-y-2 mt-2">
             {done.filter(matchesFilter).map((task) => (
               <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70">
                 <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
                 <div className="flex-1 min-w-[200px] space-y-1">
-                  <span className={`whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
+                    {statusBadge(task)}
+                  </div>
                   <AttachmentSection
                     entity={{ type: 'task', id: task.id }}
                     attachments={attachments.attachmentsFor('task', task.id)}
@@ -560,6 +690,7 @@ export function TasksView() {
                   />
                 </div>
                 {task.completed_at && <span className="text-xs text-gray-400">completed {new Date(task.completed_at).toLocaleDateString()}</span>}
+                <Button type="button" variant="ghost" onClick={() => void resetTask(task)}>Reset</Button>
                 <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
                 <Button type="button" variant="danger" onClick={() => void removeTaskWithAttachments(task.id)}>delete</Button>
               </li>

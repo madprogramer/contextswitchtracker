@@ -19,7 +19,7 @@ Set goals, track progress, manage interruptions!
 
 ## Docs
 
-- [docs/USER_GUIDES.md](docs/USER_GUIDES.md) — click-by-click guides (first recipe: exporting just today's events & tasks; also in the app at **Guide** `/guide`).
+- [docs/USER_GUIDES.md](docs/USER_GUIDES.md) — click-by-click guides (exporting just today's events & tasks; linking tasks and daily goals; also in the app at **Guide** `/guide`).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
 - [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — photo/PDF attachments on tasks, events and goals: private Supabase Storage bucket + owner RLS + short-lived signed URLs, ZIP archive export with EXIF/GPS toggle, token-gated share-link attachments; migrations `20261220020000_attachments.sql` + `20261220030000_share_attachments.sql` applied, live 2026-12-20.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Migration `20261219150000_telemetry.sql` is applied and RLS-verified. User guides/training docs are planned in GitHub issue #17; operator-level aggregate analytics across users in #18.
@@ -144,14 +144,16 @@ Attach up to **10 MB/file** of JPEG, PNG, WebP, GIF or PDF to tasks, events and 
 - Daily checklist with a falsifiable `done when…` criterion and notes; statuses pending/done/failed/carried; carry-over moves unfinished goals to the next day (or discard them).
 - **Reorder top to bottom** within each day: drag the ⠿ handle (mouse, pen or touch), use the **↑ / ↓** buttons, or focus a goal row and press **Alt+↑ / Alt+↓**. Moves are optimistic, announce the new position for screen readers, and roll back with an error if saving fails. When a range spans several days, goals are grouped by date and never move across days.
 - Order is stored in `goals.position` (compacted to `0..n-1` per date through the atomic `reorder_goals(p_date, p_ids)` RPC; migration `20261225010000_reorder_goals.sql`). New and carried-over goals append to the end.
+- **Tasks ↔ goals (#29):** each goal row shows its linked tasks with the shared lifecycle badge, allows linking/unlinking (`goal_tasks`, owner RLS, many-to-many), and **Convert to task** creates a linked CalDAV task (criterion → `Done when: …`, notes preserved, goal date → date-only due, attachments copied). Carrying a goal over copies its task links to the new goal. Marking a goal **done** completes linked open tasks through the DB trigger and stamps linked metric observations; the reverse never happens automatically. Goals remain private to `/goals` and data export — not in calendar views, share links, feeds or `.ics` exports.
 - Dashboard shows done/total for the selected range.
+- Step-by-step recipe: [docs/USER_GUIDES.md](docs/USER_GUIDES.md) or **Guide → Link tasks and daily goals** (`/guide#tasks-goals`).
 
 ## Data export (scripts / AI)
 
 Two ways to get your data out, both read-only.
 
 ### JSON bundle for scripts and AI
-`GET /api/export/<token>` returns one JSON document with your goals, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
+`GET /api/export/<token>` returns one JSON document with your goals, `goal_tasks`, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
 
 1. Run migrations (`supabase db push`) so `export_tokens` exists.
 2. Open **Data** in the nav → **Create export token**.
@@ -206,7 +208,12 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
   - `due:` / `start:` accept `today`, `tomorrow`/`tmr`, weekday names (next occurrence, today included), `+3d`, `+2w`, `YYYY-MM-DD`, optionally `@14`, `@9:30`, `@14:00`.
   - `!1`…`!9` or `!high` / `!med` / `!low` set the RFC 5545 priority; `+List` picks (or creates) a task list. Anything not understood stays in the title and is flagged.
 - **Overdue**: the nav shows a red count on **Tasks**; the Dashboard card lists overdue + next 7 days with a done checkbox.
+- **Goal-style lifecycle (#29):** tasks stay CalDAV `VTODO` rows but gain the same daily vocabulary shown on goals via a shared badge (`StatusBadge` + `src/lib/utils/lifecycle.ts`): overdue open tasks show **carried**; **Carry over** moves the due date to today at the same local time (all-day stays 23:59), while **Failed** maps to `STATUS:CANCELLED`, and **Reset** returns to `NEEDS-ACTION`. Tasks have no manual drag ordering — taxonomy/lists stay primary.
+- **Links and conversion with goals (#29):** `goal_tasks` is a many-to-many owner-RLS join table; link/unlink tasks from either the Tasks page or a goal row. **Convert to today's goal** (from a task) and **Convert to task** (from a goal) create a linked counterpart preserving notes (`criterion` becomes `Done when: …`), mapping statuses explicitly (`COMPLETED`↔`done`, `CANCELLED`↔`failed`, open↔`pending`), using end-of-day due dates for goals, and copying attachments.
+- **One-directional propagation:** marking a goal **done** completes its linked open tasks (already cancelled/completed tasks are untouched, `SEQUENCE` bumps) and stamps `goal_completed_at` on linked `metrics` rows that already have `goal_id` — no metric values are invented. Resetting the goal clears the metric stamp but leaves tasks completed. Tasks and metrics never change a goal's status automatically (goals require human assessment). Goals stay private to `/goals` + JSON/ZIP export and are never in calendar/share/ICS.
 - Nested `task_lists` are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
+
+Apply migration `20261225130000_goal_task_links.sql` for `goal_tasks`, the goal-completion trigger and `metrics.goal_completed_at`. Live verification passed 27/27 checks on 2026-12-25 (owner RLS isolation, link cascade, one-way propagation).
 
 Apply the migrations (`supabase db push`): `20261210190000_tasks_caldav.sql` backfills UIDs/status; `20261213170000_task_scheduling.sql` adds the all-day flags (backfilling 23:59 Copenhagen due dates as date-only) and `calendar_feeds.time_zone`. Until it is pushed, task writes retry without the new columns, so the app keeps working.
 

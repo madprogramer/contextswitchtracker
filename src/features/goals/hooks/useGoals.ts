@@ -3,8 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, toDateInputValue, today, toLocalDateString } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
-import type { Goal, GoalStatus } from '../types';
+import {
+  goalDateToTaskDue,
+  goalStatusToTaskPatch,
+  taskNotesFromGoal,
+} from '@/lib/utils/lifecycle';
+import type { Goal, GoalStatus, GoalTaskLink } from '../types';
 import { moveGoalToIndex, sortGoals } from '../order';
+import type { Task } from '@/features/tasks/types';
+import { insertTask } from '@/features/tasks/api';
 import { track } from '@/lib/telemetry/client';
 
 function isPastDate(dateStr: string): boolean {
@@ -19,6 +26,8 @@ export function derivedStatus(goal: Goal): GoalStatus {
 export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [links, setLinks] = useState<GoalTaskLink[]>([]);
   const [loading, setLoading] = useState(true);
   const submittingRef = useRef(false);
   const [title, setTitle] = useState('');
@@ -43,12 +52,16 @@ export function useGoals(range: DateRange = 'today') {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const yStr = toLocalDateString(yesterday);
-    const [{ data }, { data: yData }] = await Promise.all([
+    const [{ data }, { data: yData }, { data: taskRows }, { data: linkRows }] = await Promise.all([
       query,
       supabase.from('goals').select('*').eq('date', yStr).eq('status', 'pending'),
+      supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(1000),
+      supabase.from('goal_tasks').select('*').limit(5000),
     ]);
     setGoals(sortGoals((data ?? []) as Goal[]));
     setYesterdayPending((yData ?? []) as Goal[]);
+    setTasks((taskRows ?? []) as Task[]);
+    setLinks((linkRows ?? []) as GoalTaskLink[]);
     setSelectedCarry(new Set());
     setError(null);
     setLoading(false);
@@ -129,7 +142,95 @@ export function useGoals(range: DateRange = 'today') {
     if (data) {
       setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
       track('goal.status');
+      if (status === 'done') {
+        // The DB trigger completed linked tasks + stamped linked metrics; refresh tasks.
+        const { data: taskRows } = await supabase
+          .from('tasks')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(1000);
+        if (taskRows) setTasks(taskRows as Task[]);
+      }
     }
+  }
+
+  async function linkGoalToTask(goalId: string, taskId: string): Promise<boolean> {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return false;
+    const { error } = await supabase
+      .from('goal_tasks')
+      .upsert(
+        { user_id: userData.user.id, goal_id: goalId, task_id: taskId },
+        { onConflict: 'goal_id,task_id', ignoreDuplicates: true },
+      );
+    if (error) {
+      console.error('linkGoalToTask:', error.message);
+      setError(error.message);
+      return false;
+    }
+    setLinks((prev) =>
+      prev.some((l) => l.goal_id === goalId && l.task_id === taskId)
+        ? prev
+        : [...prev, { user_id: userData.user.id, goal_id: goalId, task_id: taskId, created_at: new Date().toISOString() }],
+    );
+    track('goal.link');
+    return true;
+  }
+
+  async function unlinkGoalFromTask(goalId: string, taskId: string): Promise<boolean> {
+    const { error } = await supabase.from('goal_tasks').delete().eq('goal_id', goalId).eq('task_id', taskId);
+    if (error) {
+      console.error('unlinkGoalFromTask:', error.message);
+      setError(error.message);
+      return false;
+    }
+    setLinks((prev) => prev.filter((l) => !(l.goal_id === goalId && l.task_id === taskId)));
+    track('goal.unlink');
+    return true;
+  }
+
+  /**
+   * Convert a goal into a linked task (explicit status mapping, notes +
+   * criterion → description, goal date → date-only due at end of day).
+   * Attachments are copied by the view via `useAttachments.copyForEntity`.
+   */
+  async function convertGoalToTask(goal: Goal) {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return null;
+    const due = goalDateToTaskDue(goal.date);
+    const taskPatch = goalStatusToTaskPatch(goal.status);
+    const { data, error } = await insertTask(supabase, userData.user.id, {
+      title: goal.title,
+      notes: taskNotesFromGoal(goal.notes, goal.criterion),
+      due_at: due?.due_at ?? null,
+      due_all_day: due?.due_all_day ?? false,
+      status: taskPatch.status,
+      percent_complete: taskPatch.percent_complete,
+      completed_at: taskPatch.completed_at,
+    });
+    if (error || !data) {
+      if (error) {
+        console.error('convertGoalToTask:', error.message);
+        setError(error.message);
+      }
+      return null;
+    }
+    const task = data as Task;
+    setTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)]);
+    const { error: linkError } = await supabase
+      .from('goal_tasks')
+      .insert({ user_id: userData.user.id, goal_id: goal.id, task_id: task.id });
+    if (linkError) {
+      console.error('convertGoalToTask link:', linkError.message);
+      setError(linkError.message);
+    } else {
+      setLinks((prev) => [
+        ...prev.filter((l) => !(l.goal_id === goal.id && l.task_id === task.id)),
+        { user_id: userData.user.id, goal_id: goal.id, task_id: task.id, created_at: new Date().toISOString() },
+      ]);
+    }
+    track('goal.convert_to_task');
+    return task;
   }
 
   async function updateGoal(id: string, patch: Partial<Goal>) {
@@ -165,9 +266,24 @@ export function useGoals(range: DateRange = 'today') {
       .select()
       .single();
     if (data) {
+      const carried = data as Goal;
+      const previousLinks = links.filter((l) => l.goal_id === goal.id);
+      if (previousLinks.length > 0) {
+        const copied = previousLinks.map((l) => ({
+          user_id: userData.user.id,
+          goal_id: carried.id,
+          task_id: l.task_id,
+        }));
+        const { data: copiedRows, error: linkError } = await supabase.from('goal_tasks').insert(copied).select();
+        if (linkError) {
+          console.error('carryOver links:', linkError.message);
+        } else if (copiedRows) {
+          setLinks((prev) => [...prev, ...(copiedRows as GoalTaskLink[])]);
+        }
+      }
       track('goal.carryover');
       setGoals((g) =>
-        sortGoals(g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(data as Goal)),
+        sortGoals(g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(carried)),
       );
       setYesterdayPending((prev) => prev.filter((g) => g.id !== goal.id));
       setSelectedCarry((prev) => {
@@ -259,6 +375,8 @@ export function useGoals(range: DateRange = 'today') {
 
   return {
     goals,
+    tasks,
+    links,
     loading,
     error,
     title,
@@ -272,6 +390,9 @@ export function useGoals(range: DateRange = 'today') {
     reordering,
     setStatus,
     updateGoal,
+    linkGoalToTask,
+    unlinkGoalFromTask,
+    convertGoalToTask,
     carryOver,
     discardGoal,
     carryOverSelected,
