@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
@@ -10,13 +11,14 @@ import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '
 import { DEFAULT_SOURCES, useSchedule, type ScheduleSources } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { SCHEDULE_PRESETS, rangeLabel, scheduleBounds, type SchedulePreset } from '../rangePresets';
+import { EXPORT_TODAY_GUIDE_HREF } from '../todayExport';
 
 /**
  * One-off "send my schedule" export for a date range: .ics file (events as
  * VEVENT, tasks as VTODO) or text/Markdown to paste into chat or e-mail.
  */
-export function ScheduleExport() {
-  const [preset, setPreset] = useState<SchedulePreset>('next7');
+export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePreset } = {}) {
+  const [preset, setPreset] = useState<SchedulePreset>(initialPreset ?? 'next7');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [sources, setSources] = useState<ScheduleSources>(DEFAULT_SOURCES);
@@ -72,7 +74,12 @@ export function ScheduleExport() {
   return (
     <section id="export" className="rounded border p-3 space-y-3 scroll-mt-4">
       <div>
-        <h2 className="font-medium">Send a schedule (one-off export)</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-medium">Send a schedule (one-off export)</h2>
+          <Link href={EXPORT_TODAY_GUIDE_HREF} className="text-xs underline text-gray-600">
+            How to export today&apos;s schedule →
+          </Link>
+        </div>
         <p className="text-xs text-gray-500">
           Pick a range, then download an .ics file to attach to an invite or e-mail, or copy the schedule as text.
           Notes are left out unless you tick &quot;notes&quot;.

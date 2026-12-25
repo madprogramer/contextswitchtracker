@@ -7,9 +7,10 @@ import { DayLights } from './DayLights';
 import { ScheduleExport } from './ScheduleExport';
 import { ShareLinks } from './ShareLinks';
 import { usePageView } from '@/features/telemetry/usePageView';
+import type { SchedulePreset } from '../rangePresets';
 
 /** One home for sharing the schedule: share links + traffic lights, one-off export, personal feed, external calendars. */
-export function CalendarHubView() {
+export function CalendarHubView({ initialExportPreset }: { initialExportPreset?: SchedulePreset } = {}) {
   usePageView('page.share');
   return (
     <div className="space-y-4">
@@ -30,7 +31,7 @@ export function CalendarHubView() {
       </div>
       <ShareLinks />
       <DayLights />
-      <ScheduleExport />
+      <ScheduleExport initialPreset={initialExportPreset} />
       <CalendarFeedSettings />
       <CalendarSubscriptions />
     </div>

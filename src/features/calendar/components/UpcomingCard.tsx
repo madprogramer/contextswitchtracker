@@ -10,6 +10,7 @@ import { UpcomingTaskList } from '@/features/tasks/components/UpcomingTaskList';
 import { useUpcomingTasks } from '@/features/tasks/hooks/useUpcomingTasks';
 import { rangeLabel } from '../rangePresets';
 import { DayLight } from './DayLights';
+import { TodayExport } from './TodayExport';
 
 /** Dashboard card: quick-add, overdue + next 7 days of open tasks (tick to complete), one-click share. */
 export function UpcomingCard() {
@@ -32,6 +33,7 @@ export function UpcomingCard() {
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <DayLight day={toLocalDateString(from)} label="Today shared as" />
+          <TodayExport />
           <Button type="button" variant="ghost" onClick={() => void copyWeek()} disabled={loading}>{copied ? 'Copied' : 'Copy as text'}</Button>
           <Link href="/calendar/share#share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share schedule</Link>
         </div>

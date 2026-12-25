@@ -72,6 +72,8 @@ export const FEATURE_CATALOGUE = [
   { name: 'share.day_light.set', label: 'Share page: day light changed', category: 'Sharing', kind: 'action' },
   { name: 'share.export_ics', label: 'One-off schedule .ics download', category: 'Sharing', kind: 'action' },
   { name: 'share.export_text', label: 'One-off schedule text copied', category: 'Sharing', kind: 'action' },
+  { name: 'share.export_today_ics', label: 'Today\'s schedule .ics download', category: 'Sharing', kind: 'action' },
+  { name: 'share.export_today_text', label: 'Today\'s schedule copied as text', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.create', label: 'Personal feed created', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.rotate', label: 'Personal feed token rotated', category: 'Sharing', kind: 'action' },
 

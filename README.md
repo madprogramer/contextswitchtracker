@@ -19,6 +19,7 @@ Set goals, track progress, manage interruptions!
 
 ## Docs
 
+- [docs/USER_GUIDES.md](docs/USER_GUIDES.md) — click-by-click guides (first recipe: exporting just today's events & tasks; also in the app at **Guide** `/guide`).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
 - [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — photo/PDF attachments on tasks, events and goals: private Supabase Storage bucket + owner RLS + short-lived signed URLs, ZIP archive export with EXIF/GPS toggle, token-gated share-link attachments; migrations `20261220020000_attachments.sql` + `20261220030000_share_attachments.sql` applied, live 2026-12-20.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Migration `20261219150000_telemetry.sql` is applied and RLS-verified. User guides/training docs are planned in GitHub issue #17; operator-level aggregate analytics across users in #18.
@@ -50,6 +51,10 @@ Set goals, track progress, manage interruptions!
 Everything for broadcasting your schedule lives on the **sharing** page (Calendar → *Share / export*, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
 Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+
+### Export today (1 click)
+
+Every main page (Dashboard/Today, Calendar, Tasks, Timeline) has **Export today (.ics)** in the header. The main button downloads `cst-today-YYYY-MM-DD.ics` with today's events (`VEVENT`) + tasks placed today (start today, or due today without an earlier start) as `VTODO`, full detail with notes. The **▾** menu shows the item count and offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** (opens Share / export with the Today range preset) and a link to the in-app guide. Empty days say so instead of downloading an empty file. Interruptions are off in the one-click export (enable them in Send a schedule), goals are not included, and day boundaries use the browser's current time zone until #25 lands. Step-by-step recipe: [docs/USER_GUIDES.md](docs/USER_GUIDES.md) or **Guide → Export just today's events & tasks** (`/guide#export-today`).
 
 ### Transparency levels ("traffic lights")
 

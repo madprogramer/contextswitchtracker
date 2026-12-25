@@ -1,3 +1,15 @@
+2026-12-25 08:59 CET
+
+Ahmet: Right move to #32
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented #32 — one-click "Today" export + daily-export guide.
+- **Pure helper/tests (`src/features/calendar/todayExport.ts`, `todayExport.test.ts`):** local-day bounds via `scheduleBounds('today')`, day key/filename (`cst-today-YYYY-MM-DD.ics`), title (`Schedule YYYY-MM-DD`), browser time zone, fixed sources = events + tasks (interruptions off, undated tasks off), share/guide links. Tests cover local midnight→23:59:59.999 bounds, DST transition dates (both directions), links/sources, and shared engine output containing `VEVENT` + `VTODO` with notes and Markdown checkboxes.
+- **Reusable `TodayExport` component (`src/features/calendar/components/TodayExport.tsx`):** main button downloads today's full-detail `.ics` in one click (notes included, owner copy not redacted); split `▾` menu shows `Today · N items (date)` and offers Download `.ics`, Copy as text, Copy as Markdown, **Share today (privacy-safe)** → `/calendar/share?preset=today#export`, and guide link `/guide#export-today`. Empty day -> visible "Nothing scheduled for today yet." notice + explanatory menu line (no empty file); errors show inline notice; copy/download confirmations in a `role="status"` notice; Escape/backdrop closes menu. Counts-only telemetry `share.export_today_ics` / `share.export_today_text` (catalogue + TELEMETRY.md updated).
+- **Placement:** mounted in headers on Dashboard (`UpcomingCard`), Calendar, Tasks and Timeline (plus `Guide` link in Nav). Goals stay out of daily export (tracked separately in #9/#29). Tasks follow existing schedule placement: start today, or due today without an earlier start (documented accurately).
+- **Share page preset:** `/calendar/share?preset=today` is read by the server page and passed through `CalendarHubView` → `ScheduleExport` (`initialPreset`), so **Share today** opens with Today selected; added guide link there too.
+- **Guide:** new in-app `/guide` page (`src/app/(app)/guide/page.tsx`, anchor `#export-today`) with click-by-click options: 1-click `.ics`, copy text/Markdown, privacy-safe Share today (traffic lights, day/task lights, notes opt-in), other export paths, what "today" includes, and troubleshooting (empty day, wrong day/timezone #25, blocked download/clipboard, VTODO support). Mirrored in new `docs/USER_GUIDES.md`; README/ARCHITECTURE updated (route `/guide`, TodayExport flow, migration status unchanged).
+- **Verified:** `todayExport.test.ts` passed under both `TZ=Europe/Copenhagen` and `TZ=America/New_York`; goals order tests still pass; `npm run typecheck`, `npm run lint`, `npm run build` clean (new `/guide` route built). No schema/migration changes. Manual browser UI check pending from Ahmet before closing #32.
+
 2026-12-25 08:51 CET
 
 Ahmet: We can close for now!

@@ -92,6 +92,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `share.link.create`, `share.link.rotate`, `share.link.delete`, `share.link.preview` | Share-link lifecycle |
 | `share.day_light.set` | Day light changed on share hub |
 | `share.export_ics`, `share.export_text` | One-off send-schedule export |
+| `share.export_today_ics`, `share.export_today_text` | One-click today's schedule export (.ics download / text or Markdown copied) |
 | `share.personal_feed.create`, `share.personal_feed.rotate` | Personal feed actions |
 | `external.add`, `external.refresh`, `external.import_event`, `external.import_task` | Subscription actions |
 | `data.export_token.create`, `data.export_token.rotate` | Data export token actions |

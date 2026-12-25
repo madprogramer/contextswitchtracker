@@ -25,15 +25,16 @@ flowchart LR
 |---|---|---|
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
-| `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week |
-| `/tasks` | `TasksView` | Task lists, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
-| `/timeline` | `TimelineView` | Event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
+| `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today** (.ics/text) |
+| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
+| `/timeline` | `TimelineView` | **Export today** header action, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
-| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text" |
-| `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export, personal feed, external calendar subscriptions |
+| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today** |
+| `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export (`?preset=today#export` presets Today), personal feed, external calendar subscriptions |
 | `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; ZIP archive export with EXIF/GPS toggle; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
+| `/guide` | `GuidePage` (server page) | In-app guides; first recipe: exporting just today's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
 
@@ -114,7 +115,7 @@ Key tables:
 
 ## 5. Schedule model & shared API (`src/lib/utils/schedule.ts`)
 
-Used by the personal feed, share links, one-off export, calendar view and Upcoming card.
+Used by the personal feed, share links, one-off export, calendar view, Upcoming card and the one-click **Export today** component.
 
 ```mermaid
 flowchart TD
@@ -125,6 +126,7 @@ flowchart TD
   D -->|share link| F["applyPrivacy(items, ctx)"]
   F --> G["scheduleToICS (salted UIDs, redacted)"]
   D -->|one-off export| H["applyPrivacy"] --> I["scheduleToICS or scheduleToText"]
+  D -->|export today| T["scheduleToICS or scheduleToText (owner full detail)"]
   D -->|calendar view| J["toCalItems: day placement, durations, conflicts"]
 ```
 
@@ -193,9 +195,15 @@ flowchart LR
 
 ### One-off export ("Send a schedule")
 
-1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources.
+1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources. `?preset=today` on `/calendar/share` preselects Today (used by **Share today**).
 2. Pick a **recipient light**; day and task lights still apply via `applyPrivacy`.
 3. Download `.ics` (events `VEVENT`, tasks `VTODO`; notes only for green items when "notes" is ticked) or copy text/Markdown (editable before copying).
+
+### Export today (owner one-click, #32)
+
+- `TodayExport` (`src/features/calendar/components/TodayExport.tsx`) is mounted in the Dashboard's Upcoming card and the Calendar, Tasks and Timeline headers. Helpers live in `src/features/calendar/todayExport.ts`: local-day bounds via `scheduleBounds('today')`, filename `cst-today-YYYY-MM-DD.ics`, title `Schedule YYYY-MM-DD`, sources = events + tasks (starting/due today; interruptions and undated tasks off), browser time zone until #25.
+- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`, notes included — owner full detail, not redacted). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
+- Counts-only telemetry: `share.export_today_ics`, `share.export_today_text`. Guide: `/guide#export-today` and [USER_GUIDES.md](USER_GUIDES.md).
 
 ## 7. Feed pipeline (`/api/calendar/feed/[token]`)
 
@@ -375,7 +383,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - Persisted UID for imported external events (needs a column); two-way CalDAV sync; remaining RRULE parts.
 - Goals as VTODO with CST extensions (#9, future).
 - Commitments' time allocation still uses hour bins rather than derived event durations.
-- User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — tracked in GitHub issue #17.
+- User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — first daily-export recipe live at `/guide#export-today` + [USER_GUIDES.md](USER_GUIDES.md) (#32); broader guide set tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
 - No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`) and `reorder_goals` (`20261225010000_reorder_goals.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20).
@@ -390,10 +398,10 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Tasks feature | `src/features/tasks/*` (`scheduleFields.ts` quick-add, `api.ts` insert/completion) |
 | Timeline/metrics/heatmap | `src/features/timeline/*`, `src/features/metrics/*`, `src/features/tags/*` |
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |
-| Dashboard / export | `src/features/dashboard/*`, `src/features/export/*` |
+| Dashboard / export | `src/features/dashboard/*`, `src/features/export/*`, `src/features/calendar/components/TodayExport.tsx`, `src/features/calendar/todayExport.ts`, `src/app/(app)/guide/page.tsx` |
 | Telemetry | `src/features/telemetry/*`, `src/lib/telemetry/*` (catalogue, queue, summary), `supabase/migrations/20261219150000_telemetry.sql` |
 | Attachments | `src/features/attachments/*` (lib, image derivatives, api, hook, AttachmentSection/StagedFilesPicker/AttachmentUsageCard), `src/lib/server/{attachment-files,share-attachments,zip}.ts`, `src/app/api/calendar/share/[token]/attachments/[id]/route.ts`, `scripts/cleanup-orphan-attachments.mjs`, `supabase/migrations/{20261220020000_attachments,20261220030000_share_attachments}.sql` |
 | Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `share-attachments.ts`, `attachment-files.ts`, `zip.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |
-| Tests | `src/features/goals/order.test.ts` (`npx jiti src/features/goals/order.test.ts`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |
+| Tests | `src/features/goals/order.test.ts`, `src/features/calendar/todayExport.test.ts` (`JITI_ALIAS='{"@/":"<repo>/src/"}' npx jiti <file>`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |

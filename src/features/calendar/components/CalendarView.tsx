@@ -13,6 +13,7 @@ import { addDays, daysFrom, groupByDay, startOfWeek, toCalItems, type CalItem, t
 import { rangeLabel } from '../rangePresets';
 import { AgendaList, KIND_STYLE, WeekGrid } from './CalendarGrids';
 import { NewTaskAt } from './NewTaskAt';
+import { TodayExport } from './TodayExport';
 import { TaskQuickEdit } from './TaskQuickEdit';
 import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
@@ -145,6 +146,7 @@ export function CalendarView() {
           <p className="text-sm text-gray-500">{rangeLabel(from, to)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <TodayExport />
           <Button type="button" variant="ghost" onClick={() => void copyText()} disabled={loading}>{copied ? 'Copied' : 'Copy as text'}</Button>
           <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / export</Link>
         </div>

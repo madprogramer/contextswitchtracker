@@ -65,6 +65,7 @@ export function Nav() {
       <Link href="/interruptions">Interruptions</Link>
       <Link href="/data">Data</Link>
       <Link href="/usage">Usage</Link>
+      <Link href="/guide">Guide</Link>
       <span className="ml-auto flex items-center gap-4">
         <Link href="/calendar/share#share" className="rounded bg-black px-2 py-0.5 text-white">Share schedule</Link>
         <button onClick={signOut} className="underline">Sign out</button>

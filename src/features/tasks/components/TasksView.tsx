@@ -17,6 +17,7 @@ import { usePageView } from '@/features/telemetry/usePageView';
 import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
+import { TodayExport } from '@/features/calendar/components/TodayExport';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -320,6 +321,7 @@ export function TasksView() {
           >
             {selectMode ? 'Cancel selection' : 'Select tasks'}
           </Button>
+          <TodayExport />
           <Button type="button" variant="ghost" onClick={exportAll} disabled={visible.length === 0}>Export visible (.ics)</Button>
           <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / subscribe</Link>
         </div>

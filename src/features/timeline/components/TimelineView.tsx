@@ -20,6 +20,7 @@ import { usePageView } from '@/features/telemetry/usePageView';
 import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
+import { TodayExport } from '@/features/calendar/components/TodayExport';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -367,7 +368,8 @@ export function TimelineView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <h1 className="text-2xl font-semibold">Timeline</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TodayExport />
           <div className="flex rounded border overflow-hidden text-sm">
             <button
               type="button"
