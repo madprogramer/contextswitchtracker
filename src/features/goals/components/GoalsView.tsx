@@ -18,12 +18,22 @@ const STATUS_COLORS: Record<GoalStatus, string> = {
   carried: 'text-orange-600',
 };
 
+const DRAG_THRESHOLD_PX = 5;
+const DROP_HYSTERESIS_PX = 8;
+const AUTOSCROLL_EDGE_PX = 72;
+const AUTOSCROLL_MAX_PX = 18;
+
 type DragState = {
   id: string;
   date: string;
   pointerId: number;
   startIndex: number;
   overIndex: number;
+  startY: number;
+  clientY: number;
+  grabOffsetY: number;
+  height: number;
+  active: boolean;
 };
 
 export function GoalsView() {
@@ -67,9 +77,16 @@ export function GoalsView() {
 
   const [dragging, setDragging] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const goalsRef = useRef(goals);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const pendingFocusId = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+
+  useEffect(() => {
+    goalsRef.current = goals;
+  }, [goals]);
 
   useEffect(() => {
     const id = pendingFocusId.current;
@@ -81,65 +98,175 @@ export function GoalsView() {
     }
   }, [goals]);
 
-  function setDragState(next: DragState | null) {
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+      if (scrollRafRef.current != null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  function stopAutoScroll() {
+    if (scrollRafRef.current != null) {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+  }
+
+  /**
+   * Which slot (0..n-1) the dragged row's centre points at inside its date.
+   * Skips the dragged row and applies a small hysteresis so the indicator
+   * does not flicker when a finger hovers over a row midpoint.
+   */
+  function computeOverIndex(state: DragState): number {
+    const ids = orderedIdsForDate(goalsRef.current, state.date);
+    const center = state.clientY - state.grabOffsetY + state.height / 2;
+    let target = 0;
+    let slot = 0;
+    for (const id of ids) {
+      if (id === state.id) continue;
+      const el = rowRefs.current.get(id);
+      if (!el) {
+        slot += 1;
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      const mid = rect.top + rect.height / 2;
+      const passed =
+        slot < state.overIndex
+          ? center > mid - DROP_HYSTERESIS_PX
+          : center > mid + DROP_HYSTERESIS_PX;
+      if (passed) target += 1;
+      slot += 1;
+    }
+    return Math.max(0, Math.min(ids.length - 1, target));
+  }
+
+  function startAutoScroll() {
+    if (scrollRafRef.current != null) return;
+    const step = () => {
+      const current = dragRef.current;
+      if (!current || !current.active) {
+        scrollRafRef.current = null;
+        return;
+      }
+      const viewportHeight = window.innerHeight;
+      let dy = 0;
+      if (current.clientY < AUTOSCROLL_EDGE_PX) {
+        const ratio = (AUTOSCROLL_EDGE_PX - current.clientY) / AUTOSCROLL_EDGE_PX;
+        dy = -Math.max(2, Math.min(AUTOSCROLL_MAX_PX, Math.ceil(ratio * AUTOSCROLL_MAX_PX)));
+      } else if (current.clientY > viewportHeight - AUTOSCROLL_EDGE_PX) {
+        const ratio = (current.clientY - (viewportHeight - AUTOSCROLL_EDGE_PX)) / AUTOSCROLL_EDGE_PX;
+        dy = Math.max(2, Math.min(AUTOSCROLL_MAX_PX, Math.ceil(ratio * AUTOSCROLL_MAX_PX)));
+      }
+      if (dy !== 0) {
+        window.scrollBy(0, dy);
+        const overIndex = computeOverIndex(current);
+        if (overIndex !== current.overIndex) {
+          const next = { ...current, overIndex };
+          dragRef.current = next;
+          setDragging(next);
+        }
+      }
+      scrollRafRef.current = requestAnimationFrame(step);
+    };
+    scrollRafRef.current = requestAnimationFrame(step);
+  }
+
+  function handleDragMove(e: PointerEvent) {
+    const current = dragRef.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    const active = current.active || Math.abs(e.clientY - current.startY) > DRAG_THRESHOLD_PX;
+    const next: DragState = {
+      ...current,
+      clientY: e.clientY,
+      active,
+      overIndex: active ? computeOverIndex({ ...current, clientY: e.clientY }) : current.overIndex,
+    };
     dragRef.current = next;
-    setDragging(next);
+    if (next.active !== current.active || next.overIndex !== current.overIndex) {
+      setDragging(next);
+    }
+    if (next.active && !current.active) startAutoScroll();
+  }
+
+  function finishDrag(pointerId: number, cancelled: boolean, clientY?: number) {
+    const current = dragRef.current;
+    if (!current || current.pointerId !== pointerId) return;
+    dragRef.current = null;
+    setDragging(null);
+    stopAutoScroll();
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+    const movedEnough =
+      current.active || (clientY != null && Math.abs(clientY - current.startY) > DRAG_THRESHOLD_PX);
+    if (cancelled || !movedEnough) return;
+
+    const finalState = clientY == null ? current : { ...current, clientY };
+    const overIndex = computeOverIndex(finalState);
+    if (overIndex === current.startIndex) return;
+
+    const goal = goalsRef.current.find((g) => g.id === current.id);
+    if (!goal) return;
+    const dayCount = orderedIdsForDate(goalsRef.current, current.date).length;
+    void moveTo(goal, overIndex, dayCount);
   }
 
   function beginDrag(e: React.PointerEvent<HTMLButtonElement>, goal: Goal, index: number) {
-    if (reordering) return;
+    if (reordering || dragRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragState({
+
+    const rowEl = e.currentTarget.closest('li') ?? e.currentTarget;
+    const rect = rowEl.getBoundingClientRect();
+    const initial: DragState = {
       id: goal.id,
       date: goal.date,
       pointerId: e.pointerId,
       startIndex: index,
       overIndex: index,
-    });
-  }
+      startY: e.clientY,
+      clientY: e.clientY,
+      grabOffsetY: e.clientY - rect.top,
+      height: rect.height,
+      active: false,
+    };
+    dragRef.current = initial;
+    setDragging(initial);
 
-  function updateDrag(e: React.PointerEvent<HTMLButtonElement>) {
-    const current = dragRef.current;
-    if (!current || current.pointerId !== e.pointerId) return;
+    // Window listeners + `touch-action: none` on the handle work on iOS Safari
+    // where pointer capture can be unreliable; they also let the drag continue
+    // outside the small handle and while auto-scrolling.
+    const pointerId = e.pointerId;
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      ev.preventDefault();
+      handleDragMove(ev);
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      finishDrag(pointerId, false, ev.clientY);
+    };
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      finishDrag(pointerId, true);
+    };
+    const onBlur = () => finishDrag(pointerId, true);
 
-    const ids = orderedIdsForDate(goals, current.date);
-    let overIndex = 0;
-    for (const id of ids) {
-      if (id === current.id) continue;
-      const el = rowRefs.current.get(id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (e.clientY > rect.top + rect.height / 2) overIndex += 1;
-    }
-    overIndex = Math.max(0, Math.min(ids.length - 1, overIndex));
-    if (overIndex !== current.overIndex) {
-      setDragState({ ...current, overIndex });
-    }
-  }
-
-  function clearDrag() {
-    setDragState(null);
-  }
-
-  function endDrag(e: React.PointerEvent<HTMLButtonElement>) {
-    const current = dragRef.current;
-    if (!current || current.pointerId !== e.pointerId) return;
-    clearDrag();
-    if (current.overIndex === current.startIndex) return;
-    const goal = goals.find((g) => g.id === current.id);
-    if (!goal) return;
-    const dayCount = orderedIdsForDate(goals, current.date).length;
-    void moveTo(goal, current.overIndex, dayCount);
-  }
-
-  function cancelDrag(e: React.PointerEvent<HTMLButtonElement>) {
-    if (dragRef.current?.pointerId === e.pointerId) clearDrag();
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onBlur);
+    dragCleanupRef.current = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onBlur);
+    };
   }
 
   async function moveTo(goal: Goal, targetIndex: number, dayCount: number) {
-    const fromIndex = orderIndexForDate(goals, goal.id);
+    const fromIndex = orderIndexForDate(goalsRef.current, goal.id);
     if (fromIndex < 0 || targetIndex < 0 || targetIndex >= dayCount || targetIndex === fromIndex) return;
     pendingFocusId.current = goal.id;
     const ok = await reorderGoal(goal.id, targetIndex);
@@ -318,9 +445,9 @@ export function GoalsView() {
                 );
               }
 
-              const isDragging = dragging?.id === g.id;
+              const isDragging = dragging?.active === true && dragging.id === g.id;
               const dropEdge =
-                dragging && dragging.id !== g.id && dragging.date === g.date
+                dragging && dragging.active && dragging.id !== g.id && dragging.date === g.date
                   ? dragging.overIndex < dragging.startIndex && index === dragging.overIndex
                     ? 'before'
                     : dragging.overIndex > dragging.startIndex && index === dragging.overIndex
@@ -360,10 +487,9 @@ export function GoalsView() {
                       title="Drag to reorder (or use ↑ / ↓)"
                       disabled={reordering}
                       onPointerDown={(e) => beginDrag(e, g, index)}
-                      onPointerMove={updateDrag}
-                      onPointerUp={endDrag}
-                      onPointerCancel={cancelDrag}
-                      className="touch-none cursor-grab select-none rounded px-1 text-gray-400 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      onContextMenu={(e) => e.preventDefault()}
+                      style={{ touchAction: 'none', WebkitTouchCallout: 'none' }}
+                      className="-my-2 -ml-2 inline-flex h-11 w-11 shrink-0 touch-none cursor-grab select-none items-center justify-center rounded text-lg leading-none text-gray-400 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-40 [-webkit-touch-callout:none]"
                     >
                       ⠿
                     </button>

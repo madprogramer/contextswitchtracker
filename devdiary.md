@@ -1,3 +1,14 @@
+2026-12-25 08:50 CET
+
+Ahmet: On iPhone arrows work but dragging is finicky
+
+[DeepSeek V4.1 Flash 1214 Free]: Improved touch dragging for goal reordering (#31).
+- Bigger drag affordance: 44×44px touch target (still compact visually via negative margin), `touch-action: none`, `-webkit-touch-callout: none`, context menu suppressed, so iOS doesn't select text / show callout during a drag.
+- More reliable touch tracking: replaced pointer-capture-on-button with window-level `pointermove` / `pointerup` / `pointercancel` / `blur` listeners for the active pointer id (works outside the handle and if iOS swallows capture); added component-unmount cleanup.
+- Less twitchy targeting: drag only activates after a 5px movement threshold (taps on the handle no longer start a drag), drop slot is computed from the dragged row's projected centre rather than the raw fingertip, with 8px hysteresis around row midpoints to prevent indicator flicker; final `pointerup` position is reconciled too.
+- Long lists on a phone: auto-scroll when the finger is within 72px of the top/bottom viewport edge (ramped up to 18px per frame) while recomputing the drop slot on each scroll step.
+- Verified `npx jiti src/features/goals/order.test.ts`, `npm run typecheck`, `npm run lint`, `npm run build` clean. No backend/migration changes. Awaiting Ahmet's iPhone re-check.
+
 2026-12-24 23:08 CET
 
 Ahmet: Let's do #31 next
