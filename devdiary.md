@@ -1,3 +1,9 @@
+2026-12-25 08:51 CET
+
+Ahmet: We can close for now!
+
+[DeepSeek V4.1 Flash 1214 Free]: Closed GitHub issue #31 after Ahmet's iPhone check (arrows work; improved touch drag acceptable for now) and ticked its checkbox in epic #28. Implementation commits: `d6eb7e5` (feature + `reorder_goals` migration), `38142f1` (touch-drag improvements). Next planned quick win: #32 daily export workflow + guide.
+
 2026-12-25 08:50 CET
 
 Ahmet: On iPhone arrows work but dragging is finicky
