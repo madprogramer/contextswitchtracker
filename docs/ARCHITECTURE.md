@@ -126,7 +126,7 @@ flowchart TD
   D -->|share link| F["applyPrivacy(items, ctx)"]
   F --> G["scheduleToICS (salted UIDs, redacted)"]
   D -->|one-off export| H["applyPrivacy"] --> I["scheduleToICS or scheduleToText"]
-  D -->|export today| T["scheduleToICS or scheduleToText (owner full detail)"]
+  D -->|export today| P["todayExportItems: applyPrivacy (export × day × task lights)"] --> T["scheduleToICS or scheduleToText"]
   D -->|calendar view| J["toCalItems: day placement, durations, conflicts"]
 ```
 
@@ -202,7 +202,8 @@ flowchart LR
 ### Export today (owner one-click, #32)
 
 - `TodayExport` (`src/features/calendar/components/TodayExport.tsx`) is mounted in the Dashboard's Upcoming card and the Calendar, Tasks and Timeline headers. Helpers live in `src/features/calendar/todayExport.ts`: local-day bounds via `scheduleBounds('today')`, filename `cst-today-YYYY-MM-DD.ics`, title `Schedule YYYY-MM-DD`, sources = events + tasks (starting/due today; interruptions and undated tasks off), browser time zone until #25.
-- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`, notes included — owner full detail, not redacted). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
+- **Traffic lights**: a `TrafficLight` picker sits inline before the button (default `full`/green; yellow = title only, red = `Busy` blocks). `todayExportItems` runs `applyPrivacy` with export light × today's day light (`useDayPrivacy(day, day)`) × task light — least transparent wins; notes survive only at full, red items get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, yellow `CLASS:CONFIDENTIAL`. If the day light fails to load, export is blocked fail-closed with a visible notice. The `▾` menu shows the effective day light and the same picker.
+- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`; notes included only when effective light is full). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
 - Counts-only telemetry: `share.export_today_ics`, `share.export_today_text`. Guide: `/guide#export-today` and [USER_GUIDES.md](USER_GUIDES.md).
 
 ## 7. Feed pipeline (`/api/calendar/feed/[token]`)

@@ -1,3 +1,12 @@
+2026-12-25 10:15 CET
+
+Ahmet: Export today button is missing traffic lights please fix
+
+[DeepSeek V4.1 Flash 1214 Free]: Added traffic lights to the one-click Today export (#32 follow-up).
+- `TodayExport` now has an inline `TrafficLight` picker next to **Export today (.ics)** (default green/full; yellow = titles only; red = `Busy` blocks) and the same picker + effective day-light summary in the **▾** menu. Menu text/notice reflect the chosen light.
+- Exports now pass through `todayExportItems` = `applyPrivacy` with export light × today's day light (`useDayPrivacy(day, day)`) × task light (least transparent wins); notes only survive at full, yellow adds `CLASS:CONFIDENTIAL`, red adds `CLASS:PRIVATE`/`TRANSP:OPAQUE`/`Busy`. If today's day light fails to load, export buttons/menu are disabled fail-closed with a visible notice.
+- Tests extended in `src/features/calendar/todayExport.test.ts` for green/yellow/red export lights, day-light cap, another-day light ignored, red day cap, and task light; docs updated in `README.md`, `docs/USER_GUIDES.md`, `docs/ARCHITECTURE.md`, and `/guide#export-today`. Verified under `TZ=Europe/Copenhagen` and `TZ=America/New_York`, plus `npm run typecheck`, `npm run lint`, `npm run build`. No schema changes.
+
 2026-12-25 08:59 CET
 
 Ahmet: Right move to #32

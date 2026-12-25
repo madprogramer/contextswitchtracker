@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
-import { scheduleToICS, scheduleToText } from '@/lib/utils/schedule';
+import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { track } from '@/lib/telemetry/client';
+import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
 import {
   EXPORT_TODAY_GUIDE_HREF,
@@ -14,14 +16,18 @@ import {
   todayExportBounds,
   todayExportDay,
   todayExportFilename,
+  todayExportItems,
   todayExportTimeZone,
   todayExportTitle,
 } from '../todayExport';
 
+const levelLabel = (level: PrivacyLevel) => PRIVACY_LEVELS.find((l) => l.value === level)?.label ?? level;
+
 /**
  * One-click owner export of today's events + tasks (#32): .ics download on the
  * main button; dropdown for text/Markdown copy, privacy-safe Share today and
- * the how-to guide. Full detail (notes included), unlike share links.
+ * the how-to guide. The traffic lights cap what the export shows: export light
+ * × today's day light × each task's light (least transparent wins).
  */
 export function TodayExport() {
   const now = useMemo(() => new Date(), []);
@@ -30,7 +36,14 @@ export function TodayExport() {
   const filename = useMemo(() => todayExportFilename(now), [now]);
   const title = useMemo(() => todayExportTitle(now), [now]);
   const timeZone = useMemo(() => todayExportTimeZone(), []);
-  const { items, loading, error } = useSchedule(bounds.from, bounds.to, TODAY_EXPORT_SOURCES);
+  const [level, setLevel] = useState<PrivacyLevel>('full');
+  const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(day, day);
+  const { items: rawItems, loading, error } = useSchedule(bounds.from, bounds.to, TODAY_EXPORT_SOURCES);
+  const items = useMemo(
+    () => todayExportItems(rawItems, level, dayLevels, timeZone),
+    [rawItems, level, dayLevels, timeZone],
+  );
+  const dayLight = dayLevels.get(day) ?? 'full';
 
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,14 +61,19 @@ export function TodayExport() {
     noticeTimer.current = setTimeout(() => setNotice(null), 3500);
   }
 
-  function emptyMessage(): boolean {
-    if (loading) return true;
+  function unavailable(): boolean {
+    if (loading || lightsLoading) return true;
+    if (lightsError) {
+      setOpen(true);
+      showNotice("Couldn't load today's traffic light — export blocked.");
+      return true;
+    }
     if (error) {
       setOpen(true);
       showNotice("Couldn't load today's schedule.");
       return true;
     }
-    if (items.length === 0) {
+    if (rawItems.length === 0) {
       setOpen(true);
       showNotice('Nothing scheduled for today yet.');
       return true;
@@ -64,16 +82,16 @@ export function TodayExport() {
   }
 
   function downloadIcs() {
-    if (emptyMessage()) return;
+    if (unavailable()) return;
     const ics = scheduleToICS(items, { name: title, includeNotes: true, timeZone });
     downloadICS(filename, ics);
     track('share.export_today_ics');
     setOpen(false);
-    showNotice('Downloaded today\'s .ics.');
+    showNotice(`Downloaded today's .ics (${levelLabel(level)}).`);
   }
 
   async function copyText(format: 'text' | 'markdown') {
-    if (emptyMessage()) return;
+    if (unavailable()) return;
     const text = scheduleToText(items, { format, title, includeNotes: true });
     try {
       await navigator.clipboard.writeText(text);
@@ -86,21 +104,32 @@ export function TodayExport() {
     }
   }
 
-  const countLabel = loading ? '…' : `${items.length} item${items.length === 1 ? '' : 's'}`;
+  const countLabel = loading ? '…' : `${rawItems.length} item${rawItems.length === 1 ? '' : 's'}`;
+  const blocked = loading || lightsLoading || !!error || !!lightsError;
+  const detailNote =
+    level === 'full'
+      ? `notes included${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
+      : `notes hidden (${levelLabel(level).toLowerCase()})`;
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
+      <TrafficLight
+        value={level}
+        onChange={(next) => { setLevel(next); setOpen(false); }}
+        label="Export today light"
+        showText
+      />
       <span className="relative inline-flex items-center gap-1">
         <Button
           type="button"
           onClick={downloadIcs}
-          disabled={loading || !!error}
+          disabled={blocked}
           title={
-            error
+            error || lightsError
               ? "Couldn't load today's schedule"
-              : loading
+              : loading || lightsLoading
                 ? 'Loading today…'
-                : `Download today's events and tasks as .ics (${countLabel}, notes included)`
+                : `Download today's events and tasks as .ics (${countLabel}, ${levelLabel(level)}: ${detailNote}; day and task lights also apply)`
           }
         >
           Export today (.ics)
@@ -134,10 +163,23 @@ export function TodayExport() {
               className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-1 rounded border bg-white p-2 text-left shadow-lg"
             >
               <p className="px-1 pb-1 text-xs text-gray-500">
-                Today · {countLabel} ({day}) — your full detail, notes included
+                Today · {countLabel} ({day}) — {levelLabel(level)} light: {detailNote}
               </p>
+              <div className="flex flex-wrap items-center gap-1 rounded bg-gray-50 px-2 py-1 text-xs text-gray-600">
+                <span>Export light</span>
+                <TrafficLight
+                  value={level}
+                  onChange={(next) => { setLevel(next); setOpen(false); }}
+                  label="Today export light"
+                  showText
+                />
+                <span className="w-full text-[11px] text-gray-500">
+                  Today&apos;s day light: {levelLabel(dayLight)}. Day and task lights also apply — least transparent wins.
+                </span>
+              </div>
+              {lightsError && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s traffic light.</p>}
               {error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s schedule.</p>}
-              {!loading && !error && items.length === 0 && (
+              {!loading && !lightsLoading && !error && !lightsError && rawItems.length === 0 && (
                 <p className="px-1 text-xs text-gray-600">
                   Nothing scheduled today — events and tasks starting or due today will appear here.
                 </p>
@@ -146,7 +188,7 @@ export function TodayExport() {
                 type="button"
                 role="menuitem"
                 onClick={downloadIcs}
-                disabled={loading || !!error}
+                disabled={blocked}
                 className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
               >
                 Download today&apos;s .ics (events + tasks)
@@ -155,7 +197,7 @@ export function TodayExport() {
                 type="button"
                 role="menuitem"
                 onClick={() => void copyText('text')}
-                disabled={loading || !!error}
+                disabled={blocked}
                 className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
               >
                 Copy today as text
@@ -164,7 +206,7 @@ export function TodayExport() {
                 type="button"
                 role="menuitem"
                 onClick={() => void copyText('markdown')}
-                disabled={loading || !!error}
+                disabled={blocked}
                 className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
               >
                 Copy today as Markdown

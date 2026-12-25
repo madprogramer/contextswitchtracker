@@ -6,10 +6,11 @@ import {
   todayExportBounds,
   todayExportDay,
   todayExportFilename,
+  todayExportItems,
   todayExportTimeZone,
   todayExportTitle,
 } from './todayExport';
-import { scheduleToICS, scheduleToText, type ScheduleItem } from '@/lib/utils/schedule';
+import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type ScheduleItem } from '@/lib/utils/schedule';
 
 // Local-day bounds: midnight to 23:59:59.999 on the same calendar date.
 const noon = new Date(2026, 11, 25, 12, 0, 0);
@@ -104,4 +105,70 @@ const markdown = scheduleToText(sample, {
 });
 assert.match(markdown, /- \[ \] .*Send report/);
 
+
+// Traffic lights: export light × today's day light × task light (least transparent wins).
+assert.ok(PRIVACY_LEVELS.length === 3);
+const day = todayExportDay(noon);
+const withTaskLight: ScheduleItem[] = [
+  ...sample,
+  {
+    kind: 'task', id: 't2', uid: 'cst-task-t2@contextswitchtracker', title: 'Private errand', notes: 'Secret note',
+    dtstart: null, due: new Date(from.getTime() + 15 * 60 * 60 * 1000).toISOString(),
+    priority: null, status: 'NEEDS-ACTION', percentComplete: 0, completedAt: null, sequence: 0, privacy: 'busy',
+  },
+];
+
+// Default green with all-green day/tasks keeps full detail.
+const green = todayExportItems(withTaskLight, 'full', new Map(), todayExportTimeZone());
+assert.equal(green[0].title, 'Morning review');
+assert.equal(green[0].notes, 'Check inbox');
+assert.equal(green[1].notes, 'Attach numbers');
+assert.equal(green[2].title, 'Busy');
+assert.equal(green[2].notes, null);
+
+// Yellow export light: titles kept, notes gone.
+const yellow = todayExportItems(withTaskLight, 'partial', new Map(), todayExportTimeZone());
+assert.equal(yellow[0].title, 'Morning review');
+assert.equal(yellow[0].notes, null);
+assert.equal(yellow[1].title, 'Send report');
+assert.equal(yellow[1].notes, null);
+const yellowIcs = scheduleToICS(yellow, { name: todayExportTitle(noon), includeNotes: true, timeZone: todayExportTimeZone() });
+assert.match(yellowIcs, /CLASS:CONFIDENTIAL/);
+assert.doesNotMatch(yellowIcs, /DESCRIPTION:Check inbox/);
+const yellowText = scheduleToText(yellow, { format: 'text', title: todayExportTitle(noon), includeNotes: true });
+assert.match(yellowText, /Morning review/);
+assert.doesNotMatch(yellowText, /Check inbox/);
+
+// Red export light: Busy blocks only, class private + opaque.
+const red = todayExportItems(withTaskLight, 'busy', new Map(), todayExportTimeZone());
+assert.equal(red[0].title, 'Busy');
+assert.equal(red[0].notes, null);
+assert.equal(red[1].title, 'Busy');
+const redIcs = scheduleToICS(red, { name: todayExportTitle(noon), includeNotes: true, timeZone: todayExportTimeZone() });
+assert.match(redIcs, /CLASS:PRIVATE/);
+assert.match(redIcs, /TRANSP:OPAQUE/);
+assert.doesNotMatch(redIcs, /SUMMARY:Morning review/);
+
+// Green export light still capped by today's yellow day light.
+const dayCap = todayExportItems(withTaskLight, 'full', new Map([[day, 'partial']]), todayExportTimeZone());
+assert.equal(dayCap[0].title, 'Morning review');
+assert.equal(dayCap[0].notes, null);
+assert.equal(dayCap[1].notes, null);
+assert.equal(dayCap[2].title, 'Busy');
+
+// A different day's light does not affect today's export.
+const otherDay = todayExportItems(withTaskLight, 'full', new Map([['2026-12-24', 'busy']]), todayExportTimeZone());
+assert.equal(otherDay[0].title, 'Morning review');
+assert.equal(otherDay[0].notes, 'Check inbox');
+assert.equal(otherDay[2].title, 'Busy');
+
+// Red day light caps everything, including green export and green tasks.
+const redDay = todayExportItems(withTaskLight, 'full', new Map([[day, 'busy']]), todayExportTimeZone());
+assert.equal(redDay[0].title, 'Busy');
+assert.equal(redDay[1].title, 'Busy');
+
+// Local-day bounds and list of sources unchanged by lights.
+assert.equal(TODAY_EXPORT_SOURCES.interruptions, false);
+
 console.log('today export helper tests: all passed');
+

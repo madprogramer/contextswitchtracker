@@ -26,11 +26,12 @@ export default function GuidePage() {
               On <Link href="/" className="underline">Today</Link>,{' '}
               <Link href="/calendar" className="underline">Calendar</Link>,{' '}
               <Link href="/tasks" className="underline">Tasks</Link> or{' '}
-              <Link href="/timeline" className="underline">Timeline</Link>, find{' '}
-              <strong>Export today (.ics)</strong> in the header.
+              <Link href="/timeline" className="underline">Timeline</Link>, find the <strong>traffic light</strong>{' '}
+              next to <strong>Export today (.ics)</strong> in the header. Pick how much detail to export: green = full
+              (title + notes, default), yellow = title only (no notes), red = <code>Busy</code> blocks only.
             </li>
             <li>
-              Click it. Your browser downloads <code>cst-today-YYYY-MM-DD.ics</code>.
+              Click <strong>Export today (.ics)</strong>. Your browser downloads <code>cst-today-YYYY-MM-DD.ics</code>.
             </li>
             <li>
               Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar
@@ -38,7 +39,10 @@ export default function GuidePage() {
             </li>
           </ol>
           <p className="text-xs text-gray-500">
-            This is <strong>your own full-detail copy</strong> (notes included), not a privacy-redacted share.
+            Today&apos;s <strong>day light</strong> and each <strong>task light</strong> still apply on top of your
+            choice — the least transparent light wins (a green export light still turns a yellow day&apos;s items into
+            titles-only; the ▾ menu shows today&apos;s day light). If today&apos;s day light cannot be loaded, export
+            is blocked rather than leaking detail.
           </p>
         </section>
 
@@ -46,13 +50,17 @@ export default function GuidePage() {
           <h3 className="font-medium">Option 2 — Copy today as text or Markdown</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             <li>
-              Click the <strong>▾</strong> next to <strong>Export today (.ics)</strong>.
+              Pick the <strong>traffic light</strong> next to <strong>Export today (.ics)</strong> (or inside the{' '}
+              <strong>▾</strong> menu).
             </li>
             <li>
-              Choose <strong>Copy today as text</strong> (for chat/e-mail) or <strong>Copy today as Markdown</strong>{' '}
-              (for notes/tickets).
+              Click the <strong>▾</strong> and choose <strong>Copy today as text</strong> (for chat/e-mail) or{' '}
+              <strong>Copy today as Markdown</strong> (for notes/tickets).
             </li>
-            <li>Paste into your message. The menu shows how many items are included before you copy.</li>
+            <li>
+              Paste into your message. The menu shows how many items are included and today&apos;s day light before you
+              copy; redaction rules are the same as for the .ics download.
+            </li>
           </ol>
         </section>
 
@@ -76,8 +84,10 @@ export default function GuidePage() {
             </li>
           </ol>
           <p className="text-xs text-gray-500">
-            For a link people can subscribe to, use <strong>Share links</strong> on the same page (redacted live
-            feed). The <strong>Personal feed</strong> is full detail and only for your own devices.
+            This is the same traffic-light model as Export today; use it when you want the extra options (sources,
+            range, notes toggle, editable text) or a share link. For a link people can subscribe to, use{' '}
+            <strong>Share links</strong> on the same page (redacted live feed). The <strong>Personal feed</strong> is
+            full detail and only for your own devices.
           </p>
         </section>
 
@@ -141,6 +151,11 @@ export default function GuidePage() {
             <li>
               <strong>Download doesn&apos;t start:</strong> allow downloads for this site, or use{' '}
               <strong>Copy today as text</strong> from the ▾ menu instead.
+            </li>
+            <li>
+              <strong>Export is greyed out with a traffic-light error:</strong> the day light couldn&apos;t be loaded,
+              so export is blocked to avoid showing more than allowed. Reload the page; if it persists, check the
+              privacy migration (<code>supabase db push</code>).
             </li>
             <li>
               <strong>Calendar app ignores the file:</strong> make sure you import the downloaded{' '}

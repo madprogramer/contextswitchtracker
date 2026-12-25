@@ -8,17 +8,20 @@ Use this when you want today's schedule in a calendar app, an email, or a chat m
 
 ### Option 1 — Download today as an `.ics` file (1 click)
 
-1. On **Today** (`/`), **Calendar** (`/calendar`), **Tasks** (`/tasks`) or **Timeline** (`/timeline`), find **Export today (.ics)** in the header.
-2. Click it. Your browser downloads `cst-today-YYYY-MM-DD.ics`.
+1. On **Today** (`/`), **Calendar** (`/calendar`), **Tasks** (`/tasks`) or **Timeline** (`/timeline`), find the **traffic light** next to **Export today (.ics)** in the header. Pick how much detail to export:
+   - green = full (title + notes, the default),
+   - yellow = title only (no notes),
+   - red = `Busy` blocks only.
+2. Click **Export today (.ics)**. Your browser downloads `cst-today-YYYY-MM-DD.ics`.
 3. Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar invite. Events are included as `VEVENT` blocks and tasks as `VTODO` to-dos.
 
-This is **your own full-detail copy** (notes included), not a privacy-redacted share.
+Today's **day light** and each **task light** still apply on top of your choice — the least transparent light wins. For example, a green export light still turns a yellow day's items into titles-only (the `▾` menu shows today's day light). If today's day light cannot be loaded, export is blocked rather than leaking detail.
 
 ### Option 2 — Copy today as text or Markdown
 
-1. Click the **▾** next to **Export today (.ics)**.
-2. Choose **Copy today as text** (for chat/e-mail) or **Copy today as Markdown** (for notes/tickets).
-3. Paste into your message. The menu shows how many items are included before you copy.
+1. Pick the **traffic light** next to **Export today (.ics)** (or inside the **▾** menu).
+2. Click the **▾** and choose **Copy today as text** (for chat/e-mail) or **Copy today as Markdown** (for notes/tickets).
+3. Paste into your message. The menu shows how many items are included and today's day light before you copy; redaction rules are the same as for the `.ics` download.
 
 ### Option 3 — Share today with someone (privacy-safe)
 
@@ -26,6 +29,8 @@ This is **your own full-detail copy** (notes included), not a privacy-redacted s
 2. The **Send a schedule** range is preset to **Today**. Pick the recipient's transparency (green = title + notes, yellow = title only, red = busy).
 3. Day lights and per-task lights still apply — the least transparent one wins. Notes are excluded from shared exports unless you tick **Notes**.
 4. Click **Download .ics** or **Copy text** to send it yourself.
+
+This is the same traffic-light model as Export today; use it when you want the extra options (sources, range, notes toggle, editable text) or a share link.
 
 For a link people can subscribe to, use **Share links** on the same page (redacted live feed). The **Personal feed** is full detail and only for your own devices.
 
@@ -48,4 +53,5 @@ For a link people can subscribe to, use **Share links** on the same page (redact
 - **"Nothing scheduled for today yet":** there are no events or tasks starting/due today. Add one, or check that the task has a start/due date.
 - **Wrong day or time:** day boundaries use your browser's current time zone. The owner time-zone setting is planned in GitHub issue #25; for now check your device clock/time zone.
 - **Download doesn't start:** allow downloads for this site, or use **Copy today as text** from the ▾ menu instead.
+- **Export is greyed out with a traffic-light error:** the day light couldn't be loaded, so the export is blocked to avoid showing more than allowed. Reload the page; if it persists, check the privacy migration (`supabase db push`).
 - **Calendar app ignores the file:** make sure you import the downloaded `.ics` file rather than opening it in a text editor; tasks appear as to-dos in apps that support `VTODO` (Apple Reminders, Nextcloud Tasks, Thunderbird, etc.).

@@ -1,4 +1,5 @@
 import { toLocalDateString } from '@/lib/utils/date';
+import { applyPrivacy, type PrivacyLevel, type ScheduleItem } from '@/lib/utils/schedule';
 import { scheduleBounds } from './rangePresets';
 
 /**
@@ -34,4 +35,17 @@ export function todayExportTitle(now: Date = new Date()): string {
 
 export function todayExportTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/**
+ * Apply the export traffic light × today's day light × each task's light
+ * (least transparent wins), same privacy rules as shared exports (#32).
+ */
+export function todayExportItems(
+  items: ScheduleItem[],
+  level: PrivacyLevel,
+  dayLevels: Map<string, PrivacyLevel>,
+  timeZone: string,
+): ScheduleItem[] {
+  return applyPrivacy(items, { linkLevel: level, dayLevels, timeZone });
 }
