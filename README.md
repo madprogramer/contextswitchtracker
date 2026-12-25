@@ -50,33 +50,39 @@ Set goals, track progress, manage interruptions!
 
 Everything for broadcasting your schedule lives on the **sharing** page (Calendar → *Share / export*, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
-Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights) and `20261225110000_sharing_preferences.sql` (`user_settings.display_name` / `merge_window_minutes`). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+
+### Sharing identity & privacy
+
+The **Sharing identity & privacy** section on `/calendar/share` saves per-user preferences in `user_settings` (not cookies; owner RLS):
+- **Your name in shared exports** (`display_name`, default empty -> login email local-part, else `Me`): every shared/exported title is prefixed as `Ahmet: …` at all traffic lights. Share links and one-off/Today exports apply it; the owner's personal feed is untouched.
+- **Merge close events at yellow/red** (`merge_window_minutes`, slider 15–60, default 30): consecutive same-day events whose starts are within the window are merged into one block at yellow/red (`Ahmet: Title A + Title B` at yellow, `Ahmet: Busy` at red). Green never merges; tasks/interruptions don't merge.
 
 ### Export today (1 click)
 
-Every main page (Dashboard/Today, Calendar, Tasks, Timeline) has a **traffic light + Export today (.ics)** in the header. The traffic light picks the export transparency (green/full = title + notes, yellow/partial = title only, red/busy = `Busy` blocks); today's **day light** and each **task light** still apply — the least transparent wins. Green is the default. The main button downloads `cst-today-YYYY-MM-DD.ics` with today's events (`VEVENT`) + tasks placed today (start today, or due today without an earlier start) as `VTODO`. The **▾** menu shows the item count, effective day light, the same light picker, and offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** (opens Share / export with the Today range preset) and a link to the in-app guide. If today's day light cannot be loaded, export is blocked (fail closed). Empty days say so instead of downloading an empty file. Interruptions are off in the one-click export (enable them in Send a schedule), goals are not included, and day boundaries use the browser's current time zone until #25 lands. Step-by-step recipe: [docs/USER_GUIDES.md](docs/USER_GUIDES.md) or **Guide → Export just today's events & tasks** (`/guide#export-today`).
+Every main page (Dashboard/Today, Calendar, Tasks, Timeline) has a **traffic light + Export today (.ics)** in the header. The traffic light picks the export transparency (green/full = prefixed title + notes with very long descriptions shortened, yellow/partial = shortened title + description excerpt, red/busy = `Busy` blocks); today's **day light** and each **task light** still apply — the least transparent wins. Green is the default. The main button downloads `cst-today-YYYY-MM-DD.ics` with today's events (`VEVENT`) + tasks placed today (start today, or due today without an earlier start) as `VTODO`. The **▾** menu shows the item count, effective day light, the same light picker, and offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** (opens Share / export with the Today range preset) and a link to the in-app guide. If today's day light or sharing preferences cannot be loaded, export is blocked (fail closed). Empty days say so instead of downloading an empty file. Interruptions are off in the one-click export (enable them in Send a schedule), goals are not included, and day boundaries use the browser's current time zone until #25 lands. Step-by-step recipe: [docs/USER_GUIDES.md](docs/USER_GUIDES.md) or **Guide → Export just today's events & tasks** (`/guide#export-today`).
 
 ### Transparency levels ("traffic lights")
 
 | Light | Level | Recipient sees |
 |---|---|---|
-| green | `full` | title + notes |
-| yellow | `partial` | title only (no notes, no source links) |
-| red | `busy` | a "Busy" block only (`CLASS:PRIVATE`, `TRANSP:OPAQUE`); interruptions are not labelled as such |
+| green | `full` | `Name: title` + notes (descriptions over 30 words cut to 25 + `…`); task metadata kept |
+| yellow | `partial` | `Name: shortened title` (over 10 words cut to 8 + `…`) + description excerpt (25 of 30+ words + `…`); close events merged; task completion/priority/progress/sequence/source/attachments stripped |
+| red | `busy` | `Name: Busy` block only (`CLASS:PRIVATE`, `TRANSP:OPAQUE`), close events merged into one block; interruptions are not labelled as such; task metadata stripped |
 
 Lights can be set on three things; every item is shown at the **least transparent** of them:
 1. **Share link** - per person/calendar (there is no contact system yet, so one link = one audience). New links start **red**.
 2. **Day** - Calendar → *Day lights* (next 14 days + any other date) or *Today shared as* on the Dashboard. Applies to that day's events, interruptions and dated tasks, in the owner's time zone (captured from the browser when a link is created/edited).
 3. **Task** - the light on each task row (Tasks page). Undated tasks only use the link + task light.
 
-Example: link green × day green × task yellow → title only. Link green × day red → Busy.
+Example: link green × day green × task yellow → shortened title + description excerpt (task metadata stripped). Link green × day red → `Name: Busy`.
 
 ### Share links (for other people)
 - Calendar → *Share links*: name it after who it's for, pick a light, choose tasks/events/interruptions (interruptions off by default), then **Copy URL** / **Copy webcal://**.
 - **Attachments on share links** follow fully transparent (green) items only (share link light × day light × task light = full); yellow/red items get no links and direct attachment URLs return `404`. Each link has an **Include photo metadata (EXIF/GPS)** checkbox, **off by default** (photos are stripped server-side with `sharp`; PDFs unchanged). Shared attachments appear as `ATTACH` entries in the ICS (`/api/calendar/share/<token>/attachments/<id>`), re-checked on every download so disabling/rotating the link or redacting the item cuts access immediately. Personal feeds and one-off exports never include attachments.
 - **Preview what they see** renders the next 7 days exactly as that link will publish them.
 - Endpoint: `/api/calendar/share/[token]` (same window, UTC, ETag, rate limits as the personal feed). UIDs are salted per link, so they reveal neither internal ids nor the item kind, and two recipients can't match items across links. The calendar is named "Shared schedule" (your link names stay private).
-- The route **fails closed**: if lights can't be loaded it returns `503` rather than an unredacted calendar.
+- The route **fails closed**: if lights or sharing preferences can't be loaded it returns `503` rather than an unredacted calendar.
 
 > **Warning - links are bearer secrets.**
 > - Anyone who has a link (e.g. it gets forwarded) sees what that link allows.
@@ -88,14 +94,14 @@ Example: link green × day green × task yellow → title only. Link green × da
 ### Send a schedule (one-off export)
 - Pick a range (Today, Tomorrow, Next 7 days, This/Next week, Custom), sources, and a **transparency light for this recipient** (day and task lights still apply).
 - **Download .ics** (events as `VEVENT`, tasks as `VTODO`) or **Copy text** (plain/Markdown grouped by day, editable before copying).
-- Notes are only included for green items and only if **Notes** is ticked.
+- **Descriptions** (long ones shortened; yellow items show a short excerpt; red items none) are only included if **Descriptions** is ticked.
 - The Dashboard's **Upcoming tasks** card copies the next 7 days in one click (your own view, unredacted).
 
 ### Single-item export
 - Timeline events and interruptions have **export .ics** buttons; tasks have **export .ics** (`VTODO`). These are full detail, for you.
 
 ### Personal feed (full detail, only for you)
-Calendar → *Your personal feed*: subscribe your own devices. It **ignores traffic lights** and includes notes - do not give it to anyone; use share links instead.
+Calendar → *Your personal feed*: subscribe your own devices. It **ignores traffic lights, the owner prefix, and event merging** and includes full notes - do not give it to anyone; use share links instead.
 - **Copy URL** (Google Calendar → *Other calendars → From URL*) or **Copy webcal://** / **Open in calendar app** (Apple Calendar, Outlook, Thunderbird).
 - **Rotate token (revoke)** invalidates the old URL (same caveats as share links).
 

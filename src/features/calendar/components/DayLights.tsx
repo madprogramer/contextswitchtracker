@@ -29,7 +29,7 @@ export function DayLights() {
       <div>
         <h2 className="font-medium">Day lights</h2>
         <p className="text-xs text-gray-500">
-          Set how transparent a whole day is for everyone you share with (green = full, yellow = titles only, red = busy only).
+          Set how transparent a whole day is for everyone you share with (green = full, yellow = shortened titles + excerpts, red = busy only).
           A link set to green still shows a red day as busy. Your personal feed is not affected.
         </p>
       </div>

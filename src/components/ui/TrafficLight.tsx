@@ -19,8 +19,10 @@ type Props = {
 };
 
 /**
- * Transparency picker: green = full (title + notes), yellow = partial (title
- * only), red = busy (only a "Busy" block). Read-only when `onChange` is omitted.
+ * Transparency picker: green = full (prefixed title + notes, long descriptions
+ * shortened), yellow = partial (shortened title + description excerpt, close
+ * events merged), red = busy (prefixed "Busy" block only). Read-only when
+ * `onChange` is omitted.
  */
 export function TrafficLight({ value, onChange, label, size = 'sm', disabled, showText }: Props) {
   const dot = size === 'sm' ? 'h-3 w-3' : 'h-4 w-4';

@@ -94,6 +94,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `share.export_ics`, `share.export_text` | One-off send-schedule export |
 | `share.export_today_ics`, `share.export_today_text` | One-click today's schedule export (.ics download / text or Markdown copied) |
 | `share.personal_feed.create`, `share.personal_feed.rotate` | Personal feed actions |
+| `share.preferences_save` | Sharing display name / merge-window preferences saved |
 | `external.add`, `external.refresh`, `external.import_event`, `external.import_task` | Subscription actions |
 | `data.export_token.create`, `data.export_token.rotate` | Data export token actions |
 | `data.json_preview` | Opening the JSON export URL from the app |

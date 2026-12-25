@@ -301,7 +301,7 @@ export function TasksView() {
           <h1 className="text-2xl font-semibold">Tasks</h1>
           <p className="text-sm text-gray-500">
             Mini todos captured from events or added here. CalDAV/VTODO-shaped: UID, status, priority, due date, and lists map to standard fields.
-            The traffic light on each task caps what share links show (green = full, yellow = title only, red = busy).
+            The traffic light on each task caps what share links show (green = full, yellow = shortened title + excerpt with task metadata stripped, red = busy).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

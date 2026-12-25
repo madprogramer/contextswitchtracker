@@ -76,6 +76,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'share.export_today_text', label: 'Today\'s schedule copied as text', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.create', label: 'Personal feed created', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.rotate', label: 'Personal feed token rotated', category: 'Sharing', kind: 'action' },
+  { name: 'share.preferences_save', label: 'Sharing preferences saved', category: 'Sharing', kind: 'action' },
 
   // External calendars
   { name: 'external.add', label: 'External calendar added', category: 'External calendars', kind: 'action' },

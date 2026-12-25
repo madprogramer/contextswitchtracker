@@ -5,6 +5,7 @@ import { CalendarFeedSettings } from './CalendarFeedSettings';
 import { CalendarSubscriptions } from './CalendarSubscriptions';
 import { DayLights } from './DayLights';
 import { ScheduleExport } from './ScheduleExport';
+import { SharingPreferences } from './SharingPreferences';
 import { ShareLinks } from './ShareLinks';
 import { usePageView } from '@/features/telemetry/usePageView';
 import type { SchedulePreset } from '../rangePresets';
@@ -22,6 +23,7 @@ export function CalendarHubView({ initialExportPreset }: { initialExportPreset?:
         </p>
         <nav className="mt-1 flex flex-wrap gap-3 text-xs">
           <Link className="underline font-medium" href="/calendar">← Calendar view</Link>
+          <a className="underline" href="#preferences">Sharing preferences</a>
           <a className="underline" href="#share">Share links</a>
           <a className="underline" href="#days">Day lights</a>
           <a className="underline" href="#export">Send a schedule</a>
@@ -29,6 +31,7 @@ export function CalendarHubView({ initialExportPreset }: { initialExportPreset?:
           <a className="underline" href="#external">External calendars</a>
         </nav>
       </div>
+      <SharingPreferences />
       <ShareLinks />
       <DayLights />
       <ScheduleExport initialPreset={initialExportPreset} />

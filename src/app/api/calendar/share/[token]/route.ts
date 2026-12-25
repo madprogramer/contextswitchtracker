@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { guardTokenRequest, recordTokenMiss, requestOrigin, tokenFingerprint } from '@/lib/server/token-endpoint';
 import { attachShareAttachmentLinks } from '@/lib/server/share-attachments';
-import { feedWindow, icsResponse, loadDayLevels, loadFeedItems, unavailable } from '@/lib/server/calendar-feed';
+import { feedWindow, icsResponse, loadDayLevels, loadFeedItems, loadSharingPreferences, unavailable } from '@/lib/server/calendar-feed';
 import { applyPrivacy, deriveEventEnds, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
 
   const userId = share.user_id as string;
   const window = feedWindow(req);
-  const [{ items, errors }, { dayLevels, error: dayError }] = await Promise.all([
+  const [{ items, errors }, { dayLevels, error: dayError }, sharing] = await Promise.all([
     loadFeedItems(
       admin,
       userId,
@@ -53,8 +53,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
       { withPrivacy: true },
     ),
     loadDayLevels(admin, userId, window),
+    loadSharingPreferences(admin, userId),
   ]);
   if (dayError) errors.push(dayError);
+  if (sharing.error) errors.push(sharing.error);
   if (errors.length > 0) {
     // Fail closed: without the lights we can't know what may be shown.
     console.error(`[${SCOPE}] query failed token=${tokenFingerprint(token)}: ${errors.join('; ')}`);
@@ -66,6 +68,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     dayLevels,
     timeZone: (share.time_zone as string) || 'UTC',
     uidSalt: share.id as string,
+    ownerLabel: sharing.preferences.displayName,
+    mergeWindowMinutes: sharing.preferences.mergeWindowMinutes,
   });
   const withAttachments = await attachShareAttachmentLinks(admin, {
     userId,

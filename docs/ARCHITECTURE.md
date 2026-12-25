@@ -109,6 +109,7 @@ Key tables:
 - `calendar_feeds` — personal ICS feed token, include flags, `time_zone`.
 - `calendar_shares` — per-recipient share links: name, token, level, include flags, `include_exif` (default false; strip photo metadata on attachment downloads), `time_zone`, `last_accessed_at`, `rotated_at`.
 - `day_privacy` — per-day traffic light (`user_id`, `date`, `level`); no row = `full`.
+- `user_settings` — per-user preferences (`telemetry_enabled`, plus sharing `display_name` and `merge_window_minutes` 15–60 from `20261225110000_sharing_preferences.sql`); owner-only RLS.
 - `calendar_subscriptions` — external ICS URLs (server-side only) + display name/color.
 - `export_tokens` — JSON export bearer tokens.
 - `attachments` — owner-only metadata for photo/PDF blobs in the private Supabase Storage bucket `attachments` (originals untouched; client-generated thumb/display derivatives; exactly one of `task_id`/`event_id`/`goal_id`; cascades on entity delete). Migration `20261220020000_attachments.sql`.
@@ -146,17 +147,26 @@ flowchart TD
   B["Day light from day_privacy (missing = full)"] --> M
   C["Task light from tasks.privacy (default full)"] --> M
   M --> E{"Effective level"}
-  E -->|full| F["Show title + notes"]
-  E -->|partial| G["Show title only"]
-  E -->|busy| H["Show a generic Busy block; no interruption label"]
+  E -->|full| F["Name: title + notes (long descriptions shortened)"]
+  E -->|partial| G["Name: shortened title + description excerpt; task metadata neutralized"]
+  E -->|busy| H["Name: Busy block; no interruption label; task metadata stripped"]
   F --> R["applyPrivacy"]
   G --> R
   H --> R
-  R --> S["Salt UIDs per link: shareUid(salt, uid)"]
-  S --> T["scheduleToICS: Class + Transp + redacted content"]
+  R --> M2["Merge close same-day events at yellow/red (15–60 min window)"]
+  M2 --> S["Salt UIDs per link: shareUid(salt, uid)"]
+  S --> T["scheduleToICS: CLASS/TRANSP + redacted content"]
 ```
 
 Days are evaluated in the **owner's** time zone (`calendar_shares.time_zone` / browser zone), not the server's.
+
+Redaction rules in `applyPrivacy` (`src/lib/utils/schedule.ts`), shared by share links, one-off exports, Today export and previews:
+
+- **Owner prefix**: `user_settings.display_name` (fallback: login email local-part, else `Me`) prefixes every exported/shared title as `Name: …` at every light. The personal feed skips redaction/prefixing entirely.
+- **Text limits**: green/full descriptions over 30 words keep the first 25 + `…`; yellow/partial titles over 10 words keep the first 8 + `…` and descriptions over 30 words keep 25 + `…`. Red/busy shows only `Name: Busy`.
+- **Yellow/red merging**: consecutive same-day events (events only, not tasks/interruptions) whose starts are within `merge_window_minutes` (15–60, default 30) merge into one block spanning first start to last end; yellow joins titles (`Name: A + B`) and description excerpts, red collapses to one `Name: Busy` block. Green never merges, and different local days never merge.
+- **Task cleanup**: yellow/red tasks keep title (shortened at yellow), timing and description excerpt (yellow), but completion status, priority, percent-complete, `COMPLETED`, sequence, source-event link and attachments are stripped/neutralized (`STATUS:NEEDS-ACTION`).
+- **Interruptions**: `[Interruption]` appears only at full transparency, after the owner prefix (`Name: [Interruption] …`); yellow drops the marker and red shows `Name: Busy`.
 
 ### Share link request pipeline
 
@@ -166,11 +176,11 @@ flowchart TD
   B -->|no| L["429 Too Many Requests"]
   B -->|yes| C{"Enabled share link found?"}
   C -->|no| N["404 Not Found"]
-  C -->|yes| D["loadFeedItems with privacy + loadDayLevels"]
+  C -->|yes| D["loadFeedItems with privacy + loadDayLevels + loadSharingPreferences"]
   D --> E{"Any DB query error?"}
   E -->|yes| U["503 unavailable (fail closed)"]
   E -->|no| F["deriveEventEnds in owner's zone"]
-  F --> G["applyPrivacy: link × day × task, salted UIDs"]
+  F --> G["applyPrivacy: link × day × task, owner prefix, close-event merge, salted UIDs"]
   G --> H["Touch last_accessed_at at most hourly"]
   H --> I["scheduleToICS: UTC, generic calendar name 'Shared schedule'"]
   I --> J{"If-None-Match matches ETag?"}
@@ -179,7 +189,7 @@ flowchart TD
 ```
 
 - UIDs are stable across light changes so apps update items instead of duplicating them, and unlinkable across links.
-- The route fails closed (503) if lights can't be loaded; a partial feed would make calendar apps delete items.
+- The route fails closed (503) if lights or sharing preferences can't be loaded; a partial feed would make calendar apps delete items.
 - `calendar_shares` tokens are stored in plain text (re-copyable) and treated as bearer secrets; rotate/delete to revoke, disabling only pauses. Share links are excluded from the JSON export.
 - Preview ("Preview what they see") runs `applyPrivacy` on the next 7 days in the browser.
 
@@ -197,13 +207,13 @@ flowchart LR
 
 1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources. `?preset=today` on `/calendar/share` preselects Today (used by **Share today**).
 2. Pick a **recipient light**; day and task lights still apply via `applyPrivacy`.
-3. Download `.ics` (events `VEVENT`, tasks `VTODO`; notes only for green items when "notes" is ticked) or copy text/Markdown (editable before copying).
+3. Download `.ics` (events `VEVENT`, tasks `VTODO`; descriptions included when "Descriptions" is ticked, long ones shortened at green and excerpts at yellow) or copy text/Markdown (editable before copying).
 
 ### Export today (owner one-click, #32)
 
 - `TodayExport` (`src/features/calendar/components/TodayExport.tsx`) is mounted in the Dashboard's Upcoming card and the Calendar, Tasks and Timeline headers. Helpers live in `src/features/calendar/todayExport.ts`: local-day bounds via `scheduleBounds('today')`, filename `cst-today-YYYY-MM-DD.ics`, title `Schedule YYYY-MM-DD`, sources = events + tasks (starting/due today; interruptions and undated tasks off), browser time zone until #25.
-- **Traffic lights**: a `TrafficLight` picker sits inline before the button (default `full`/green; yellow = title only, red = `Busy` blocks). `todayExportItems` runs `applyPrivacy` with export light × today's day light (`useDayPrivacy(day, day)`) × task light — least transparent wins; notes survive only at full, red items get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, yellow `CLASS:CONFIDENTIAL`. If the day light fails to load, export is blocked fail-closed with a visible notice. The `▾` menu shows the effective day light and the same picker.
-- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`; notes included only when effective light is full). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
+- **Traffic lights + sharing preferences**: a `TrafficLight` picker sits inline before the button (default `full`/green; yellow = shortened title + description excerpt, red = `Busy` blocks). `todayExportItems` runs `applyPrivacy` with export light × today's day light (`useDayPrivacy(day, day)`) × task light — least transparent wins; every level prefixes `user_settings.display_name`; long descriptions shorten at green, yellow titles/descriptions shorten to excerpts and tasks lose metadata, red items get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, yellow `CLASS:CONFIDENTIAL`; yellow/red close same-day events merge using `merge_window_minutes`. If today's day light or sharing preferences fail to load, export is blocked fail-closed with a visible notice. The `▾` menu shows the effective day light and the same picker.
+- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`; descriptions follow the effective light and are included when `includeNotes` is true). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
 - Counts-only telemetry: `share.export_today_ics`, `share.export_today_text`. Guide: `/guide#export-today` and [USER_GUIDES.md](USER_GUIDES.md).
 
 ## 7. Feed pipeline (`/api/calendar/feed/[token]`)
@@ -222,7 +232,7 @@ flowchart TD
   J --> K["200 text/calendar"]
 ```
 
-- Personal feed ignores traffic lights and includes notes — for the owner's own devices only.
+- Personal feed ignores traffic lights, the owner prefix, and event merging and includes full notes — for the owner's own devices only.
 - Feed window: default past 30 days / future 180 days; `?past=` and `?future=` override (max 365 / 730). Open tasks are always included.
 - Times are always UTC (`...Z`) so subscribers in any zone see correct times.
 - `DTSTAMP` comes from each row's `updated_at`, keeping output stable between polls.

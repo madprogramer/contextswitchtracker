@@ -9,6 +9,7 @@ import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type PrivacyLevel } from
 import { track } from '@/lib/telemetry/client';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
+import { useSharingSettings } from '../hooks/useSharingSettings';
 import {
   EXPORT_TODAY_GUIDE_HREF,
   SHARE_TODAY_HREF,
@@ -38,10 +39,16 @@ export function TodayExport() {
   const timeZone = useMemo(() => todayExportTimeZone(), []);
   const [level, setLevel] = useState<PrivacyLevel>('full');
   const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(day, day);
+  const sharing = useSharingSettings();
+  const sharedName = sharing.settings?.displayName;
+  const mergeMinutes = sharing.settings?.mergeWindowMinutes;
   const { items: rawItems, loading, error } = useSchedule(bounds.from, bounds.to, TODAY_EXPORT_SOURCES);
   const items = useMemo(
-    () => todayExportItems(rawItems, level, dayLevels, timeZone),
-    [rawItems, level, dayLevels, timeZone],
+    () => todayExportItems(rawItems, level, dayLevels, timeZone, {
+      ownerLabel: sharedName,
+      mergeWindowMinutes: mergeMinutes,
+    }),
+    [rawItems, level, dayLevels, timeZone, sharedName, mergeMinutes],
   );
   const dayLight = dayLevels.get(day) ?? 'full';
 
@@ -62,7 +69,12 @@ export function TodayExport() {
   }
 
   function unavailable(): boolean {
-    if (loading || lightsLoading) return true;
+    if (loading || lightsLoading || sharing.loading) return true;
+    if (sharing.error) {
+      setOpen(true);
+      showNotice("Couldn't load sharing preferences — export blocked.");
+      return true;
+    }
     if (lightsError) {
       setOpen(true);
       showNotice("Couldn't load today's traffic light — export blocked.");
@@ -105,11 +117,13 @@ export function TodayExport() {
   }
 
   const countLabel = loading ? '…' : `${rawItems.length} item${rawItems.length === 1 ? '' : 's'}`;
-  const blocked = loading || lightsLoading || !!error || !!lightsError;
+  const blocked = loading || lightsLoading || sharing.loading || !!error || !!lightsError || !!sharing.error;
   const detailNote =
     level === 'full'
-      ? `notes included${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
-      : `notes hidden (${levelLabel(level).toLowerCase()})`;
+      ? `notes included (long ones shortened)${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
+      : level === 'partial'
+        ? `shortened title + description excerpt${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
+        : `Busy block only${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`;
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
@@ -125,9 +139,9 @@ export function TodayExport() {
           onClick={downloadIcs}
           disabled={blocked}
           title={
-            error || lightsError
+            error || lightsError || sharing.error
               ? "Couldn't load today's schedule"
-              : loading || lightsLoading
+              : loading || lightsLoading || sharing.loading
                 ? 'Loading today…'
                 : `Download today's events and tasks as .ics (${countLabel}, ${levelLabel(level)}: ${detailNote}; day and task lights also apply)`
           }
@@ -178,8 +192,9 @@ export function TodayExport() {
                 </span>
               </div>
               {lightsError && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s traffic light.</p>}
+              {sharing.error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load sharing preferences.</p>}
               {error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s schedule.</p>}
-              {!loading && !lightsLoading && !error && !lightsError && rawItems.length === 0 && (
+              {!loading && !lightsLoading && !sharing.loading && !error && !lightsError && !sharing.error && rawItems.length === 0 && (
                 <p className="px-1 text-xs text-gray-600">
                   Nothing scheduled today — events and tasks starting or due today will appear here.
                 </p>

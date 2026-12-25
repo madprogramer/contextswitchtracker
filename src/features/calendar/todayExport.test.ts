@@ -10,7 +10,16 @@ import {
   todayExportTimeZone,
   todayExportTitle,
 } from './todayExport';
-import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type ScheduleItem } from '@/lib/utils/schedule';
+import {
+  MERGE_WINDOW_MINUTES,
+  PRIVACY_LEVELS,
+  PRIVACY_TEXT_LIMITS,
+  clampMergeWindowMinutes,
+  scheduleToICS,
+  scheduleToText,
+  type ScheduleItem,
+  type ScheduleTask,
+} from '@/lib/utils/schedule';
 
 // Local-day bounds: midnight to 23:59:59.999 on the same calendar date.
 const noon = new Date(2026, 11, 25, 12, 0, 0);
@@ -126,18 +135,19 @@ assert.equal(green[1].notes, 'Attach numbers');
 assert.equal(green[2].title, 'Busy');
 assert.equal(green[2].notes, null);
 
-// Yellow export light: titles kept, notes gone.
+// Yellow export light: shortened title + description excerpt, no task metadata.
 const yellow = todayExportItems(withTaskLight, 'partial', new Map(), todayExportTimeZone());
 assert.equal(yellow[0].title, 'Morning review');
-assert.equal(yellow[0].notes, null);
+assert.equal(yellow[0].notes, 'Check inbox');
 assert.equal(yellow[1].title, 'Send report');
-assert.equal(yellow[1].notes, null);
+assert.equal(yellow[1].notes, 'Attach numbers');
 const yellowIcs = scheduleToICS(yellow, { name: todayExportTitle(noon), includeNotes: true, timeZone: todayExportTimeZone() });
 assert.match(yellowIcs, /CLASS:CONFIDENTIAL/);
-assert.doesNotMatch(yellowIcs, /DESCRIPTION:Check inbox/);
+assert.match(yellowIcs, /DESCRIPTION:Check inbox/);
+assert.match(yellowIcs, /DESCRIPTION:Attach numbers/);
 const yellowText = scheduleToText(yellow, { format: 'text', title: todayExportTitle(noon), includeNotes: true });
 assert.match(yellowText, /Morning review/);
-assert.doesNotMatch(yellowText, /Check inbox/);
+assert.match(yellowText, /Check inbox/);
 
 // Red export light: Busy blocks only, class private + opaque.
 const red = todayExportItems(withTaskLight, 'busy', new Map(), todayExportTimeZone());
@@ -152,9 +162,10 @@ assert.doesNotMatch(redIcs, /SUMMARY:Morning review/);
 // Green export light still capped by today's yellow day light.
 const dayCap = todayExportItems(withTaskLight, 'full', new Map([[day, 'partial']]), todayExportTimeZone());
 assert.equal(dayCap[0].title, 'Morning review');
-assert.equal(dayCap[0].notes, null);
-assert.equal(dayCap[1].notes, null);
+assert.equal(dayCap[0].notes, 'Check inbox');
+assert.equal(dayCap[1].notes, 'Attach numbers');
 assert.equal(dayCap[2].title, 'Busy');
+assert.equal(dayCap[2].notes, null);
 
 // A different day's light does not affect today's export.
 const otherDay = todayExportItems(withTaskLight, 'full', new Map([['2026-12-24', 'busy']]), todayExportTimeZone());
@@ -169,6 +180,226 @@ assert.equal(redDay[1].title, 'Busy');
 
 // Local-day bounds and list of sources unchanged by lights.
 assert.equal(TODAY_EXPORT_SOURCES.interruptions, false);
+
+/* ---------- owner prefix, long-text trimming, close-event merge, task cleanup ---------- */
+
+const tz = todayExportTimeZone();
+const owner = 'Ahmet';
+const at = (hour: number, minute = 0, dayOffset = 0) =>
+  new Date(from.getFullYear(), from.getMonth(), from.getDate() + dayOffset, hour, minute).toISOString();
+
+// Merge-window slider is clamped to 15–60 minutes, default 30.
+assert.equal(MERGE_WINDOW_MINUTES.min, 15);
+assert.equal(MERGE_WINDOW_MINUTES.max, 60);
+assert.equal(clampMergeWindowMinutes(5), 15);
+assert.equal(clampMergeWindowMinutes(100), 60);
+assert.equal(clampMergeWindowMinutes(Number.NaN), 30);
+assert.equal(clampMergeWindowMinutes(45), 45);
+
+// Every light level prefixes titles with the owner's display name.
+const greenOwned = todayExportItems(withTaskLight, 'full', new Map(), tz, { ownerLabel: owner });
+assert.equal(greenOwned[0].title, 'Ahmet: Morning review');
+assert.equal(greenOwned[1].title, 'Ahmet: Send report');
+assert.equal(greenOwned[2].title, 'Ahmet: Busy');
+const yellowOwned = todayExportItems(withTaskLight, 'partial', new Map(), tz, { ownerLabel: owner });
+assert.equal(yellowOwned[0].title, 'Ahmet: Morning review');
+assert.equal(yellowOwned[1].title, 'Ahmet: Send report');
+const redOwned = todayExportItems(withTaskLight, 'busy', new Map(), tz, { ownerLabel: owner });
+assert.equal(redOwned[0].title, 'Ahmet: Busy');
+assert.equal(redOwned[1].title, 'Ahmet: Busy');
+assert.equal(redOwned[2].title, 'Ahmet: Busy');
+
+// Long descriptions keep their first 25 of 30+ words at green/yellow and end with an ellipsis.
+const longDesc = Array.from({ length: 35 }, (_, i) => `word${i + 1}`).join(' ');
+const expectedDesc = `${Array.from({ length: 25 }, (_, i) => `word${i + 1}`).join(' ')}…`;
+assert.equal(PRIVACY_TEXT_LIMITS.description.thresholdWords, 30);
+assert.equal(PRIVACY_TEXT_LIMITS.description.keepWords, 25);
+const longTitle = 'one two three four five six seven eight nine ten eleven twelve';
+const expectedPartialTitle = 'one two three four five six seven eight…';
+assert.equal(PRIVACY_TEXT_LIMITS.title.thresholdWords, 10);
+assert.equal(PRIVACY_TEXT_LIMITS.title.keepWords, 8);
+
+const longEvent: ScheduleItem = {
+  kind: 'event', id: 'long-event', title: longTitle, notes: longDesc,
+  start: at(8), end: new Date(from.getTime() + 8.5 * 60 * 60 * 1000).toISOString(),
+};
+const longGreen = todayExportItems([longEvent], 'full', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(longGreen.title, `Ahmet: ${longTitle}`);
+assert.equal(longGreen.notes, expectedDesc);
+assert.ok(longGreen.notes?.endsWith('…'));
+
+const longYellow = todayExportItems([longEvent], 'partial', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(longYellow.title, `Ahmet: ${expectedPartialTitle}`);
+assert.equal(longYellow.notes, expectedDesc);
+
+// Short titles/descriptions are not shortened at yellow.
+const shortYellow = todayExportItems([sample[0]], 'partial', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(shortYellow.title, 'Ahmet: Morning review');
+assert.equal(shortYellow.notes, 'Check inbox');
+
+// Red only shows "Name: Busy", no description or title.
+const longRed = todayExportItems([longEvent], 'busy', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(longRed.title, 'Ahmet: Busy');
+assert.equal(longRed.notes, null);
+
+// Close same-day events merge at yellow/red according to the configured window.
+const closeEvents: ScheduleItem[] = [
+  { kind: 'event', id: 'e-a', title: 'Alpha', notes: 'first note', start: at(9), end: at(9, 30) },
+  { kind: 'event', id: 'e-b', title: 'Beta', notes: 'second note', start: at(9, 20), end: at(9, 50) },
+  { kind: 'event', id: 'e-c', title: 'Gamma', notes: 'third note', start: at(9, 55), end: at(10, 25) },
+  { kind: 'event', id: 'e-d', title: 'Delta', notes: 'fourth note', start: at(10, 30), end: at(11) },
+];
+
+// Window 15: A→B is 20 min, so nothing merges.
+const merged15 = todayExportItems(closeEvents, 'partial', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 15 });
+assert.equal(merged15.length, 4);
+assert.deepEqual(merged15.map((i) => i.title), [
+  'Ahmet: Alpha', 'Ahmet: Beta', 'Ahmet: Gamma', 'Ahmet: Delta',
+]);
+
+// Window 30: A+B (20 min) merge; C (gap 35 from B) and D (gap 35 from C) do not.
+const merged30 = todayExportItems(closeEvents, 'partial', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 30 });
+assert.equal(merged30.length, 3);
+assert.equal(merged30[0].title, 'Ahmet: Alpha + Beta');
+assert.equal(merged30[0].kind, 'event');
+if (merged30[0].kind === 'event') {
+  assert.equal(merged30[0].start, at(9));
+  assert.equal(merged30[0].end, at(9, 50));
+}
+assert.equal(merged30[0].notes, 'first note\nsecond note');
+assert.equal(merged30[1].title, 'Ahmet: Gamma');
+assert.equal(merged30[2].title, 'Ahmet: Delta');
+
+// Window 60: consecutive start gaps 20, 35, 35 chain all four into one block.
+const merged60 = todayExportItems(closeEvents, 'partial', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 60 });
+assert.equal(merged60.length, 1);
+assert.equal(merged60[0].title, 'Ahmet: Alpha + Beta + Gamma + Delta');
+assert.equal(merged60[0].notes, 'first note\nsecond note\nthird note\nfourth note');
+if (merged60[0].kind === 'event') {
+  assert.equal(merged60[0].start, at(9));
+  assert.equal(merged60[0].end, at(11));
+}
+
+// Red also merges close events, into Busy blocks.
+const redMerged = todayExportItems(closeEvents, 'busy', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 30 });
+assert.equal(redMerged.length, 3);
+assert.deepEqual(redMerged.map((i) => i.title), ['Ahmet: Busy', 'Ahmet: Busy', 'Ahmet: Busy']);
+assert.equal(redMerged[0].notes, null);
+if (redMerged[0].kind === 'event') {
+  assert.equal(redMerged[0].start, at(9));
+  assert.equal(redMerged[0].end, at(9, 50));
+}
+const redMergedIcs = scheduleToICS(redMerged, { name: 'Red merged', includeNotes: true, timeZone: tz });
+assert.equal((redMergedIcs.match(/BEGIN:VEVENT/g) ?? []).length, 3);
+assert.doesNotMatch(redMergedIcs, /SUMMARY:Alpha/);
+assert.match(redMergedIcs, /CLASS:PRIVATE/);
+
+// Green/full never merges; different local days never merge even when close.
+const greenNotMerged = todayExportItems(closeEvents, 'full', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 60 });
+assert.equal(greenNotMerged.length, 4);
+const midnightEvents: ScheduleItem[] = [
+  { kind: 'event', id: 'late', title: 'Late', notes: null, start: at(23, 50), end: at(23, 55) },
+  { kind: 'event', id: 'early', title: 'Early', notes: null, start: at(0, 5, 1), end: at(0, 10, 1) },
+];
+const crossDay = todayExportItems(midnightEvents, 'partial', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 60 });
+assert.equal(crossDay.length, 2);
+assert.deepEqual(crossDay.map((i) => i.title), ['Ahmet: Late', 'Ahmet: Early']);
+
+// Long yellow merged title is shortened after joining, then prefixed.
+const longMerged = todayExportItems([
+  { kind: 'event', id: 'lm1', title: 'alpha beta gamma delta epsilon', notes: null, start: at(14), end: at(14, 10) },
+  { kind: 'event', id: 'lm2', title: 'zeta eta theta iota kappa', notes: null, start: at(14, 15), end: at(14, 25) },
+], 'partial', new Map(), tz, { ownerLabel: owner, mergeWindowMinutes: 30 });
+assert.equal(longMerged.length, 1);
+assert.equal(longMerged[0].title, 'Ahmet: alpha beta gamma delta epsilon + zeta eta…');
+
+// Yellow/red tasks lose completion, priority, progress, sequence, source links and attachments.
+const richTask: ScheduleTask = {
+  kind: 'task',
+  id: 'rich-task',
+  uid: 'cst-task-rich-task@contextswitchtracker',
+  title: 'Finish report',
+  notes: 'Short task note',
+  dtstart: at(11),
+  due: at(12),
+  priority: 1,
+  status: 'COMPLETED',
+  percentComplete: 100,
+  completedAt: at(12, 30),
+  sequence: 4,
+  sourceEventId: 'event-123',
+  attachments: [{ url: 'https://example.test/private-proof', mimeType: 'image/jpeg', name: 'proof.jpg' }],
+  privacy: null,
+  updatedAt: at(7),
+};
+const partialTask = todayExportItems([richTask], 'partial', new Map(), tz, { ownerLabel: owner })[0] as ScheduleTask;
+assert.equal(partialTask.title, 'Ahmet: Finish report');
+assert.equal(partialTask.notes, 'Short task note');
+assert.equal(partialTask.priority, null);
+assert.equal(partialTask.status, 'NEEDS-ACTION');
+assert.equal(partialTask.percentComplete, null);
+assert.equal(partialTask.completedAt, null);
+assert.equal(partialTask.sequence, null);
+assert.equal(partialTask.sourceEventId, null);
+assert.equal(partialTask.attachments, undefined);
+const partialTaskIcs = scheduleToICS([partialTask], { name: 'Partial task', includeNotes: true, timeZone: tz });
+assert.match(partialTaskIcs, /CLASS:CONFIDENTIAL/);
+assert.match(partialTaskIcs, /STATUS:NEEDS-ACTION/);
+assert.doesNotMatch(partialTaskIcs, /STATUS:COMPLETED/);
+assert.doesNotMatch(partialTaskIcs, /PRIORITY:/);
+assert.doesNotMatch(partialTaskIcs, /PERCENT-COMPLETE:/);
+assert.doesNotMatch(partialTaskIcs, /COMPLETED:/);
+assert.doesNotMatch(partialTaskIcs, /X-CST-SOURCE-EVENT/);
+assert.doesNotMatch(partialTaskIcs, /ATTACH/);
+
+const redTask = todayExportItems([richTask], 'busy', new Map(), tz, { ownerLabel: owner })[0] as ScheduleTask;
+assert.equal(redTask.title, 'Ahmet: Busy');
+assert.equal(redTask.notes, null);
+assert.equal(redTask.priority, null);
+assert.equal(redTask.status, 'NEEDS-ACTION');
+assert.equal(redTask.percentComplete, null);
+assert.equal(redTask.completedAt, null);
+assert.equal(redTask.sequence, null);
+assert.equal(redTask.sourceEventId, null);
+assert.equal(redTask.attachments, undefined);
+const redTaskIcs = scheduleToICS([redTask], { name: 'Red task', includeNotes: true, timeZone: tz });
+assert.match(redTaskIcs, /SUMMARY:Ahmet: Busy/);
+assert.match(redTaskIcs, /CLASS:PRIVATE/);
+assert.doesNotMatch(redTaskIcs, /DESCRIPTION:/);
+assert.doesNotMatch(redTaskIcs, /PRIORITY:|PERCENT-COMPLETE:|COMPLETED:/);
+
+// Green keeps task metadata.
+const fullTask = todayExportItems([richTask], 'full', new Map(), tz, { ownerLabel: owner })[0] as ScheduleTask;
+assert.equal(fullTask.title, 'Ahmet: Finish report');
+assert.equal(fullTask.priority, 1);
+assert.equal(fullTask.status, 'COMPLETED');
+assert.equal(fullTask.percentComplete, 100);
+assert.equal(fullTask.completedAt, at(12, 30));
+assert.equal(fullTask.sequence, 4);
+assert.equal(fullTask.sourceEventId, 'event-123');
+assert.equal(fullTask.attachments?.length, 1);
+
+// Interruptions: owner prefix first, marker only at full, never at yellow/red.
+const interruption: ScheduleItem = {
+  kind: 'interruption', id: 'int-1', title: 'Phone call', notes: 'Urgent',
+  start: at(13), resolvedAt: at(13, 15),
+};
+const fullInt = todayExportItems([interruption], 'full', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(fullInt.title, 'Ahmet: [Interruption] Phone call');
+const fullIntIcs = scheduleToICS([fullInt], { name: 'Full int', includeNotes: true, timeZone: tz });
+assert.match(fullIntIcs, /SUMMARY:Ahmet: \[Interruption\] Phone call/);
+const partialInt = todayExportItems([interruption], 'partial', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(partialInt.title, 'Ahmet: Phone call');
+const partialIntIcs = scheduleToICS([partialInt], { name: 'Partial int', includeNotes: true, timeZone: tz });
+assert.doesNotMatch(partialIntIcs, /SUMMARY:.*\[Interruption\]/);
+assert.match(partialIntIcs, /SUMMARY:Ahmet: Phone call/);
+const busyInt = todayExportItems([interruption], 'busy', new Map(), tz, { ownerLabel: owner })[0];
+assert.equal(busyInt.title, 'Ahmet: Busy');
+const busyIntIcs = scheduleToICS([busyInt], { name: 'Busy int', includeNotes: true, timeZone: tz });
+assert.match(busyIntIcs, /SUMMARY:Ahmet: Busy/);
+assert.doesNotMatch(busyIntIcs, /\[Interruption\]/);
+// Unredacted items (personal feed) still show the interruption marker.
+assert.match(scheduleToICS([interruption], { name: 'Feed', includeNotes: true, timeZone: tz }), /SUMMARY:\[Interruption\] Phone call/);
 
 console.log('today export helper tests: all passed');
 

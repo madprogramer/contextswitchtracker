@@ -88,14 +88,48 @@ export function eventEnd(item: ScheduleEvent): Date {
 
 /* ---------- privacy ("traffic light") ---------- */
 
-/** full = green (title + notes), partial = yellow (title only), busy = red ("Busy" only). */
+/**
+ * full = green (prefixed title + notes, long descriptions shortened),
+ * partial = yellow (prefixed shortened title + description excerpt; task
+ * metadata neutralized), busy = red (prefixed "Busy" only).
+ */
 export type PrivacyLevel = 'full' | 'partial' | 'busy';
 
 export const PRIVACY_LEVELS: { value: PrivacyLevel; label: string; light: string; description: string }[] = [
-  { value: 'full', label: 'Full', light: 'green', description: 'Title and notes' },
-  { value: 'partial', label: 'Partial', light: 'yellow', description: 'Title only, no notes' },
+  { value: 'full', label: 'Full', light: 'green', description: 'Title and notes (very long notes shortened)' },
+  { value: 'partial', label: 'Partial', light: 'yellow', description: 'Shortened title and description excerpt' },
   { value: 'busy', label: 'Busy', light: 'red', description: 'Only a "Busy" block' },
 ];
+
+/** Yellow/red merge window for close events (minutes). Also stored per user. */
+export const MERGE_WINDOW_MINUTES = { min: 15, max: 60, default: 30 } as const;
+
+/** Text limits: titles over the threshold keep fewer words; descriptions likewise (with ellipsis). */
+export const PRIVACY_TEXT_LIMITS = {
+  title: { thresholdWords: 10, keepWords: 8 },
+  description: { thresholdWords: 30, keepWords: 25 },
+} as const;
+
+export function clampMergeWindowMinutes(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return MERGE_WINDOW_MINUTES.default;
+  return Math.min(MERGE_WINDOW_MINUTES.max, Math.max(MERGE_WINDOW_MINUTES.min, Math.round(n)));
+}
+
+/** Collapse longer text to its first `keepWords` words + ellipsis; shorter text is unchanged. */
+export function shortenLongText(text: string | null | undefined, thresholdWords: number, keepWords: number): string | null {
+  if (text == null) return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const words = trimmed.split(/\s+/);
+  if (words.length <= thresholdWords) return text;
+  return `${words.slice(0, keepWords).join(' ')}…`;
+}
+
+function withOwnerPrefix(title: string, ownerLabel?: string): string {
+  const name = ownerLabel?.trim();
+  return name ? `${name}: ${title}` : title;
+}
 
 const RANK: Record<PrivacyLevel, number> = { busy: 0, partial: 1, full: 2 };
 
@@ -141,6 +175,10 @@ export type PrivacyContext = {
   timeZone: string;
   /** Per-link salt for UIDs (e.g. the share link id). Omit to keep original UIDs. */
   uidSalt?: string;
+  /** Owner's display name; prefixes exported titles as "Name: ...". */
+  ownerLabel?: string;
+  /** Same-day events (yellow/red) merge when consecutive starts are ≤ this many minutes apart (15–60). */
+  mergeWindowMinutes?: number;
 };
 
 export function dayOf(item: ScheduleItem, timeZone: string): string | null {
@@ -157,27 +195,158 @@ export function effectiveLevel(item: ScheduleItem, ctx: PrivacyContext): Privacy
   );
 }
 
+function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext): ScheduleItem {
+  const notes = level === 'busy'
+    ? null
+    : shortenLongText(item.notes, PRIVACY_TEXT_LIMITS.description.thresholdWords, PRIVACY_TEXT_LIMITS.description.keepWords);
+  const titleFor = (title: string) => withOwnerPrefix(
+    level === 'busy'
+      ? 'Busy'
+      : level === 'partial'
+        ? shortenLongText(title, PRIVACY_TEXT_LIMITS.title.thresholdWords, PRIVACY_TEXT_LIMITS.title.keepWords) ?? title
+        : title,
+    ctx.ownerLabel,
+  );
+
+  if (item.kind === 'task') {
+    const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, item.uid) : item.uid;
+    if (level === 'full') {
+      return { ...item, uid, level, title: titleFor(item.title), notes };
+    }
+    // Yellow/red tasks expose only title (shortened at yellow), description excerpt and timing;
+    // completion outcome/priority/progress/source-event/attachments are stripped.
+    return {
+      ...item,
+      uid,
+      level,
+      title: titleFor(item.title),
+      notes,
+      sourceEventId: null,
+      priority: null,
+      status: 'NEEDS-ACTION',
+      percentComplete: null,
+      completedAt: null,
+      sequence: null,
+      attachments: undefined,
+    };
+  }
+
+  const fullEventTitle = item.kind === 'interruption' ? `[Interruption] ${item.title}` : item.title;
+
+  // The UID must not reveal the item kind (e.g. "interruption") or internal ids.
+  const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, `${item.kind}:${item.id}`) : item.uid;
+  if (level === 'full') return { ...item, uid, level, title: titleFor(fullEventTitle), notes };
+  if (level === 'partial') {
+    return { ...item, uid, level, title: titleFor(item.title), notes, attachments: undefined };
+  }
+  return {
+    ...item,
+    uid,
+    level,
+    title: titleFor(item.title),
+    notes: null,
+    resolvedAt: null,
+    attachments: undefined,
+  };
+}
+
 /**
  * Redacts items for a recipient. Nothing is dropped; items are reduced to what
- * their effective level allows. Notes never survive below `full`.
+ * their effective level allows:
+ * - full: real title + (long-shortened) notes; task metadata kept.
+ * - partial: owner-prefixed shortened title + description excerpt; task
+ *   metadata neutralized (not done, no priority/progress/completed/sequence).
+ * - busy: owner-prefixed "Busy" block only.
+ * Every level prefixes the owner name. Yellow/red same-day events whose
+ * consecutive starts are within `mergeWindowMinutes` are merged into one block
+ * (title joined for yellow, "Busy" for red) so close meetings don't reveal
+ * their count/timing.
  */
 export function applyPrivacy(items: ScheduleItem[], ctx: PrivacyContext): ScheduleItem[] {
-  return items.map((item): ScheduleItem => {
-    const level = effectiveLevel(item, ctx);
-    if (item.kind === 'task') {
-      const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, item.uid) : item.uid;
-      if (level === 'full') return { ...item, uid, level };
-      if (level === 'partial') return { ...item, uid, level, notes: null, sourceEventId: null, attachments: undefined };
-      return {
-        ...item, uid, level, title: 'Busy', notes: null, sourceEventId: null, priority: null, percentComplete: null, attachments: undefined,
-      };
-    }
-    // The UID must not reveal the item kind (e.g. "interruption") or internal ids.
-    const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, `${item.kind}:${item.id}`) : item.uid;
-    if (level === 'full') return { ...item, uid, level };
-    if (level === 'partial') return { ...item, uid, level, notes: null, attachments: undefined };
-    return { ...item, uid, level, title: 'Busy', notes: null, attachments: undefined };
+  const levels = items.map((item) => effectiveLevel(item, ctx));
+  const windowMs = clampMergeWindowMinutes(ctx.mergeWindowMinutes ?? MERGE_WINDOW_MINUTES.default) * MINUTE;
+
+  type Entry = { index: number; item: ScheduleEvent; level: PrivacyLevel; startMs: number; endMs: number };
+  const mergeGroups = new Map<string, Entry[]>();
+  items.forEach((item, index) => {
+    if (item.kind !== 'event') return;
+    const level = levels[index];
+    if (level === 'full') return;
+    const startMs = Date.parse(item.start);
+    if (!Number.isFinite(startMs)) return;
+    const endMs = item.end ? Date.parse(item.end) : eventEnd(item).getTime();
+    const key = `${level}|${dayOf(item, ctx.timeZone) ?? ''}`;
+    const entry: Entry = { index, item, level, startMs, endMs: Number.isFinite(endMs) ? endMs : startMs };
+    const list = mergeGroups.get(key);
+    if (list) list.push(entry);
+    else mergeGroups.set(key, [entry]);
   });
+
+  const replacements = new Map<number, ScheduleItem>();
+  const skipped = new Set<number>();
+  for (const entries of mergeGroups.values()) {
+    if (entries.length < 2) continue;
+    const sorted = [...entries].sort((a, b) => a.startMs - b.startMs || a.item.id.localeCompare(b.item.id));
+    let cluster: Entry[] = [];
+    let clusterStart = 0;
+    let clusterEnd = 0;
+    let previousStart = 0;
+    const flush = () => {
+      if (cluster.length > 1) {
+        const leader = Math.min(...cluster.map((e) => e.index));
+        const ids = cluster.map((e) => e.item.id).sort();
+        const level = cluster[0].level;
+        const titles = [...new Set(cluster.map((e) => e.item.title))];
+        const notes = [...new Set(cluster.map((e) => e.item.notes).filter((n): n is string => !!n))];
+        const updatedAt = cluster.map((e) => e.item.updatedAt).filter((u): u is string => !!u).sort().pop() ?? null;
+        const synthetic: ScheduleEvent = {
+          kind: 'event',
+          id: `merged-${ids.join('+')}`,
+          title: level === 'partial' ? titles.join(' + ') : 'Busy',
+          notes: level === 'partial' && notes.length > 0 ? notes.join('\n') : null,
+          start: new Date(clusterStart).toISOString(),
+          end: new Date(clusterEnd).toISOString(),
+          updatedAt,
+        };
+        replacements.set(leader, redactItem(synthetic, level, ctx));
+        for (const e of cluster) if (e.index !== leader) skipped.add(e.index);
+      }
+      cluster = [];
+    };
+    for (const entry of sorted) {
+      if (cluster.length === 0) {
+        cluster = [entry];
+        clusterStart = entry.startMs;
+        clusterEnd = entry.endMs;
+        previousStart = entry.startMs;
+      } else if (entry.startMs - previousStart <= windowMs) {
+        // Events are point-in-time markers (their derived end can reach the next
+        // event), so "close together" is measured between consecutive starts.
+        cluster.push(entry);
+        clusterEnd = Math.max(clusterEnd, entry.endMs);
+        previousStart = entry.startMs;
+      } else {
+        flush();
+        cluster = [entry];
+        clusterStart = entry.startMs;
+        clusterEnd = entry.endMs;
+        previousStart = entry.startMs;
+      }
+    }
+    flush();
+  }
+
+  const out: ScheduleItem[] = [];
+  items.forEach((item, index) => {
+    const replacement = replacements.get(index);
+    if (replacement) {
+      out.push(replacement);
+      return;
+    }
+    if (skipped.has(index)) return;
+    out.push(redactItem(item, levels[index], ctx));
+  });
+  return out;
 }
 
 /* ---------- items ---------- */
@@ -319,9 +488,13 @@ export type ScheduleICSOptions = CalendarOptions & {
   timeZone?: string | null;
 };
 
-/** Title as shown to others: busy items carry no label that reveals their kind. */
+/** Title as shown to others: busy/partial items carry no label that reveals their kind. */
 function displayTitle(item: ScheduleItem) {
-  if (item.kind === 'interruption' && item.level !== 'busy') return `[Interruption] ${item.title}`;
+  // `applyPrivacy` bakes the interruption marker (after the owner prefix) into
+  // fully transparent items; unredacted items still get the marker here.
+  if (item.kind === 'interruption' && item.level == null) {
+    return `[Interruption] ${item.title}`;
+  }
   return item.title;
 }
 

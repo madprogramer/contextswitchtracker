@@ -28,7 +28,14 @@ export default function GuidePage() {
               <Link href="/tasks" className="underline">Tasks</Link> or{' '}
               <Link href="/timeline" className="underline">Timeline</Link>, find the <strong>traffic light</strong>{' '}
               next to <strong>Export today (.ics)</strong> in the header. Pick how much detail to export: green = full
-              (title + notes, default), yellow = title only (no notes), red = <code>Busy</code> blocks only.
+              (title + notes, default; very long descriptions over 30 words are cut to 25 words + <code>…</code>),
+              yellow = partial (shortened title — over 10 words cut to 8 + <code>…</code> — plus a description excerpt;
+              close events merge), red = <code>Busy</code> blocks only (close events merge into one <code>Busy</code>{' '}
+              block).
+            </li>
+            <li>
+              Every export prefixes titles with your <strong>Sharing identity</strong> name, for example{' '}
+              <code>Ahmet: Morning review</code> or <code>Ahmet: Busy</code>.
             </li>
             <li>
               Click <strong>Export today (.ics)</strong>. Your browser downloads <code>cst-today-YYYY-MM-DD.ics</code>.
@@ -41,8 +48,9 @@ export default function GuidePage() {
           <p className="text-xs text-gray-500">
             Today&apos;s <strong>day light</strong> and each <strong>task light</strong> still apply on top of your
             choice — the least transparent light wins (a green export light still turns a yellow day&apos;s items into
-            titles-only; the ▾ menu shows today&apos;s day light). If today&apos;s day light cannot be loaded, export
-            is blocked rather than leaking detail.
+            shortened-title/excerpt items; the ▾ menu shows today&apos;s day light). Under yellow/red, tasks also drop
+            completion status, priority, progress, sequence, source links and attachments. If today&apos;s day light or
+            your sharing preferences cannot be loaded, export is blocked rather than leaking detail.
           </p>
         </section>
 
@@ -73,11 +81,12 @@ export default function GuidePage() {
             </li>
             <li>
               The <strong>Send a schedule</strong> range is preset to <strong>Today</strong>. Pick the recipient&apos;s
-              transparency (green = title + notes, yellow = title only, red = busy).
+              transparency (green = prefixed title + notes, yellow = shortened title + description excerpt, red ={' '}
+              <code>Busy</code> blocks).
             </li>
             <li>
-              Day lights and per-task lights still apply — the least transparent one wins. Notes are excluded from
-              shared exports unless you tick <strong>Notes</strong>.
+              Day lights and per-task lights still apply — the least transparent one wins. Descriptions are left out
+              unless you tick <strong>Descriptions (long ones shortened; yellow excerpt)</strong>.
             </li>
             <li>
               Click <strong>Download .ics</strong> or <strong>Copy text</strong> to send it yourself.
@@ -85,10 +94,35 @@ export default function GuidePage() {
           </ol>
           <p className="text-xs text-gray-500">
             This is the same traffic-light model as Export today; use it when you want the extra options (sources,
-            range, notes toggle, editable text) or a share link. For a link people can subscribe to, use{' '}
+            range, descriptions toggle, editable text) or a share link. For a link people can subscribe to, use{' '}
             <strong>Share links</strong> on the same page (redacted live feed). The <strong>Personal feed</strong> is
-            full detail and only for your own devices.
+            full detail (no prefix or merging) and only for your own devices.
           </p>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Set your sharing name and merge window</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Open <Link href="/calendar/share#preferences" className="underline">Calendar → Share / export</Link> and
+              find <strong>Sharing identity &amp; privacy</strong> at the top (also linked as{' '}
+              <strong>Sharing preferences</strong>).
+            </li>
+            <li>
+              Edit <strong>Your name in shared exports</strong> (for example <code>Ahmet</code>). Every shared link,
+              Send a schedule export and Export today title starts with <code>Ahmet:</code> at green, yellow and red.
+            </li>
+            <li>
+              Drag <strong>Merge close events at yellow/red</strong> between <strong>15 and 60 minutes</strong>{' '}
+              (default 30). Consecutive same-day events whose starts are within that window merge into one block at
+              yellow (<code>Ahmet: Title A + Title B</code>) and red (<code>Ahmet: Busy</code>); green exports never
+              merge and different days stay separate.
+            </li>
+            <li>
+              Click <strong>Save</strong>. Preferences are stored on your account in <code>user_settings</code> (not
+              in cookies), so share links use the same name and merge window server-side.
+            </li>
+          </ol>
         </section>
 
         <section className="space-y-2">
@@ -118,7 +152,8 @@ export default function GuidePage() {
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>
               <strong>Events</strong> whose time falls on today in your browser&apos;s time zone (interruptions are
-              off in the one-click export; include them on the Share / export page if needed).
+              off in the one-click export; include them on the Share / export page if needed). Interruptions show{' '}
+              <code>[Interruption]</code> only at green/full, after the owner prefix.
             </li>
             <li>
               <strong>Tasks</strong> placed today: tasks that start today, or (without a start) are due today, including
@@ -153,9 +188,9 @@ export default function GuidePage() {
               <strong>Copy today as text</strong> from the ▾ menu instead.
             </li>
             <li>
-              <strong>Export is greyed out with a traffic-light error:</strong> the day light couldn&apos;t be loaded,
-              so export is blocked to avoid showing more than allowed. Reload the page; if it persists, check the
-              privacy migration (<code>supabase db push</code>).
+              <strong>Export is greyed out with a traffic-light error:</strong> the day light or sharing preferences
+              couldn&apos;t be loaded, so export is blocked to avoid showing more than allowed. Reload the page; if it
+              persists, check the privacy and sharing-preferences migrations (<code>supabase db push</code>).
             </li>
             <li>
               <strong>Calendar app ignores the file:</strong> make sure you import the downloaded{' '}

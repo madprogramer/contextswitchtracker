@@ -9,6 +9,7 @@ import { PRIVACY_LEVELS, applyPrivacy, scheduleToText, type PrivacyLevel } from 
 import { useCalendarShares, type CalendarShare } from '../hooks/useCalendarShares';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
+import { useSharingSettings } from '../hooks/useSharingSettings';
 import { rangeLabel, scheduleBounds } from '../rangePresets';
 
 function shareUrl(token: string) {
@@ -33,16 +34,27 @@ function SharePreview({ share }: { share: CalendarShare }) {
   );
   const { items, loading, error } = useSchedule(from, to, sources);
   const { levels, loading: lightsLoading } = useDayPrivacy(toLocalDateString(from), toLocalDateString(to));
+  const sharing = useSharingSettings();
+  const sharedName = sharing.settings?.displayName;
+  const mergeMinutes = sharing.settings?.mergeWindowMinutes;
 
   const text = useMemo(() => {
-    const redacted = applyPrivacy(items, { linkLevel: share.level, dayLevels: levels, timeZone: browserTimeZone(), uidSalt: share.id });
+    const redacted = applyPrivacy(items, {
+      linkLevel: share.level,
+      dayLevels: levels,
+      timeZone: browserTimeZone(),
+      uidSalt: share.id,
+      ownerLabel: sharedName,
+      mergeWindowMinutes: mergeMinutes,
+    });
     return scheduleToText(redacted, { format: 'text', title: `What "${share.name}" sees, ${rangeLabel(from, to)}`, includeNotes: true });
-  }, [items, levels, share.level, share.id, share.name, from, to]);
+  }, [items, levels, share.level, share.id, share.name, from, to, sharedName, mergeMinutes]);
 
   if (error) return <p className="text-xs text-red-700">Preview failed: {error}</p>;
+  if (sharing.error) return <p className="text-xs text-red-700">Preview failed: {sharing.error}</p>;
   return (
     <pre className="max-h-60 overflow-auto rounded bg-gray-50 p-2 text-xs whitespace-pre-wrap">
-      {loading || lightsLoading ? 'Loading…' : text}
+      {loading || lightsLoading || sharing.loading ? 'Loading…' : text}
     </pre>
   );
 }

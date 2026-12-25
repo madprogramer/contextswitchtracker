@@ -864,18 +864,24 @@ export interface Database {
         Row: {
           user_id: string;
           telemetry_enabled: boolean;
+          display_name: string;
+          merge_window_minutes: number;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           user_id: string;
           telemetry_enabled?: boolean;
+          display_name?: string;
+          merge_window_minutes?: number;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           user_id?: string;
           telemetry_enabled?: boolean;
+          display_name?: string;
+          merge_window_minutes?: number;
           created_at?: string;
           updated_at?: string;
         };

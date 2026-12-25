@@ -46,6 +46,13 @@ export function todayExportItems(
   level: PrivacyLevel,
   dayLevels: Map<string, PrivacyLevel>,
   timeZone: string,
+  options: { ownerLabel?: string; mergeWindowMinutes?: number } = {},
 ): ScheduleItem[] {
-  return applyPrivacy(items, { linkLevel: level, dayLevels, timeZone });
+  return applyPrivacy(items, {
+    linkLevel: level,
+    dayLevels,
+    timeZone,
+    ownerLabel: options.ownerLabel,
+    mergeWindowMinutes: options.mergeWindowMinutes,
+  });
 }

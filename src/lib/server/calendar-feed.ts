@@ -6,6 +6,8 @@ import {
   EVENT_COLUMNS,
   INTERRUPTION_COLUMNS,
   FEED_WINDOW,
+  MERGE_WINDOW_MINUTES,
+  clampMergeWindowMinutes,
   eventFromRow,
   isPrivacyLevel,
   taskFromRow,
@@ -120,6 +122,50 @@ export async function loadDayLevels(
     if (isPrivacyLevel(row.level)) dayLevels.set(row.date, row.level);
   }
   return { dayLevels, error: error ? `day_privacy: ${error.message}` : null };
+}
+
+
+export type SharingPreferences = {
+  displayName: string;
+  mergeWindowMinutes: number;
+};
+
+/**
+ * Loads the owner's sharing identity/privacy preferences stored in `user_settings`.
+ * Missing row/name falls back to the login email local-part and the default merge window.
+ */
+export async function loadSharingPreferences(
+  admin: Admin,
+  userId: string,
+): Promise<{ preferences: SharingPreferences; error: string | null }> {
+  const fallback: SharingPreferences = {
+    displayName: 'Me',
+    mergeWindowMinutes: MERGE_WINDOW_MINUTES.default,
+  };
+  const { data, error } = await admin
+    .from('user_settings')
+    .select('display_name, merge_window_minutes')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) return { preferences: fallback, error: `user_settings: ${error.message}` };
+  const row = data as { display_name?: unknown; merge_window_minutes?: unknown } | null;
+  let displayName = typeof row?.display_name === 'string' ? row.display_name.trim() : '';
+  if (!displayName) {
+    try {
+      const { data: authData } = await admin.auth.admin.getUserById(userId);
+      const email = authData.user?.email ?? '';
+      displayName = email.split('@')[0]?.trim() ?? '';
+    } catch {
+      // fall through to the generic label
+    }
+  }
+  return {
+    preferences: {
+      displayName: displayName || fallback.displayName,
+      mergeWindowMinutes: clampMergeWindowMinutes(row?.merge_window_minutes ?? MERGE_WINDOW_MINUTES.default),
+    },
+    error: null,
+  };
 }
 
 export function unavailable() {

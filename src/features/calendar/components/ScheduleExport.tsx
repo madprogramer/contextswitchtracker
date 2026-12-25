@@ -10,6 +10,7 @@ import { track } from '@/lib/telemetry/client';
 import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { DEFAULT_SOURCES, useSchedule, type ScheduleSources } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
+import { useSharingSettings } from '../hooks/useSharingSettings';
 import { SCHEDULE_PRESETS, rangeLabel, scheduleBounds, type SchedulePreset } from '../rangePresets';
 import { EXPORT_TODAY_GUIDE_HREF } from '../todayExport';
 
@@ -34,6 +35,9 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
   );
   const { items: rawItems, loading, error } = useSchedule(from, to, sources);
   const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(toLocalDateString(from), toLocalDateString(to));
+  const sharing = useSharingSettings();
+  const sharedName = sharing.settings?.displayName;
+  const mergeMinutes = sharing.settings?.mergeWindowMinutes;
   const label = rangeLabel(from, to);
 
   // Same rules as share links: export light × day light × task light.
@@ -43,8 +47,10 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
       dayLevels,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       uidSalt: 'one-off-export',
+      ownerLabel: sharedName,
+      mergeWindowMinutes: mergeMinutes,
     }),
-    [rawItems, level, dayLevels],
+    [rawItems, level, dayLevels, sharedName, mergeMinutes],
   );
 
   const generated = useMemo(
@@ -82,7 +88,8 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
         </div>
         <p className="text-xs text-gray-500">
           Pick a range, then download an .ics file to attach to an invite or e-mail, or copy the schedule as text.
-          Notes are left out unless you tick &quot;notes&quot;.
+          Titles start with your saved sharing name; descriptions are shortened when long, yellow items show only an
+          excerpt and red items hide them, and descriptions are left out unless you tick the box.
         </p>
       </div>
 
@@ -113,7 +120,7 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.unscheduledTasks} onChange={() => toggle('unscheduledTasks')} />Open tasks without date</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.events} onChange={() => toggle('events')} />Events</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.interruptions} onChange={() => toggle('interruptions')} />Interruptions</label>
-        <label className="flex items-center gap-1"><input type="checkbox" checked={includeNotes} onChange={(e) => { setIncludeNotes(e.target.checked); setDraft(null); }} />Notes (green items only)</label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={includeNotes} onChange={(e) => { setIncludeNotes(e.target.checked); setDraft(null); }} />Descriptions (long ones shortened; yellow excerpt)</label>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -122,11 +129,11 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
         <span className="text-gray-500">Day and task lights still apply (the least transparent wins).</span>
       </div>
 
-      {(error || lightsError) && <p className="text-xs text-red-700">Could not load everything: {[error, lightsError].filter(Boolean).join('; ')}</p>}
+      {(error || lightsError || sharing.error) && <p className="text-xs text-red-700">Could not load everything: {[error, lightsError, sharing.error].filter(Boolean).join('; ')}</p>}
 
       <div className="flex flex-wrap gap-2 items-center">
-        <Button type="button" onClick={downloadIcs} disabled={loading || lightsLoading || !!lightsError || items.length === 0}>Download .ics ({items.length})</Button>
-        <Button type="button" onClick={() => void copyText()} disabled={loading || lightsLoading || !!lightsError}>{copied ? 'Copied' : 'Copy text'}</Button>
+        <Button type="button" onClick={downloadIcs} disabled={loading || lightsLoading || sharing.loading || !!lightsError || !!sharing.error || items.length === 0}>Download .ics ({items.length})</Button>
+        <Button type="button" onClick={() => void copyText()} disabled={loading || lightsLoading || sharing.loading || !!lightsError || !!sharing.error}>{copied ? 'Copied' : 'Copy text'}</Button>
         <select className="rounded border px-2 py-1 text-xs" value={format} onChange={(e) => { setFormat(e.target.value as 'text' | 'markdown'); setDraft(null); }}>
           <option value="text">Plain text</option>
           <option value="markdown">Markdown</option>
@@ -136,7 +143,7 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
 
       <textarea
         className="w-full rounded border p-2 font-mono text-xs min-h-40"
-        value={loading || lightsLoading ? 'Loading…' : lightsError ? 'Day lights could not be loaded, so export is blocked to avoid showing more than allowed.' : text}
+        value={loading || lightsLoading || sharing.loading ? 'Loading…' : lightsError || sharing.error ? 'Traffic lights or sharing preferences could not be loaded, so export is blocked to avoid showing more than allowed.' : text}
         onChange={(e) => setDraft(e.target.value)}
         aria-label="Schedule text (editable before copying)"
       />
