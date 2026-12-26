@@ -140,7 +140,7 @@ curl -s -X POST "${origin}/api/executions/start" \\
 
 # Nested delegation: pass parent_execution_id from the parent run
 # Optional: task_uid instead of task_id; actor_type self|machine|person; started_at ISO UTC;
-# note (never secrets/outputs); source api|cli; origin internal|external_request (root only)
+# note (never secrets/outputs); source api|cli; origin internal (self-initiated) | external_request (someone above me requested it), root only
 
 # Finish a run (idempotent)
 curl -s -X POST "${origin}/api/executions/finish" \\

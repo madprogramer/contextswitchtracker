@@ -38,13 +38,13 @@ export type ExecutionLike = {
 export const EXECUTION_ACTOR_TYPES: { value: ExecutionActorType; label: string }[] = [
   { value: 'self', label: 'Me (own time)' },
   { value: 'machine', label: 'Machine' },
-  { value: 'person', label: 'Person (future)' },
+  { value: 'person', label: 'Person' },
 ];
 
 export const EXECUTION_ORIGINS: { value: ExecutionOrigin; label: string }[] = [
-  { value: 'internal', label: 'Internal drive' },
-  { value: 'external_request', label: 'Request from above' },
-  { value: 'delegation', label: 'Delegation handoff' },
+  { value: 'internal', label: 'Self-initiated' },
+  { value: 'external_request', label: 'Requested by someone above me' },
+  { value: 'delegation', label: 'Delegated from parent run' },
 ];
 
 export const EXECUTION_STATUSES: { value: ExecutionStatus; label: string }[] = [

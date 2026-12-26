@@ -42,8 +42,8 @@ Use this to keep your own working time separate from time spent by scripts, remo
 ### Log or start a run by hand
 
 1. Open **Tasks** (`/tasks`). Each task row shows a compact **Time:** summary: own time, delegated time and wall-clock time.
-2. Click **Track time** (or **Runs (n)**). Choose **Start own time now** for your own working block (actor = Me/self, root only), or **+ Log / start a run**.
-3. In the run form pick the actor (`Machine`, `Person (future)`, or `Me`), an optional label (for example `local-sh` or `remote-ai`), and optionally a **Parent delegation** to make this run a child of an existing run on the same task. Leave **End** empty to start a live timer; enter Start and End to log a completed run (choose Completed/Failed/Cancelled). Never put commands, prompts, outputs, env vars or secrets in labels/notes — only timing metadata is stored.
+2. Click **Track time** (or **Runs (n)**). Use **Start own time** for an immediate own-working-block timer (actor = Me, root only), or **Start delegated time** to open the delegated form ready to start now (Actor defaults to Machine). Use **+ Log / start a run** for any custom or past run.
+3. In the run form pick the actor (`Machine`, `Person`, or `Me (own time)`), an optional label (for example `local-sh`, `remote-ai`, or a person's name — no contacts system needed), and optionally a **Parent delegation** to make this run a child of an existing run on the same task. For root runs, **Initiated by** is either **Self-initiated** (you started it yourself) or **Requested by someone above me** (a boss, manager, parent, etc. asked you). Leave **End** empty to start a live timer; enter Start and End to log a completed run (choose Completed/Failed/Cancelled). Never put commands, prompts, outputs, env vars or secrets in labels/notes — only timing metadata is stored.
 4. Running rows show **stop ✓ / fail / cancel** buttons. Use **edit** to fix label, note, start/end or status, and **delete** to remove a run (deleting a parent also removes its nested delegations).
 
 ### Feed runs from scripts and remote runners

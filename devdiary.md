@@ -1,3 +1,16 @@
+2026-12-26 20:16 CET
+
+Ahmet: "This is not super intuitive:
+- Internal Drive / Request from above is a weird wording. Again no. 1 means I am initating myself and no. 2 means someone has request from above me like a boss, manager, parent etc.
+- Actor/Label solves the problem around Machine / Person tagging without a contacts system. Just remove Person (future)
+- It should be able to 'run time' on a delegated task. 'Start own time' needs a corresponding 'Start delegated time button' or similar"
+
+[DeepSeek V4.1 Flash 1214 Free]: Reworked the execution-run controls and wording from that feedback (UI/helpers/docs; schema/API behavior unchanged).
+- **Origin wording:** `EXECUTION_ORIGINS` labels are now `internal` → `Self-initiated`, `external_request` → `Requested by someone above me`, `delegation` → `Delegated from parent run`; the root form field is labelled **Initiated by** with tooltip/helper explaining self-initiated = you started it yourself, someone above me = boss/manager/parent etc. asked. Updated badges/detail views automatically via `originLabel`, README/USER_GUIDES/ARCHITECTURE/guide/token curl comments.
+- **Actors:** `Person` is now a regular actor option alongside `Machine` and `Me (own time)` — removed the `(future)` qualifier across helpers/UI/docs/guide so Actor + Label tags machines and people without a contacts system.
+- **Delegated timer:** expanded task row now has **Start own time** (instant self timer), **Start delegated time** (opens delegated form preset to Machine/now/End empty with Label autofocused; submit is "Start delegated time"), and **+ Log / start a run** for custom/past runs; removed the odd "Start own time too" wording. Submit label adapts to actor/End. Helper copy explains live timer vs completed run and Initiated by.
+- `typecheck`, `lint`, `build` clean; manual browser UI check pending from Ahmet.
+
 2026-12-26 19:31 CET
 
 Ahmet: "Linking field is impractical and bloated" (with screenshots of the Tasks/Goals wide `<select>` + Link rows)

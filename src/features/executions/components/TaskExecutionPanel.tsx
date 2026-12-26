@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime } from '@/lib/utils/date';
 import {
   EXECUTION_ACTOR_TYPES,
+  EXECUTION_ORIGINS,
   EXECUTION_STATUS_COLORS,
   EXECUTION_STATUSES,
   buildExecutionTree,
@@ -46,6 +47,7 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
   const [expanded, setExpanded] = useState(false);
   const [tick, setTick] = useState(() => Date.now());
   const [formOpen, setFormOpen] = useState(false);
+  const [formIntent, setFormIntent] = useState<'log' | 'delegated'>('log');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +94,12 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
     setNote('');
     setStartValue(toLocalDateTimeInput(new Date().toISOString()));
     setError(null);
+  }
+
+  function openRunForm(intent: 'log' | 'delegated') {
+    resetForm();
+    setFormIntent(intent);
+    setFormOpen(true);
   }
 
   async function quickStartSelf() {
@@ -219,26 +227,30 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="ghost"
               disabled={busy}
-              onClick={() => {
-                // Use the task_id from any execution; when none exist yet the form uses an explicit prop fallback below.
-                setFormOpen(true);
-              }}
+              onClick={() => void quickStartSelf()}
+              title="Start own working time right now (root self entry)"
             >
-              + Log / start a run
+              Start own time
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => openRunForm('delegated')}
+              title="Start delegated time now for a machine or person (label, parent and origin optional)"
+            >
+              Start delegated time
             </Button>
             <Button
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => void quickStartSelf()}
-              title="Start own working time right now (root self entry)"
+              onClick={() => openRunForm('log')}
             >
-              {summary.runningCount > 0 ? 'Start own time too' : 'Start own time now'}
+              + Log / start a run
             </Button>
             <span className="text-[11px] text-gray-500">
-              Own time stays separate from delegated/machine runs. Never put secrets, prompts, commands or outputs in labels/notes.
+              Own time stays separate from delegated runs. Never put secrets, prompts, commands or outputs in labels/notes.
             </span>
           </div>
 
@@ -268,8 +280,9 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
                       className="rounded border px-2 py-1 text-xs"
                       value={actorLabel}
                       onChange={(e) => setActorLabel(e.target.value)}
-                      placeholder="e.g. local-sh, remote-ai"
+                      placeholder="e.g. local-sh, remote-ai, Alice"
                       maxLength={80}
+                      autoFocus={formIntent === 'delegated'}
                     />
                   </label>
                 )}
@@ -295,15 +308,16 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
                   </label>
                 )}
                 {actorType !== 'self' && !parentId && (
-                  <label className="flex items-center gap-1">
-                    Origin
+                  <label className="flex items-center gap-1" title="Self-initiated = you started it yourself. Requested by someone above me = a boss, manager, parent, etc. asked you to do it.">
+                    Initiated by
                     <select
                       className="rounded border px-2 py-1 text-xs"
                       value={origin}
                       onChange={(e) => setOrigin(e.target.value as 'internal' | 'external_request')}
                     >
-                      <option value="internal">Internal drive</option>
-                      <option value="external_request">Request from above</option>
+                      {EXECUTION_ORIGINS.filter((o) => o.value !== 'delegation').map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
                     </select>
                   </label>
                 )}
@@ -328,11 +342,19 @@ export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFin
                   </label>
                 )}
                 <input className="min-w-[180px] flex-1 rounded border px-2 py-1 text-xs" placeholder="Optional note (no secrets/outputs)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
-                <Button type="submit" disabled={busy}>{endValue ? 'Add completed run' : 'Start running'}</Button>
+                <Button type="submit" disabled={busy}>
+                  {endValue
+                    ? 'Add completed run'
+                    : actorType === 'self'
+                      ? 'Start own time'
+                      : 'Start delegated time'}
+                </Button>
                 <Button type="button" variant="ghost" onClick={() => { setFormOpen(false); resetForm(); }}>Cancel</Button>
               </div>
               <p className="text-[11px] text-gray-500">
-                Leave End empty to start a live running timer; stop it below. A parent makes this a delegated child (origin auto-set to delegation).
+                Leave End empty to start a live timer; stop it below. <strong>Initiated by</strong> applies to root runs:{' '}
+                <em>Self-initiated</em> = you started it yourself; <em>Requested by someone above me</em> = a boss,
+                manager, parent, etc. asked you. A parent turns this into a delegated child.
               </p>
             </form>
           )}

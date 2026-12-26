@@ -118,7 +118,7 @@ export default function GuidePage() {
           <h2 className="text-xl font-semibold">Track own, machine and delegated task time</h2>
           <p className="text-sm text-gray-600">
             Use the execution ledger on <Link href="/tasks" className="underline">Tasks</Link> to separate your own time
-            from machine/runner time (and future people), nest delegations, and feed runs from scripts. The stacked
+            from machine/person delegated time, nest delegations, and feed runs from scripts. The stacked
             view lives in <Link href="/timeline" className="underline">Timeline</Link> → <strong>Delegations</strong>.
           </p>
         </div>
@@ -132,9 +132,14 @@ export default function GuidePage() {
               <strong>delegated</strong> time and <strong>wall-clock</strong> union; summed run durations are also shown.
             </li>
             <li>
-              Use <strong>Start own time now</strong> (actor = Me, root only) or <strong>+ Log / start a run</strong>.
-              Choose actor (<code>machine</code>, <code>person</code> for future, or <code>self</code>), label, optional
-              parent delegation (same task), and optionally an End time to log a past completed/failed/cancelled run.
+              Use <strong>Start own time</strong> (immediate own timer; actor = Me, root only),{' '}
+              <strong>Start delegated time</strong> (opens the delegated form ready to start now; label, parent and
+              origin optional), or <strong>+ Log / start a run</strong> for a custom or past run. Choose actor{' '}
+              (<code>machine</code>, <code>person</code>, or <code>self</code>), an optional label (e.g.{' '}
+              <code>local-sh</code>, <code>remote-ai</code>, or a person&apos;s name), optional parent delegation (same
+              task), and for roots an initiation: <strong>Self-initiated</strong> (you started it yourself) or{' '}
+              <strong>Requested by someone above me</strong> (a boss, manager, parent, etc. asked you). Leave End empty
+              to start a live timer; enter Start and End to log a past completed/failed/cancelled run.
             </li>
             <li>
               Stop a running run with <strong>stop ✓ / fail / cancel</strong>; use <strong>edit</strong> for
