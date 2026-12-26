@@ -20,6 +20,10 @@ import { AttachmentSection } from '@/features/attachments/components/AttachmentS
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
+import { useExecutions } from '@/features/executions/hooks/useExecutions';
+import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
+import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
+import type { TaskExecution } from '@/features/executions/types';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -69,6 +73,16 @@ export function TasksView() {
     promoteToGoal,
   } = useTasks();
   const attachments = useAttachments();
+  const executionsApi = useExecutions();
+  const executionsByTask = useMemo(() => {
+    const map = new Map<string, TaskExecution[]>();
+    for (const e of executionsApi.executions) {
+      const list = map.get(e.task_id);
+      if (list) list.push(e);
+      else map.set(e.task_id, [e]);
+    }
+    return map;
+  }, [executionsApi.executions]);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
 
@@ -352,7 +366,9 @@ export function TasksView() {
             Promises and responsibilities (CalDAV/VTODO-shaped: UID, status, priority, due date, lists map to standard fields).
             Tasks overdue from earlier days show as <strong>carried</strong> and can be carried over to today or marked failed (VTODO <code>CANCELLED</code>).
             Link tasks to daily goals (many-to-many) or convert between them; marking a goal done completes its linked open tasks.{' '}
-            <Link href="/guide#tasks-goals" className="underline">Guide</Link>.
+            Track own vs delegated/machine time on each task, or feed runs via the Automation API.{' '}
+            <Link href="/guide#tasks-goals" className="underline">Guide</Link> ·{' '}
+            <Link href="/guide#task-time" className="underline">Time tracking guide</Link>.
             The traffic light on each task caps what share links show (green = full, yellow = shortened title + excerpt with task metadata stripped, red = busy).
           </p>
         </div>
@@ -379,9 +395,10 @@ export function TasksView() {
         </div>
       </div>
 
-      {(attachments.error || attachmentNotice.length > 0) && (
+      {(attachments.error || attachmentNotice.length > 0 || executionsApi.error) && (
         <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" role="alert">
           {attachments.error && <p>{attachments.error}</p>}
+          {executionsApi.error && <p>{executionsApi.error}</p>}
           {attachmentNotice.map((notice, i) => <p key={i}>{notice}</p>)}
         </div>
       )}
@@ -659,6 +676,15 @@ export function TasksView() {
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={convertingId === task.id}>
                     {convertingId === task.id ? 'Converting…' : 'Convert to today’s goal'}
                   </Button>
+                  <TaskExecutionPanel
+                    taskId={task.id}
+                    taskTitle={task.title}
+                    executions={executionsByTask.get(task.id) ?? []}
+                    onAdd={executionsApi.addExecution}
+                    onFinish={executionsApi.finishExecution}
+                    onUpdate={executionsApi.updateExecution}
+                    onRemove={executionsApi.removeExecution}
+                  />
                 </>
               )}
             </li>
@@ -693,11 +719,22 @@ export function TasksView() {
                 <Button type="button" variant="ghost" onClick={() => void resetTask(task)}>Reset</Button>
                 <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
                 <Button type="button" variant="danger" onClick={() => void removeTaskWithAttachments(task.id)}>delete</Button>
+                <TaskExecutionPanel
+                  taskId={task.id}
+                  taskTitle={task.title}
+                  executions={executionsByTask.get(task.id) ?? []}
+                  onAdd={executionsApi.addExecution}
+                  onFinish={executionsApi.finishExecution}
+                  onUpdate={executionsApi.updateExecution}
+                  onRemove={executionsApi.removeExecution}
+                />
               </li>
             ))}
           </ul>
         </details>
       )}
+
+      <AutomationTokensCard />
 
       <details className="rounded border p-3 space-y-2">
         <summary className="cursor-pointer text-sm font-medium">Import tasks (.ics / VTODO)</summary>

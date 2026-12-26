@@ -22,6 +22,7 @@ const DATASETS = [
   { key: 'commitment_history', label: 'Commitment daily history (satisfied/broken)' },
   { key: 'commitment_revisions', label: 'Commitment edit log' },
   { key: 'day_privacy', label: 'Day traffic lights (share links themselves are never exported)' },
+  { key: 'task_executions', label: 'Task executions (own/delegated/machine timings; automation tokens never exported)' },
   { key: 'attachments', label: 'Attachment metadata (no binaries; files are bundled in the ZIP archive)' },
 ];
 

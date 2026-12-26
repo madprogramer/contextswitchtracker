@@ -113,6 +113,105 @@ export default function GuidePage() {
         </section>
       </article>
 
+      <article id="task-time" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Track own, machine and delegated task time</h2>
+          <p className="text-sm text-gray-600">
+            Use the execution ledger on <Link href="/tasks" className="underline">Tasks</Link> to separate your own time
+            from machine/runner time (and future people), nest delegations, and feed runs from scripts. The stacked
+            view lives in <Link href="/timeline" className="underline">Timeline</Link> → <strong>Delegations</strong>.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Manual runs on a task</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              On <Link href="/tasks" className="underline">Tasks</Link>, click <strong>Track time</strong> /{' '}
+              <strong>Runs (n)</strong> on a task row. The summary separates <strong>own</strong> time,{' '}
+              <strong>delegated</strong> time and <strong>wall-clock</strong> union; summed run durations are also shown.
+            </li>
+            <li>
+              Use <strong>Start own time now</strong> (actor = Me, root only) or <strong>+ Log / start a run</strong>.
+              Choose actor (<code>machine</code>, <code>person</code> for future, or <code>self</code>), label, optional
+              parent delegation (same task), and optionally an End time to log a past completed/failed/cancelled run.
+            </li>
+            <li>
+              Stop a running run with <strong>stop ✓ / fail / cancel</strong>; use <strong>edit</strong> for
+              label/note/start/end/status, and <strong>delete</strong> to remove a node (nested delegations are removed
+              too). Never store commands, prompts, outputs, env vars or secrets in labels/notes.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Automation API for scripts and remote runners</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              At the bottom of <Link href="/tasks" className="underline">Tasks</Link>, open{' '}
+              <strong>Automation API &amp; tokens</strong>, enter a label and <strong>Create token</strong>. Copy it
+              once — only its SHA-256 hash is stored; rotate/delete it if it leaks.
+            </li>
+            <li>
+              Call <code>POST /api/executions/start</code> with{' '}
+              <code>Authorization: Bearer &lt;token&gt;</code> and <code>task_id</code> or <code>task_uid</code> (plus
+              optional <code>parent_execution_id</code>, <code>actor_label</code>, <code>started_at</code>,{' '}
+              <code>external_id</code> for idempotency). Call <code>POST /api/executions/finish</code> with{' '}
+              <code>execution_id</code> or <code>external_id</code> and optional <code>status</code>.
+            </li>
+            <li>
+              To nest child delegations, pass the parent run UUID as <code>parent_execution_id</code> (shell wrappers
+              can propagate it via <code>CST_PARENT_EXECUTION_ID</code>). All timestamps require ISO-8601 with a
+              timezone and are stored in UTC. Tokens are rate limited and never logged; requests cannot contain or
+              store secret-bearing fields beyond the optional note/label, so keep those clean.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Stacked delegation timeline</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Open <Link href="/timeline" className="underline">Timeline</Link> and choose the{' '}
+              <strong>Delegations</strong> tab. Lanes stack top-to-bottom: the owner lane (own time + events and
+              interruptions as context) sits first, then actor lanes grouped by type + label ordered by delegation depth.
+            </li>
+            <li>
+              Parent→child runs of the same task are connected with dashed connectors; clicking a block highlights its
+              lineage and opens details (task, actor, status, origin, source, times, duration, note). Running runs pulse
+              and stay live. Filters cover actor types, running only and text; range uses the Timeline presets.
+            </li>
+            <li>
+              On mobile or with screen readers/keyboard, open <strong>List view</strong> under the chart to select runs
+              linearly. Executions are owner-only and never appear in share links, feeds, ICS or text exports; the JSON /
+              ZIP data export includes them as <code>task_executions</code>.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Troubleshooting</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              <strong>401 invalid token:</strong> the token was deleted/rotated/disabled or copied wrong; create a new one
+              on Tasks and update the runner environment.
+            </li>
+            <li>
+              <strong>404 task / parent not found:</strong> <code>task_id</code>/<code>task_uid</code> and parents must
+              belong to the same account and task.
+            </li>
+            <li>
+              <strong>End time error:</strong> leave End empty for live runs; for terminal runs ended_at must be after
+              started_at.
+            </li>
+            <li>
+              <strong>Missing table/column errors:</strong> run <code>supabase db push</code> to apply the task execution
+              migrations.
+            </li>
+          </ul>
+        </section>
+      </article>
+
       <article id="export-today" className="space-y-4 rounded border p-4 scroll-mt-4">
         <div>
           <h2 className="text-xl font-semibold">Export just today&apos;s events &amp; tasks</h2>

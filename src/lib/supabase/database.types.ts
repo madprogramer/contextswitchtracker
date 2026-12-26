@@ -12,6 +12,45 @@ export interface Database {
   };
   public: {
     Tables: {
+      automation_tokens: {
+        Row: {
+          id: string;
+          user_id: string;
+          label: string;
+          token_hash: string;
+          enabled: boolean;
+          created_at: string;
+          rotated_at: string | null;
+          last_used_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          label?: string;
+          token_hash: string;
+          enabled?: boolean;
+          created_at?: string;
+          rotated_at?: string | null;
+          last_used_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          label?: string;
+          token_hash?: string;
+          enabled?: boolean;
+          created_at?: string;
+          rotated_at?: string | null;
+          last_used_at?: string | null;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       attachments: {
         Row: {
           id: string;
@@ -525,6 +564,66 @@ export interface Database {
           privacy?: 'full' | 'partial' | 'busy';
           due_all_day?: boolean;
           dtstart_all_day?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      task_executions: {
+        Row: {
+          id: string;
+          user_id: string;
+          task_id: string;
+          parent_execution_id: string | null;
+          origin: 'external_request' | 'internal' | 'delegation';
+          actor_type: 'self' | 'machine' | 'person';
+          actor_label: string | null;
+          started_at: string;
+          ended_at: string | null;
+          status: 'running' | 'completed' | 'failed' | 'cancelled';
+          source: 'manual' | 'api' | 'cli';
+          external_id: string | null;
+          note: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          task_id: string;
+          parent_execution_id?: string | null;
+          origin?: 'external_request' | 'internal' | 'delegation';
+          actor_type?: 'self' | 'machine' | 'person';
+          actor_label?: string | null;
+          started_at?: string;
+          ended_at?: string | null;
+          status?: 'running' | 'completed' | 'failed' | 'cancelled';
+          source?: 'manual' | 'api' | 'cli';
+          external_id?: string | null;
+          note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          task_id?: string;
+          parent_execution_id?: string | null;
+          origin?: 'external_request' | 'internal' | 'delegation';
+          actor_type?: 'self' | 'machine' | 'person';
+          actor_label?: string | null;
+          started_at?: string;
+          ended_at?: string | null;
+          status?: 'running' | 'completed' | 'failed' | 'cancelled';
+          source?: 'manual' | 'api' | 'cli';
+          external_id?: string | null;
+          note?: string | null;
           created_at?: string;
           updated_at?: string;
         };

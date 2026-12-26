@@ -35,6 +35,48 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 2. Resetting that goal clears the metric completion stamp, but **does not** re-open tasks.
 3. Completing tasks or logging metrics never changes a goal's status automatically — goals require your own assessment against the `done when…` criterion.
 
+## Track own, machine and delegated task time
+
+Use this to keep your own working time separate from time spent by scripts, remote runners or other people on a task — and to see how a request was delegated.
+
+### Log or start a run by hand
+
+1. Open **Tasks** (`/tasks`). Each task row shows a compact **Time:** summary: own time, delegated time and wall-clock time.
+2. Click **Track time** (or **Runs (n)**). Choose **Start own time now** for your own working block (actor = Me/self, root only), or **+ Log / start a run**.
+3. In the run form pick the actor (`Machine`, `Person (future)`, or `Me`), an optional label (for example `local-sh` or `remote-ai`), and optionally a **Parent delegation** to make this run a child of an existing run on the same task. Leave **End** empty to start a live timer; enter Start and End to log a completed run (choose Completed/Failed/Cancelled). Never put commands, prompts, outputs, env vars or secrets in labels/notes — only timing metadata is stored.
+4. Running rows show **stop ✓ / fail / cancel** buttons. Use **edit** to fix label, note, start/end or status, and **delete** to remove a run (deleting a parent also removes its nested delegations).
+
+### Feed runs from scripts and remote runners
+
+1. On **Tasks**, expand **Automation API & tokens** and create a token labelled for the runner (for example `laptop` or `remote-ai`). Copy the token immediately — it is shown once; only its SHA-256 hash is stored.
+2. Store it in the runner's environment (for example `export CST_TOKEN=...`, never in the repo or logs). Start a run and finish it:
+
+```bash
+# Start (task_id or task_uid). external_id makes retries idempotent.
+curl -s -X POST "$APP_URL/api/executions/start" \
+  -H "Authorization: Bearer $CST_TOKEN" -H "Content-Type: application/json" \
+  -d '{"task_id":"<task-uuid>","actor_label":"remote-ai","external_id":"job-123"}'
+
+# Finish by execution_id or start external_id; status completed|failed|cancelled
+curl -s -X POST "$APP_URL/api/executions/finish" \
+  -H "Authorization: Bearer $CST_TOKEN" -H "Content-Type: application/json" \
+  -d '{"execution_id":"<run-uuid>","status":"completed"}'
+```
+
+3. To nest a child delegation, pass `"parent_execution_id":"<parent-run-uuid>"` on the child start and set `CST_PARENT_EXECUTION_ID` for nested shell steps. Timestamps must be ISO-8601 with a timezone; use `started_at`/`ended_at` for past runs. Rotate or delete tokens on the Tasks page if one leaks; disabling pauses it immediately.
+
+### See the stacked delegation timeline
+
+Open **Timeline** (`/timeline`) → **Delegations** tab. Read-only lanes run top-to-bottom: the owner lane first (own time plus existing events/interruptions as context), then machine/person lanes grouped by label and ordered by delegation depth. Parent→child runs are connected; selecting a block highlights its lineage and shows task, times, status, origin, source and note. Filter by actor type, running only, or text; the range uses the Timeline presets. On a phone or with the keyboard, open **List view** for a selectable linear list.
+
+### Privacy and troubleshooting
+
+- Executions are owner-only (RLS), included in the owner JSON/ZIP data export as `task_executions`, and never appear in share links, personal feeds, ICS downloads or text exports. Automation token hashes are never exported.
+- **"invalid token" / 401:** check the token label is still enabled and not rotated; tokens are bearer secrets.
+- **"parent execution belongs to another task":** a child run must link to a run on the same task and account.
+- **"End time must be after start time":** leave End empty while a run is live, or fix `ended_at`/`started_at`.
+- **Task/API schema error:** run `supabase db push` to apply the `20261226190000_task_executions.sql` + policy-fix migration. Manual checks on the Tasks and Delegations views should be done in a real browser (and phone for the list fallback).
+
 ## Export just today's events & tasks
 
 Use this when you want today's schedule in a calendar app, an email, or a chat message — without subscribing to your whole feed.

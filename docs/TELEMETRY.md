@@ -86,9 +86,11 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `task.overdue_badge_click` | Nav overdue badge opened |
 | `task.carryover`, `task.fail`, `task.reset` | Goal-style task lifecycle actions (carry overdue to today, mark failed = VTODO CANCELLED, reset) |
 | `task.link`, `task.unlink`, `task.convert_to_goal` | Linking/unlinking a task to a goal; task→goal conversion |
+| `task.execution.start`, `task.execution.log`, `task.execution.stop`, `task.execution.edit`, `task.execution.delete` | Manual execution ledger actions on tasks (counts only — never labels, notes, task titles or times) |
+| `automation.token.create`, `automation.token.rotate`, `automation.token.delete` | Automation API token lifecycle on Tasks (never token values) |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |
 | `timeline.tag.create`, `timeline.export_selected` | Tag/export actions |
-| `timeline.heatmap.view`, `timeline.heatmap.chars`, `timeline.metrics.view` | Tabs opened; heatmap character measure selected |
+| `timeline.heatmap.view`, `timeline.heatmap.chars`, `timeline.metrics.view`, `timeline.delegations.view` | Tabs opened; heatmap character measure selected |
 | `goal.create`, `goal.status`, `goal.carryover`, `goal.reorder` | Goals actions (reorder = manual order saved, drag or ↑/↓) |
 | `goal.link`, `goal.unlink`, `goal.convert_to_task` | Linking/unlinking a goal to a task; goal→task conversion |
 | `commitment.create`, `commitment.edit`, `commitment.history_view` | Commitments actions |

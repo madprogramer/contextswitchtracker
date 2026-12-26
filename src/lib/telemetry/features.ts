@@ -48,6 +48,14 @@ export const FEATURE_CATALOGUE = [
   { name: 'task.link', label: 'Task linked to a goal', category: 'Tasks', kind: 'action' },
   { name: 'task.unlink', label: 'Task unlinked from a goal', category: 'Tasks', kind: 'action' },
   { name: 'task.convert_to_goal', label: 'Task converted to a goal', category: 'Tasks', kind: 'action' },
+  { name: 'task.execution.start', label: 'Task execution started', category: 'Tasks', kind: 'action' },
+  { name: 'task.execution.log', label: 'Task execution logged (completed)', category: 'Tasks', kind: 'action' },
+  { name: 'task.execution.stop', label: 'Task execution stopped', category: 'Tasks', kind: 'action' },
+  { name: 'task.execution.edit', label: 'Task execution edited', category: 'Tasks', kind: 'action' },
+  { name: 'task.execution.delete', label: 'Task execution deleted', category: 'Tasks', kind: 'action' },
+  { name: 'automation.token.create', label: 'Automation API token created', category: 'Tasks', kind: 'action' },
+  { name: 'automation.token.rotate', label: 'Automation API token rotated', category: 'Tasks', kind: 'action' },
+  { name: 'automation.token.delete', label: 'Automation API token deleted', category: 'Tasks', kind: 'action' },
 
   // Timeline
   { name: 'timeline.event.create', label: 'Timeline: event logged', category: 'Timeline', kind: 'action' },
@@ -58,6 +66,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'timeline.heatmap.view', label: 'Timeline: heatmap opened', category: 'Timeline', kind: 'action' },
   { name: 'timeline.heatmap.chars', label: 'Timeline: heatmap character view', category: 'Timeline', kind: 'action' },
   { name: 'timeline.metrics.view', label: 'Timeline: metrics opened', category: 'Timeline', kind: 'action' },
+  { name: 'timeline.delegations.view', label: 'Timeline: stacked delegations opened', category: 'Timeline', kind: 'action' },
 
   // Goals
   { name: 'goal.create', label: 'Goal created', category: 'Goals', kind: 'action' },

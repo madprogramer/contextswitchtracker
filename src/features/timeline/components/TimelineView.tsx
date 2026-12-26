@@ -21,6 +21,7 @@ import { AttachmentSection } from '@/features/attachments/components/AttachmentS
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
+import { DelegationsView } from '@/features/executions/components/DelegationsView';
 
 /**
  * Picks inline `#tags` out of free text (must start a word, so URL fragments
@@ -39,7 +40,7 @@ export function TimelineView() {
   usePageView('page.timeline');
   const supabase = createClient();
   const [range, setRange] = useState<DateRange>('today');
-  const [view, setView] = useState<'feed' | 'heatmap' | 'metrics'>('feed');
+  const [view, setView] = useState<'feed' | 'heatmap' | 'metrics' | 'delegations'>('feed');
   const [sideTab, setSideTab] = useState<'interruptions' | 'metrics' | 'tasks'>('interruptions');
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -392,6 +393,13 @@ export function TimelineView() {
             >
               Metrics
             </button>
+            <button
+              type="button"
+              onClick={() => { setView('delegations'); track('timeline.delegations.view'); }}
+              className={`px-3 py-1 ${view === 'delegations' ? 'bg-black text-white' : 'bg-white'}`}
+            >
+              Delegations
+            </button>
           </div>
           {view !== 'metrics' && <DateRangeButtons value={range} onChange={setRange} />}
         </div>
@@ -399,6 +407,7 @@ export function TimelineView() {
 
       {view === 'heatmap' && <HeatmapView range={range} />}
       {view === 'metrics' && <MetricsView />}
+      {view === 'delegations' && <DelegationsView range={range} />}
       {view === 'feed' && (
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
           <div className="space-y-4">

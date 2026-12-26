@@ -32,6 +32,8 @@ const DATASETS = {
   commitment_revisions: { table: 'commitment_revisions', time: 'changed_at', order: { column: 'changed_at', ascending: true } },
   // Traffic lights per day. Share links (calendar_shares) are deliberately NOT exported: they contain secret tokens.
   day_privacy: { table: 'day_privacy', time: 'date', order: { column: 'date', ascending: true } },
+  // Delegated/machine execution ledger (#33). Automation token hashes are secrets and never exported.
+  task_executions: { table: 'task_executions', time: 'started_at', order: { column: 'started_at', ascending: false } },
 } as const;
 
 type DatasetKey = keyof typeof DATASETS;

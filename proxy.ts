@@ -7,7 +7,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Exclude token-authenticated public feeds (calendar feed, share links, data export) and static assets.
-    '/((?!api/calendar/feed|api/calendar/share|api/export|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Exclude token-authenticated public APIs (feeds, share links, export, execution ingestion) and static assets.
+    '/((?!api/calendar/feed|api/calendar/share|api/export|api/executions|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

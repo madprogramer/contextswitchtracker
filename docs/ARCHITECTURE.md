@@ -26,8 +26,8 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today** (.ics/text) |
-| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments |
-| `/timeline` | `TimelineView` | **Export today** header action, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap; photo/PDF attachments on events |
+| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments; own vs delegated/machine execution ledger (`TaskExecutionPanel`) + automation token management |
+| `/timeline` | `TimelineView` | **Export today** header action, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap · Delegations (stacked actor lanes, #35); photo/PDF attachments on events |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); linked tasks (many-to-many) + convert to task; photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
 | `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today** |
@@ -346,7 +346,7 @@ flowchart LR
   E --> F["JSON {schema: cst.export.v1, generated_at, filters, counts, data}"]
 ```
 
-Included datasets: goals, goal_tasks, events, interruptions, metrics, tasks, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy, attachments (metadata only). Share links and tokens are excluded; telemetry tables (`telemetry_events`, `user_settings`) are also never exported.
+Included datasets: goals, goal_tasks, events, interruptions, metrics, tasks, `task_executions`, tags, event_tags, metric_definitions, commitments, commitment_history, commitment_revisions, day_privacy, attachments (metadata only). Share links, automation tokens/token hashes and telemetry tables (`telemetry_events`, `user_settings`) are never exported.
 
 `?format=zip` streams a ZIP containing `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<name>`. Originals are bundled untouched by default; `?strip_exif=1` strips image EXIF/GPS server-side with `sharp` (PDFs unchanged; GIF stays animated). `?datasets=...` narrows both the manifest and the bundled files; unreadable/missing files are listed in `ATTACHMENT_ERRORS.txt` and logged. Share tokens never authorize the export route.
 
@@ -395,6 +395,27 @@ flowchart LR
 
 Only feature names, local dates and counts leave the page; no content, tokens, IPs or third-party scripts. Public token routes and share-link/feed recipients are never tracked.
 
+## 11c. Execution tracking & stacked delegations (#33, #35)
+
+Migrations `20261226190000_task_executions.sql` + `20261226191000_task_executions_policy_fix.sql` (live). Pure helpers in `src/lib/utils/executions.ts` (unit-tested: durations, union/wall-clock, own vs delegated totals, tree build/lineage, lane layout/window).
+
+```mermaid
+flowchart TD
+  A["Task row (/tasks): TaskExecutionPanel"] -->|manual start/log/stop/edit/delete with owner RLS| DB[("task_executions tree")]
+  R["Shell / scheduler / remote AI runner"] -->|"POST /api/executions/start (Bearer automation token; external_id idempotency)"| H["Token auth (SHA-256 lookup, rate limits)"]
+  H --> DB
+  R -->|"POST /api/executions/finish"| H
+  DB --> S["summarizeExecutions: own vs delegated, summed durations vs wall-clock union"]
+  DB --> T["DelegationsView (Timeline tab): actor lanes top-to-bottom, owner lane first, parent→child connectors + lineage/mobile list"]
+  DB --> X["GET /api/export/token: task_executions dataset (owner-only)"]
+  T -.->|never| SH["Share links / personal feed / ICS text exports"]
+```
+
+- `task_executions`: `user_id`, `task_id`, optional `parent_execution_id` (same user + same task via `validate_task_execution` trigger; no cross-task/self-child/cycles), `origin` (`internal`, `external_request`, `delegation`), `actor_type` (`self`, `machine`, `person`), `actor_label`, `started_at`, `ended_at`, derived duration, `status` (`running/completed/failed/cancelled`), `source` (`manual/api/cli`), `external_id` (unique per user, idempotency), `note`. Interval/status/origin constraints enforce consistent rows; deleting parent or task cascades descendants.
+- `automation_tokens`: one row per runner token label; only SHA-256 `token_hash` stored (raw token generated in browser, shown once), `enabled`, `rotated_at`, `last_used_at`; owner-only RLS. Never log tokens, bodies or notes; labels/notes must not contain secrets/outputs.
+- UI: per-task elapsed/summary line (own, delegated, wall-clock, running count), expandable run tree with manual start/log/stop/edit/delete; `/tasks` has an Automation API card. Timeline → Delegations is read-only with actor-type/running/text filters, range presets, block detail card, lineage highlight, and keyboard/mobile list fallback.
+- Privacy: owner RLS only; excluded from share links/feeds/ICS/one-off exports; included in owner JSON/ZIP export as `task_executions` (token hashes excluded). Telemetry counts action names only.
+
 ## 12. Not yet built / known gaps
 
 - Read-only web page for share links; per-event traffic lights.
@@ -404,7 +425,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — first daily-export recipe live at `/guide#export-today` + [USER_GUIDES.md](USER_GUIDES.md) (#32); broader guide set tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
-- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`), `reorder_goals` (`20261225010000_reorder_goals.sql`) and goal/task links (`20261225130000_goal_task_links.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20), goal/task link RLS + propagation verified 2026-12-25 (27/27).
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`), `reorder_goals` (`20261225010000_reorder_goals.sql`), goal/task links (`20261225130000_goal_task_links.sql`) and execution tracking (`20261226190000_task_executions.sql`, `20261226191000_task_executions_policy_fix.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20), goal/task link RLS + propagation verified 2026-12-25 (27/27), execution RLS/triggers 11/11 and execution HTTP API 11/11 verified 2026-12-26 (temp users cleaned up).
 
 ## 13. Source map
 
@@ -414,6 +435,7 @@ Only feature names, local dates and counts leave the page; no content, tokens, I
 | Shared UI | `src/components/ui/*`, `src/components/layout/Nav.tsx` |
 | Calendar feature | `src/features/calendar/*` |
 | Tasks feature | `src/features/tasks/*` (`scheduleFields.ts` quick-add, `api.ts` insert/completion, `useTasks` goal linking/lifecycle) |
+| Executions (#33/#35) | `src/features/executions/*` (`useExecutions`, `TaskExecutionPanel`, `AutomationTokensCard`, `DelegationsView`), `src/lib/utils/executions.ts` + test, `src/lib/server/execution-api.ts`, `src/app/api/executions/{start,finish}/route.ts`, `supabase/migrations/{20261226190000_task_executions,20261226191000_task_executions_policy_fix}.sql` |
 | Lifecycle / links | `src/lib/utils/lifecycle.ts`, `src/components/ui/StatusBadge.tsx`, `src/features/goals/hooks/useGoals.ts` (`linkGoalToTask`, `convertGoalToTask`), `src/features/attachments/api.ts` (`copyAttachment`) |
 | Timeline/metrics/heatmap | `src/features/timeline/*`, `src/features/metrics/*`, `src/features/tags/*` |
 | Goals / commitments / interruptions | `src/features/{goals,commitments,interruptions}/*` |

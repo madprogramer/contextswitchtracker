@@ -113,7 +113,7 @@ Feed behaviour (`/api/calendar/feed/[token]`, and share links):
 - If a query fails the feed returns `503` instead of a partial calendar (a partial feed would make calendar apps delete items).
 
 ### Rate limiting (feeds, share links, data export)
-`/api/calendar/feed/*`, `/api/calendar/share/*`, `/api/calendar/share/*/attachments/*` and `/api/export/*` are rate limited per 10 minutes (attachment downloads use their own per-token bucket): 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
+`/api/calendar/feed/*`, `/api/calendar/share/*`, `/api/calendar/share/*/attachments/*`, `/api/export/*` and `/api/executions/*` are rate limited per 10 minutes (attachment downloads use their own per-token bucket): 120 requests per IP, 60 per token, and 20 unknown-token attempts per IP (then all requests from that IP get `429` + `Retry-After`). Logs show a short SHA-256 fingerprint of the token, never the token itself.
 - Limits are **in-memory per server instance** (`src/lib/server/token-endpoint.ts`): on serverless hosting each warm instance counts separately and counters reset on cold start. Good enough against naive hammering/guessing; use a shared store (Redis/Upstash) or the host's firewall for hard limits.
 - The client IP comes from `x-forwarded-for` / `x-real-ip`. Vercel sets these; if you self-host without a proxy that overwrites them, clients can spoof the IP (per-token limits still apply).
 
@@ -153,7 +153,7 @@ Attach up to **10 MB/file** of JPEG, PNG, WebP, GIF or PDF to tasks, events and 
 Two ways to get your data out, both read-only.
 
 ### JSON bundle for scripts and AI
-`GET /api/export/<token>` returns one JSON document with your goals, `goal_tasks`, events, interruptions, metrics, tasks, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
+`GET /api/export/<token>` returns one JSON document with your goals, `goal_tasks`, events, interruptions, metrics, tasks, `task_executions`, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
 
 1. Run migrations (`supabase db push`) so `export_tokens` exists.
 2. Open **Data** in the nav → **Create export token**.
@@ -163,6 +163,7 @@ Query parameters:
 - `?days=90` — only time-based rows (events, interruptions, metrics, tasks, history) from the last N days; defaults to everything.
 - `?datasets=events,metrics,tasks` — subset of the bundle (`attachments` is also a valid dataset key).
 - `?format=zip` — return a ZIP archive: `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<filename>`. Add `&strip_exif=1` to strip image EXIF/GPS server-side (PDFs unchanged; originals untouched by default). `&datasets=...` also limits which attached files are bundled.
+- Datasets also include `task_executions` (execution ledger timings/actors; automation token hashes are never exported).
 
 Response shape: `{ schema: "cst.export.v1", generated_at, filters, counts, data: { <dataset>: [...] } }`. Rows are raw table rows with ISO-8601 (UTC) timestamps, so you can join them by id.
 
@@ -211,7 +212,20 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
 - **Goal-style lifecycle (#29):** tasks stay CalDAV `VTODO` rows but gain the same daily vocabulary shown on goals via a shared badge (`StatusBadge` + `src/lib/utils/lifecycle.ts`): overdue open tasks show **carried**; **Carry over** moves the due date to today at the same local time (all-day stays 23:59), while **Failed** maps to `STATUS:CANCELLED`, and **Reset** returns to `NEEDS-ACTION`. Tasks have no manual drag ordering — taxonomy/lists stay primary.
 - **Links and conversion with goals (#29):** `goal_tasks` is a many-to-many owner-RLS join table; link/unlink tasks from either the Tasks page or a goal row. **Convert to today's goal** (from a task) and **Convert to task** (from a goal) create a linked counterpart preserving notes (`criterion` becomes `Done when: …`), mapping statuses explicitly (`COMPLETED`↔`done`, `CANCELLED`↔`failed`, open↔`pending`), using end-of-day due dates for goals, and copying attachments.
 - **One-directional propagation:** marking a goal **done** completes its linked open tasks (already cancelled/completed tasks are untouched, `SEQUENCE` bumps) and stamps `goal_completed_at` on linked `metrics` rows that already have `goal_id` — no metric values are invented. Resetting the goal clears the metric stamp but leaves tasks completed. Tasks and metrics never change a goal's status automatically (goals require human assessment). Goals stay private to `/goals` + JSON/ZIP export and are never in calendar/share/ICS.
-- Nested `task_lists` are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
+- **Nested `task_lists`** are not deleted with a list; tasks fall back to "no list" (`ON DELETE SET NULL`).
+
+### Execution time tracking — own vs delegated/machine (#33)
+
+Tasks carry an additive **execution ledger** (`task_executions`, migration `20261226190000_task_executions.sql`, policy fix `20261226191000_task_executions_policy_fix.sql`):
+
+- Each row is a run node: `task_id`, optional `parent_execution_id` (delegation tree; same task + owner enforced by trigger), explicit `origin` (`internal`, `external_request`, `delegation`), `actor_type` (`self`, `machine`, `person` for future people support), `actor_label`, `source` (`manual`, `api`, `cli`), `started_at`, `ended_at`, `status` (`running`, `completed`, `failed`, `cancelled`), optional `external_id` (per-owner idempotency key) and short `note`. **Never store commands, prompts, outputs, env vars or secrets** there — only timing/actor metadata.
+- Durations are derived from timestamps (no stored duration). Task rows show **own time** vs **delegated** (machine/people) and both **summed work duration** and **wall-clock union** (overlapping parallel runs don't masquerade as latency). Manual UI on `/tasks`: start own time, log or start a run with an optional parent delegation, stop/fail/cancel running runs, edit times/label/note, delete a node (cascades nested delegations). Deleting a task or parent cascades runs.
+- **Automation API** (bearer tokens stored only as SHA-256 hashes in `automation_tokens`, created/rotated/revoked on `/tasks`; raw token shown once):
+  - `POST /api/executions/start` — `task_id` or `task_uid`; optional `parent_execution_id` (pass the parent run id to nest child delegations; runners can propagate `CST_PARENT_EXECUTION_ID`), `actor_type` (default `machine`), `actor_label`, `origin`, `started_at` (ISO-8601 with timezone, normalized UTC), `external_id` (idempotent start), `source` (`api`/`cli`), `note`.
+  - `POST /api/executions/finish` — `execution_id` or `external_id`; optional `status` (default `completed`, or `failed`/`cancelled`), `ended_at`, `note`. Idempotent for already-finished runs (same status → 200 with `idempotent: true`).
+  - Both use `Authorization: Bearer <token>`, are rate limited with the shared token-endpoint limits, validate ownership/tree/origin/time, log only fingerprints on rate-limit misses, and never accept/store secret-bearing fields.
+- **Privacy/export:** executions belong only to the owner (RLS). They are included in the owner-only JSON/ZIP data export (`task_executions`) but **never** in share links, personal feeds, ICS/text exports or attachment bundles. Automation token hashes are never exported. Telemetry counts action names only (no labels/notes/ids).
+- **Stacked delegation timeline (#35):** Timeline → **Delegations** (`DelegationsView`) shows a read-only stacked layout: owner lane at top (own time + events/interruptions as context) and actor lanes grouped by `actor_type + actor_label`, ordered by tree depth then label; same-task parent→child runs are connected, lineage is highlighted when selecting a block, running runs pulse, filters cover actor types/running/text, range follows the timeline presets, and a keyboard/screen-reader-friendly list fallback is available.
 
 Apply migration `20261225130000_goal_task_links.sql` for `goal_tasks`, the goal-completion trigger and `metrics.goal_completed_at`. Live verification passed 27/27 checks on 2026-12-25 (owner RLS isolation, link cascade, one-way propagation).
 
@@ -219,4 +233,4 @@ Apply the migrations (`supabase db push`): `20261210190000_tasks_caldav.sql` bac
 
 ## Secrets
 
-Never commit `.env*`. Only `.env.example` is tracked.
+Never commit `.env*`. Only `.env.example` is tracked. Automation API tokens for `/api/executions/*` are generated in the browser, stored server-side only as SHA-256 hashes (`automation_tokens`), shown once, and never exported or logged. Raw tokens belong in the runner's environment (or `.env.local` for local scripts); rotate/delete them on `/tasks` if leaked.
