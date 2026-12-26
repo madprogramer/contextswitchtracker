@@ -263,9 +263,12 @@ export default function GuidePage() {
             The selected day&apos;s <strong>day light</strong> and each <strong>task light</strong> still apply on top
             of your choice — the least transparent light wins (a green export light still turns a yellow day&apos;s
             items into shortened-title/excerpt items; each ▾ menu shows that day&apos;s day light). Today and tomorrow
-            are independent: a red light on today does not redact tomorrow. Under yellow/red, tasks also drop
-            completion status, priority, progress, sequence, source links and attachments. If that day&apos;s light or
-            your sharing preferences cannot be loaded, that day&apos;s export is blocked rather than leaking detail.
+            are independent: a red light on today does not redact tomorrow. On Calendar the shortcuts follow the active
+            Tasks / Events / Interruptions checkboxes — uncheck Events and External calendars for a tasks-only export;
+            each ▾ menu shows the active sources. Other pages default to events + tasks, and external calendars are
+            never exported. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source
+            links and attachments. If that day&apos;s light or your sharing preferences cannot be loaded, that
+            day&apos;s export is blocked rather than leaking detail.
           </p>
         </section>
 
@@ -368,6 +371,11 @@ export default function GuidePage() {
 
         <section className="space-y-2">
           <h3 className="font-medium">What&apos;s included in a day export?</h3>
+          <p className="text-xs text-gray-500">
+            On Calendar, the one-click exports follow the active Tasks / Events / Interruptions visibility checkboxes
+            (uncheck Events and External calendars for tasks only; the ▾ menu shows the active sources). Other pages
+            include events + tasks, and external calendars are never part of .ics or text exports.
+          </p>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>
               <strong>Events</strong> whose time falls on the selected day (today or tomorrow) in your browser&apos;s

@@ -1,3 +1,14 @@
+2026-12-26 23:40 CET
+
+Ahmet: "Bug: when I try to export tasks I am getting full timeline- I am actually trying to filter for tasks only and it's not really working"
+
+[DeepSeek V4.1 Flash 1214 Free]: Fixed the one-click Today/Tomorrow export ignoring Calendar's source filters.
+- **Root cause:** `TodayExport` always queried hardcoded events + tasks, even when Calendar's Tasks/Events/Interruptions checkboxes were filtered to tasks only. So unchecking Events on Calendar still exported events ("full timeline") in `.ics`, copied text/Markdown, menus and item counts.
+- **Fix:** `TodayExport` now accepts an optional `sources` filter (default events + tasks for Dashboard/Tasks/Timeline). `CalendarView` passes its memoized active `scheduleSources`, so Calendar's checkboxes drive both days' schedule queries, counts, empty notices, button titles and menu copy. Unchecking Events (and External calendars) now yields a tasks-only export; enabling Interruptions on Calendar includes them. External calendars and undated open tasks remain outside day exports.
+- **Helpers:** `src/features/calendar/todayExport.ts` adds `ExportDaySources`, `dayExportSources` (fresh merged defaults, no mutation) and `exportDaySourcesLabel` (`events and tasks`, `tasks`, `events`, lists with interruptions). `TodayExport` shows `Sources: …` in each `▾` menu and uses the label in titles/notices; Calendar footer explains exports follow the checkboxes.
+- **Docs:** README, ARCHITECTURE, USER_GUIDES and `/guide#export-today` updated for source-filtered exports.
+- **Verified:** `todayExport.test.ts` extended (tasks-only filter, label variants, defaults immutability, VTODO-only ICS) and passes under `TZ=Europe/Copenhagen` and `TZ=America/New_York`; other helper tests pass; `typecheck`, `lint`, `build` clean. No schema changes. Manual browser check pending from Ahmet: Calendar → uncheck Events / External → Export today or tomorrow should contain tasks only.
+
 2026-12-26 20:34 CET
 
 Ahmet: "In addition to Export Today can we have a shortcut for Export Tomorrow? (This is good if I need to set up events from the night before)"

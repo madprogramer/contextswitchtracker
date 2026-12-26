@@ -6,6 +6,8 @@ import {
   SHARE_TOMORROW_HREF,
   TODAY_EXPORT_SOURCES,
   TOMORROW_EXPORT_SOURCES,
+  dayExportSources,
+  exportDaySourcesLabel,
   exportDayKey,
   exportDayShareHref,
   todayExportBounds,
@@ -100,6 +102,28 @@ assert.equal(TOMORROW_EXPORT_SOURCES.tasks, true);
 assert.equal(TOMORROW_EXPORT_SOURCES.events, true);
 assert.equal(TOMORROW_EXPORT_SOURCES.interruptions, false);
 assert.equal(TOMORROW_EXPORT_SOURCES.unscheduledTasks, false);
+assert.equal(exportDaySourcesLabel(TODAY_EXPORT_SOURCES), 'events and tasks');
+
+// Source filters follow the page: Calendar's tasks-only view must export tasks only.
+assert.deepEqual(dayExportSources(), { tasks: true, events: true, interruptions: false, unscheduledTasks: false });
+const tasksOnly = dayExportSources({ tasks: true, events: false, interruptions: false });
+assert.deepEqual(tasksOnly, { tasks: true, events: false, interruptions: false, unscheduledTasks: false });
+assert.equal(exportDaySourcesLabel(tasksOnly), 'tasks');
+assert.equal(exportDaySourcesLabel(dayExportSources({ tasks: false, events: true })), 'events');
+assert.equal(
+  exportDaySourcesLabel(dayExportSources({ tasks: true, events: true, interruptions: true })),
+  'events, tasks and interruptions',
+);
+assert.equal(
+  exportDaySourcesLabel(dayExportSources({ tasks: false, events: false, interruptions: false, unscheduledTasks: true })),
+  'undated tasks',
+);
+assert.equal(exportDaySourcesLabel(dayExportSources({ tasks: false, events: false })), 'items');
+// dayExportSources returns a fresh object and never mutates the shared defaults.
+const filtered = dayExportSources({ events: false });
+assert.notEqual(filtered, TODAY_EXPORT_SOURCES);
+assert.equal(TODAY_EXPORT_SOURCES.events, true);
+assert.equal(TOMORROW_EXPORT_SOURCES.events, true);
 assert.equal(SHARE_TODAY_HREF, '/calendar/share?preset=today#export');
 assert.equal(SHARE_TOMORROW_HREF, '/calendar/share?preset=tomorrow#export');
 assert.equal(exportDayShareHref('today'), '/calendar/share?preset=today#export');
@@ -143,6 +167,13 @@ assert.match(ics, /SUMMARY:Morning review/);
 assert.match(ics, /SUMMARY:Send report/);
 assert.match(ics, /DESCRIPTION:Check inbox/);
 assert.match(ics, /DESCRIPTION:Attach numbers/);
+const tasksOnlyIcs = scheduleToICS([sample[1]], {
+  name: todayExportTitle(noon),
+  includeNotes: true,
+  timeZone: todayExportTimeZone(),
+});
+assert.match(tasksOnlyIcs, /BEGIN:VTODO/);
+assert.doesNotMatch(tasksOnlyIcs, /BEGIN:VEVENT/);
 
 const text = scheduleToText(sample, {
   format: 'text',

@@ -166,7 +166,7 @@ export function CalendarView() {
           <p className="text-sm text-gray-500">{rangeLabel(from, to)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <TodayExport />
+          <TodayExport sources={scheduleSources} />
           <Button type="button" variant="ghost" onClick={() => void copyText()} disabled={loading}>{copied ? 'Copied' : 'Copy as text'}</Button>
           <Link href="/calendar/share" className="rounded bg-black px-3 py-2 text-sm font-medium text-white">Share / export</Link>
         </div>
@@ -226,6 +226,8 @@ export function CalendarView() {
 
       <p className="text-xs text-gray-500">
         The light next to each day sets how much share links show for that day; task lights are set per task.{' '}
+        Export today / Export tomorrow follow the Tasks / Events / Interruptions checkboxes above (so unchecking Events
+        gives a tasks-only export; external calendars are not exported).{' '}
         <Link href="/calendar/share#share" className="underline">Manage share links</Link>
       </p>
     </div>

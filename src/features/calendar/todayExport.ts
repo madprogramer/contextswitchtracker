@@ -18,8 +18,36 @@ const DAY_EXPORT_SOURCES = {
   unscheduledTasks: false,
 } as const;
 
-export const TODAY_EXPORT_SOURCES = DAY_EXPORT_SOURCES;
-export const TOMORROW_EXPORT_SOURCES = DAY_EXPORT_SOURCES;
+export type ExportDaySources = {
+  tasks: boolean;
+  events: boolean;
+  interruptions: boolean;
+  unscheduledTasks: boolean;
+};
+
+export const TODAY_EXPORT_SOURCES: ExportDaySources = DAY_EXPORT_SOURCES;
+export const TOMORROW_EXPORT_SOURCES: ExportDaySources = DAY_EXPORT_SOURCES;
+
+/**
+ * Source filter for a day export. Defaults to events + tasks; callers such as
+ * Calendar pass their active visibility filters so a tasks-only Calendar view
+ * exports tasks only.
+ */
+export function dayExportSources(overrides?: Partial<ExportDaySources>): ExportDaySources {
+  return { ...DAY_EXPORT_SOURCES, ...overrides };
+}
+
+/** Human-readable list of the sources included (e.g. "events and tasks", "tasks"). */
+export function exportDaySourcesLabel(sources: ExportDaySources): string {
+  const parts: string[] = [];
+  if (sources.events) parts.push('events');
+  if (sources.tasks) parts.push('tasks');
+  if (sources.interruptions) parts.push('interruptions');
+  if (sources.unscheduledTasks) parts.push('undated tasks');
+  if (parts.length === 0) return 'items';
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
 
 export const EXPORT_TODAY_GUIDE_HREF = '/guide#export-today';
 

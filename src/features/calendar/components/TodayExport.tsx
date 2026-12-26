@@ -13,9 +13,9 @@ import { useSharingSettings } from '../hooks/useSharingSettings';
 import {
   EXPORT_DAYS,
   EXPORT_TODAY_GUIDE_HREF,
-  TODAY_EXPORT_SOURCES,
-  TOMORROW_EXPORT_SOURCES,
+  dayExportSources,
   exportDayShareHref,
+  exportDaySourcesLabel,
   todayExportBounds,
   todayExportDay,
   todayExportFilename,
@@ -28,6 +28,7 @@ import {
   tomorrowExportItems,
   tomorrowExportTitle,
   type ExportDay,
+  type ExportDaySources,
 } from '../todayExport';
 
 const levelLabel = (level: PrivacyLevel) => PRIVACY_LEVELS.find((l) => l.value === level)?.label ?? level;
@@ -62,9 +63,13 @@ function detailNote(level: PrivacyLevel, dayLight: PrivacyLevel): string {
  * separate .ics buttons share one export light; each has its own ▾ menu for
  * text/Markdown copy, privacy-safe Share for that day and the guide. Every
  * export also respects that local day's traffic light × each task's light
- * (least transparent wins).
+ * (least transparent wins). Pass `sources` to follow a page's active filters
+ * (Calendar passes its Tasks/Events/Interruptions checkboxes, so a tasks-only
+ * view exports tasks only).
  */
-export function TodayExport() {
+export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> } = {}) {
+  const effectiveSources = useMemo(() => dayExportSources(sources), [sources]);
+  const sourceLabel = exportDaySourcesLabel(effectiveSources);
   const now = useMemo(() => new Date(), []);
   const todayBounds = useMemo(() => todayExportBounds(now), [now]);
   const tomorrowBounds = useMemo(() => tomorrowExportBounds(now), [now]);
@@ -80,8 +85,8 @@ export function TodayExport() {
   const sharing = useSharingSettings();
   const sharedName = sharing.settings?.displayName;
   const mergeMinutes = sharing.settings?.mergeWindowMinutes;
-  const todaySchedule = useSchedule(todayBounds.from, todayBounds.to, TODAY_EXPORT_SOURCES);
-  const tomorrowSchedule = useSchedule(tomorrowBounds.from, tomorrowBounds.to, TOMORROW_EXPORT_SOURCES);
+  const todaySchedule = useSchedule(todayBounds.from, todayBounds.to, effectiveSources);
+  const tomorrowSchedule = useSchedule(tomorrowBounds.from, tomorrowBounds.to, effectiveSources);
   const privacyOptions = useMemo(
     () => ({ ownerLabel: sharedName, mergeWindowMinutes: mergeMinutes }),
     [sharedName, mergeMinutes],
@@ -159,7 +164,7 @@ export function TodayExport() {
     }
     if (info.rawCount === 0) {
       setOpenMenu(kind);
-      showNotice(`Nothing scheduled for ${kind} yet.`);
+      showNotice(`Nothing scheduled for ${kind} (${sourceLabel}) yet.`);
       return true;
     }
     return false;
@@ -196,7 +201,7 @@ export function TodayExport() {
     if (info.error) return `Couldn't load ${info.kind}'s schedule`;
     if (info.loading || lightsLoading || sharing.loading) return `Loading ${info.kind}…`;
     const dayLight = dayLevels.get(info.day) ?? 'full';
-    return `Download ${info.kind}'s events and tasks as .ics (${countLabel(info)}, ${levelLabel(level)}: ${detailNote(level, dayLight)}; day and task lights also apply)`;
+    return `Download ${info.kind}'s ${sourceLabel} as .ics (${countLabel(info)}, ${levelLabel(level)}: ${detailNote(level, dayLight)}; day and task lights also apply)`;
   }
 
   return (
@@ -252,6 +257,7 @@ export function TodayExport() {
                 >
                   <p className="px-1 pb-1 text-xs text-gray-500">
                     {cap} · {countLabel(info)} ({info.day}) — {levelLabel(level)} light: {detailNote(level, dayLight)}
+                    <span className="block">Sources: {sourceLabel}</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-1 rounded bg-gray-50 px-2 py-1 text-xs text-gray-600">
                     <span>Export light</span>
@@ -270,7 +276,7 @@ export function TodayExport() {
                   {info.error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load {kind}&apos;s schedule.</p>}
                   {!info.loading && !lightsLoading && !sharing.loading && !info.error && !lightsError && !sharing.error && info.rawCount === 0 && (
                     <p className="px-1 text-xs text-gray-600">
-                      Nothing scheduled {kind} — events and tasks starting or due {kind} will appear here.
+                      Nothing scheduled {kind} — {sourceLabel} starting or due {kind} will appear here.
                     </p>
                   )}
                   <button
@@ -280,7 +286,7 @@ export function TodayExport() {
                     disabled={blocked(info)}
                     className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
                   >
-                    Download {kind}&apos;s .ics (events + tasks)
+                    Download {kind}&apos;s .ics ({sourceLabel})
                   </button>
                   <button
                     type="button"

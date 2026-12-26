@@ -91,6 +91,8 @@ Use this when you want today's or tomorrow's schedule in a calendar app, an emai
 3. Click **Export today (.ics)** or **Export tomorrow (.ics)**. Your browser downloads `cst-today-YYYY-MM-DD.ics` or `cst-tomorrow-YYYY-MM-DD.ics`.
 4. Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar invite. Events are included as `VEVENT` blocks and tasks as `VTODO` to-dos.
 
+What's included follows the page: on **Calendar** the one-click exports use the active **Tasks / Events / Interruptions** checkboxes (uncheck Events and External calendars for tasks only; the `▾` menu shows the active sources); elsewhere they default to events + tasks. External calendars are never in `.ics`/text exports.
+
 The selected day's **day light** and each **task light** still apply on top of your choice — the least transparent light wins. For example, a green export light still turns a yellow day's items into shortened-title/excerpt items (each `▾` menu shows that day's day light). Today and tomorrow are independent: a red light on today does not redact tomorrow. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source links and attachments. If that day's light or your sharing preferences cannot be loaded, that day's export is blocked rather than leaking detail.
 
 ### Option 2 — Copy today or tomorrow as text or Markdown
