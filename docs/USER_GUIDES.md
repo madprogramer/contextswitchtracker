@@ -13,8 +13,8 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 
 ### Link an existing task and goal
 
-1. On **Tasks** (`/tasks`), open the row's details. Under **Link to goal…**, pick a goal (`date · title`) and click **Link**. Repeat to link the task to more than one goal.
-2. Or on **Goals** (`/goals`), open a goal row's **Linked tasks** box, pick a task from **Link a task…** and click **Link task**.
+1. On **Tasks** (`/tasks`), click **+ Link goal** on a task row. Type in the searchable picker to filter goals by title or date, then pick one (or press Enter for the first match). Repeat to link the task to more than one goal; linked goals appear as truncated chips.
+2. Or on **Goals** (`/goals`), open a goal row's **Linked tasks** box and click **+ Link task**. Search by title and pick a task; linked tasks show as truncated chips.
 3. Remove a link with the **×** chip on Tasks or **unlink** on a goal row. Links are saved in `goal_tasks` (owner-only RLS) and survive only while both items exist.
 
 ### Convert between a task and a goal

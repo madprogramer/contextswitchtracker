@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { LinkPicker } from '@/components/ui/LinkPicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
@@ -100,7 +101,6 @@ export function TasksView() {
   const [filterList, setFilterList] = useState('');
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [carryBusy, setCarryBusy] = useState(false);
-  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -193,13 +193,6 @@ export function TasksView() {
     setCarryBusy(true);
     for (const task of toCarry) await carryOverTask(task);
     setCarryBusy(false);
-  }
-
-  async function handleLinkTask(taskId: string) {
-    const goalId = linkTargets[taskId];
-    if (!goalId) return;
-    const ok = await linkTaskToGoal(taskId, goalId);
-    if (ok) setLinkTargets((prev) => ({ ...prev, [taskId]: '' }));
   }
 
   function startEdit(task: Task) {
@@ -602,47 +595,33 @@ export function TasksView() {
                       {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
                     </div>
                     {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
-                    {(linkedGoals.length > 0 || goals.length > 0) && (
-                      <div className="space-y-1 text-xs">
-                        {linkedGoals.length > 0 && (
-                          <ul className="flex flex-wrap items-center gap-1">
-                            {linkedGoals.map((g) => (
-                              <li key={g.id} className="flex items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700">
-                                <span>goal: {g.title}</span>
-                                <button
-                                  type="button"
-                                  className="text-gray-400 hover:text-red-600"
-                                  aria-label={`Unlink goal ${g.title}`}
-                                  onClick={() => void unlinkTaskFromGoal(task.id, g.id)}
-                                >
-                                  ×
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        {goals.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1">
-                            <select
-                              className="rounded border px-2 py-1 text-xs"
-                              value={linkTargets[task.id] ?? ''}
-                              onChange={(e) => setLinkTargets((prev) => ({ ...prev, [task.id]: e.target.value }))}
-                              aria-label={`Link ${task.title} to a goal`}
-                            >
-                              <option value="">Link to goal…</option>
-                              {availableGoals.map((g) => (
-                                <option key={g.id} value={g.id}>{g.date} · {g.title}</option>
-                              ))}
-                            </select>
-                            <Button
+                    {(linkedGoals.length > 0 || availableGoals.length > 0) && (
+                      <div className="flex flex-wrap items-center gap-1 text-xs">
+                        {linkedGoals.map((g) => (
+                          <span
+                            key={g.id}
+                            className="flex max-w-[280px] items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700"
+                            title={`${g.date} · ${g.title}`}
+                          >
+                            <span className="truncate">goal: {g.title}</span>
+                            <button
                               type="button"
-                              variant="ghost"
-                              disabled={!linkTargets[task.id]}
-                              onClick={() => void handleLinkTask(task.id)}
+                              className="shrink-0 text-gray-400 hover:text-red-600"
+                              aria-label={`Unlink goal ${g.title}`}
+                              onClick={() => void unlinkTaskFromGoal(task.id, g.id)}
                             >
-                              Link
-                            </Button>
-                          </div>
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                        {availableGoals.length > 0 && (
+                          <LinkPicker
+                            label="+ Link goal"
+                            ariaLabel={`Link ${task.title} to a goal`}
+                            placeholder="Search goals by title or date…"
+                            items={availableGoals.map((g) => ({ id: g.id, label: g.title, meta: g.date }))}
+                            onPick={(goalId) => linkTaskToGoal(task.id, goalId)}
+                          />
                         )}
                       </div>
                     )}

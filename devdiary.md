@@ -1,3 +1,13 @@
+2026-12-26 19:31 CET
+
+Ahmet: "Linking field is impractical and bloated" (with screenshots of the Tasks/Goals wide `<select>` + Link rows)
+
+[DeepSeek V4.1 Flash 1214 Free]: Replaced the always-visible linking `<select>` + Link button on Tasks and Goals with a compact searchable picker.
+- New shared `src/components/ui/LinkPicker.tsx` (exported from `ui/index.ts`): a small dashed **+ Link goal** / **+ Link task** button that opens a popover with a title/date search input, scrollable results (truncated label + meta), Enter picks the first match, Escape/outside click closes; focuses the input on open and resets query without effect-triggered setState.
+- `TasksView`: removed `linkTargets` state/handler, linked goals are truncated chips (`max-w-[280px]`, full title tooltip), picker lists only unlinked goals (title + date).
+- `GoalsView`: removed `linkTargets` state/handler, linked tasks truncated with tooltip, picker lists only unlinked tasks (title + done meta); Convert to task and unlink behavior unchanged.
+- Updated `docs/USER_GUIDES.md` and `/guide#tasks-goals`; `typecheck`, `lint`, `build` clean. Manual UI check pending from Ahmet.
+
 2026-12-26 19:09 CET
 
 Ahmet: "Let's proceed"

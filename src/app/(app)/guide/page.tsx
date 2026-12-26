@@ -41,14 +41,14 @@ export default function GuidePage() {
           <h3 className="font-medium">Link an existing task and goal</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             <li>
-              On <Link href="/tasks" className="underline">Tasks</Link>, open the row&apos;s details. Under{' '}
-              <strong>Link to goal…</strong>, pick a goal (<code>date · title</code>) and click <strong>Link</strong>.
-              Repeat to link the task to more than one goal.
+              On <Link href="/tasks" className="underline">Tasks</Link>, click <strong>+ Link goal</strong> on a task
+              row. Search the compact picker by goal title or date and pick a goal (or press Enter for the first match).
+              Repeat to link more goals; linked goals show as truncated chips.
             </li>
             <li>
               Or on <Link href="/goals" className="underline">Goals</Link>, open a goal row&apos;s{' '}
-              <strong>Linked tasks</strong> box, pick a task from <strong>Link a task…</strong> and click{' '}
-              <strong>Link task</strong>.
+              <strong>Linked tasks</strong> box and click <strong>+ Link task</strong>. Search by title and pick a
+              task; linked tasks show as truncated chips.
             </li>
             <li>
               Remove a link with the <strong>×</strong> chip on Tasks or <strong>unlink</strong> on a goal row. Links

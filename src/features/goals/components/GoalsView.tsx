@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Textarea, DateRangeButtons } from '@/components/ui';
+import { Button, Textarea, DateRangeButtons, LinkPicker } from '@/components/ui';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { today, type DateRange } from '@/lib/utils/date';
 import { goalLifecycleStatus, taskLifecycleStatus } from '@/lib/utils/lifecycle';
@@ -71,7 +71,6 @@ export function GoalsView() {
   const attachments = useAttachments();
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
-  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const groups = useMemo(() => groupGoalsByDate(goals), [goals]);
@@ -333,13 +332,6 @@ export function GoalsView() {
     return links.filter((l) => l.goal_id === goalId).map((l) => l.task_id);
   }
 
-  async function handleLinkGoal(goalId: string) {
-    const taskId = linkTargets[goalId];
-    if (!taskId) return;
-    const ok = await linkGoalToTask(goalId, taskId);
-    if (ok) setLinkTargets((prev) => ({ ...prev, [goalId]: '' }));
-  }
-
   async function handleConvertGoal(goal: Goal) {
     if (convertingId) return;
     setConvertingId(goal.id);
@@ -545,7 +537,10 @@ export function GoalsView() {
                         {linkedTasks.map((t) => (
                           <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
                             <StatusBadge status={taskLifecycleStatus(t)} title={`CalDAV STATUS:${t.status}`} />
-                            <span className={t.status === 'COMPLETED' ? 'line-through text-gray-400' : ''}>
+                            <span
+                              className={`max-w-[320px] truncate ${t.status === 'COMPLETED' ? 'line-through text-gray-400' : ''}`}
+                              title={t.title}
+                            >
                               {t.title}
                             </span>
                             <Button
@@ -562,25 +557,15 @@ export function GoalsView() {
                       </ul>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        className="rounded border px-2 py-1 text-xs"
-                        value={linkTargets[g.id] ?? ''}
-                        onChange={(e) => setLinkTargets((prev) => ({ ...prev, [g.id]: e.target.value }))}
-                        aria-label={`Link a task to ${g.title}`}
-                      >
-                        <option value="">Link a task…</option>
-                        {availableTasks.map((t) => (
-                          <option key={t.id} value={t.id}>{t.title}</option>
-                        ))}
-                      </select>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={!linkTargets[g.id]}
-                        onClick={() => void handleLinkGoal(g.id)}
-                      >
-                        Link task
-                      </Button>
+                      {availableTasks.length > 0 && (
+                        <LinkPicker
+                          label="+ Link task"
+                          ariaLabel={`Link a task to ${g.title}`}
+                          placeholder="Search tasks by title…"
+                          items={availableTasks.map((t) => ({ id: t.id, label: t.title, meta: t.status === 'COMPLETED' ? 'done' : undefined }))}
+                          onPick={(taskId) => linkGoalToTask(g.id, taskId)}
+                        />
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
