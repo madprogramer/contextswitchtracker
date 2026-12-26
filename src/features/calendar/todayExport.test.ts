@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import {
+  EXPORT_DAYS,
   EXPORT_TODAY_GUIDE_HREF,
   SHARE_TODAY_HREF,
+  SHARE_TOMORROW_HREF,
   TODAY_EXPORT_SOURCES,
+  TOMORROW_EXPORT_SOURCES,
+  exportDayKey,
+  exportDayShareHref,
   todayExportBounds,
   todayExportDay,
   todayExportFilename,
   todayExportItems,
   todayExportTimeZone,
   todayExportTitle,
+  tomorrowExportBounds,
+  tomorrowExportDay,
+  tomorrowExportFilename,
+  tomorrowExportItems,
+  tomorrowExportTitle,
 } from './todayExport';
 import {
   MERGE_WINDOW_MINUTES,
@@ -49,7 +59,36 @@ for (const dstNoon of [new Date(2026, 2, 29, 12), new Date(2026, 9, 25, 12)]) {
   assert.equal(b.from.getHours(), 0);
   assert.equal(b.to.getHours(), 23);
   assert.ok(b.to.getTime() > b.from.getTime());
+  const next = tomorrowExportBounds(dstNoon);
+  const nextDate = new Date(dstNoon.getFullYear(), dstNoon.getMonth(), dstNoon.getDate() + 1);
+  const expectedStart = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate(), 0, 0, 0, 0);
+  const expectedEnd = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate(), 23, 59, 59, 999);
+  assert.equal(next.from.getTime(), expectedStart.getTime());
+  assert.equal(next.to.getTime(), expectedEnd.getTime());
+  assert.equal(next.from.getTime(), b.to.getTime() + 1);
 }
+
+// Tomorrow is the next local calendar day: its own midnight → 23:59:59.999 bounds.
+const tomorrow = tomorrowExportBounds(noon);
+const expectedTomorrowStart = new Date(2026, 11, 26, 0, 0, 0, 0);
+const expectedTomorrowEnd = new Date(2026, 11, 26, 23, 59, 59, 999);
+assert.equal(tomorrow.from.getTime(), expectedTomorrowStart.getTime());
+assert.equal(tomorrow.to.getTime(), expectedTomorrowEnd.getTime());
+assert.equal(tomorrow.from.getTime(), to.getTime() + 1);
+assert.equal(tomorrowExportDay(noon), '2026-12-26');
+assert.equal(exportDayKey('tomorrow', noon), '2026-12-26');
+assert.equal(tomorrowExportFilename(noon), 'cst-tomorrow-2026-12-26');
+assert.equal(tomorrowExportTitle(noon), 'Schedule 2026-12-26');
+assert.deepEqual(EXPORT_DAYS, ['today', 'tomorrow']);
+
+// Month/year rollover: the night before New Year's Day exports Jan 1.
+const newYearsEve = new Date(2026, 11, 31, 23, 30, 0);
+assert.equal(tomorrowExportDay(newYearsEve), '2027-01-01');
+assert.equal(tomorrowExportFilename(newYearsEve), 'cst-tomorrow-2027-01-01');
+assert.equal(tomorrowExportTitle(newYearsEve), 'Schedule 2027-01-01');
+assert.equal(tomorrowExportBounds(newYearsEve).from.getFullYear(), 2027);
+assert.equal(tomorrowExportBounds(newYearsEve).from.getMonth(), 0);
+assert.equal(tomorrowExportBounds(newYearsEve).from.getDate(), 1);
 
 assert.equal(todayExportFilename(noon), 'cst-today-2026-12-25');
 assert.equal(todayExportTitle(noon), 'Schedule 2026-12-25');
@@ -57,7 +96,14 @@ assert.equal(TODAY_EXPORT_SOURCES.tasks, true);
 assert.equal(TODAY_EXPORT_SOURCES.events, true);
 assert.equal(TODAY_EXPORT_SOURCES.interruptions, false);
 assert.equal(TODAY_EXPORT_SOURCES.unscheduledTasks, false);
+assert.equal(TOMORROW_EXPORT_SOURCES.tasks, true);
+assert.equal(TOMORROW_EXPORT_SOURCES.events, true);
+assert.equal(TOMORROW_EXPORT_SOURCES.interruptions, false);
+assert.equal(TOMORROW_EXPORT_SOURCES.unscheduledTasks, false);
 assert.equal(SHARE_TODAY_HREF, '/calendar/share?preset=today#export');
+assert.equal(SHARE_TOMORROW_HREF, '/calendar/share?preset=tomorrow#export');
+assert.equal(exportDayShareHref('today'), '/calendar/share?preset=today#export');
+assert.equal(exportDayShareHref('tomorrow'), '/calendar/share?preset=tomorrow#export');
 assert.equal(EXPORT_TODAY_GUIDE_HREF, '/guide#export-today');
 assert.ok(todayExportTimeZone().length > 0);
 
@@ -188,6 +234,28 @@ const owner = 'Ahmet';
 const at = (hour: number, minute = 0, dayOffset = 0) =>
   new Date(from.getFullYear(), from.getMonth(), from.getDate() + dayOffset, hour, minute).toISOString();
 
+// Tomorrow's own items use tomorrow's day light and ignore today's day light.
+const tomorrowKey = tomorrowExportDay(noon);
+assert.equal(tomorrowKey, '2026-12-26');
+const tomorrowSample: ScheduleItem[] = [
+  { kind: 'event', id: 'te1', title: 'Tomorrow review', notes: 'Check tomorrow', start: at(9, 0, 1), end: at(9, 30, 1) },
+  {
+    kind: 'task', id: 'tt1', uid: 'cst-task-tt1@contextswitchtracker', title: 'Send tomorrow', notes: 'Attach tomorrow',
+    dtstart: null, due: at(14, 0, 1), priority: 1, status: 'NEEDS-ACTION', percentComplete: 0, completedAt: null,
+    sequence: 0, privacy: 'busy',
+  },
+];
+const tomorrowCapped = tomorrowExportItems(tomorrowSample, 'full', new Map([[tomorrowKey, 'partial']]), tz);
+assert.equal(tomorrowCapped[0].title, 'Tomorrow review');
+assert.equal(tomorrowCapped[0].notes, 'Check tomorrow');
+assert.equal(tomorrowCapped[1].title, 'Busy');
+assert.equal(tomorrowCapped[1].notes, null);
+const tomorrowIgnoresTodayLight = tomorrowExportItems(tomorrowSample, 'full', new Map([[day, 'busy']]), tz);
+assert.equal(tomorrowIgnoresTodayLight[0].title, 'Tomorrow review');
+assert.equal(tomorrowIgnoresTodayLight[0].notes, 'Check tomorrow');
+assert.equal(tomorrowIgnoresTodayLight[1].title, 'Busy');
+assert.equal(tomorrowIgnoresTodayLight[1].notes, null);
+
 // Merge-window slider is clamped to 15–60 minutes, default 30.
 assert.equal(MERGE_WINDOW_MINUTES.min, 15);
 assert.equal(MERGE_WINDOW_MINUTES.max, 60);
@@ -201,6 +269,10 @@ const greenOwned = todayExportItems(withTaskLight, 'full', new Map(), tz, { owne
 assert.equal(greenOwned[0].title, 'Ahmet: Morning review');
 assert.equal(greenOwned[1].title, 'Ahmet: Send report');
 assert.equal(greenOwned[2].title, 'Ahmet: Busy');
+const tomorrowOwned = tomorrowExportItems(withTaskLight, 'full', new Map(), tz, { ownerLabel: owner });
+assert.equal(tomorrowOwned[0].title, 'Ahmet: Morning review');
+assert.equal(tomorrowOwned[1].title, 'Ahmet: Send report');
+assert.equal(tomorrowOwned[2].title, 'Ahmet: Busy');
 const yellowOwned = todayExportItems(withTaskLight, 'partial', new Map(), tz, { ownerLabel: owner });
 assert.equal(yellowOwned[0].title, 'Ahmet: Morning review');
 assert.equal(yellowOwned[1].title, 'Ahmet: Send report');

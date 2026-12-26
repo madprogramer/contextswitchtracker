@@ -92,6 +92,8 @@ export const FEATURE_CATALOGUE = [
   { name: 'share.export_text', label: 'One-off schedule text copied', category: 'Sharing', kind: 'action' },
   { name: 'share.export_today_ics', label: 'Today\'s schedule .ics download', category: 'Sharing', kind: 'action' },
   { name: 'share.export_today_text', label: 'Today\'s schedule copied as text', category: 'Sharing', kind: 'action' },
+  { name: 'share.export_tomorrow_ics', label: 'Tomorrow\'s schedule .ics download', category: 'Sharing', kind: 'action' },
+  { name: 'share.export_tomorrow_text', label: 'Tomorrow\'s schedule copied as text', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.create', label: 'Personal feed created', category: 'Sharing', kind: 'action' },
   { name: 'share.personal_feed.rotate', label: 'Personal feed token rotated', category: 'Sharing', kind: 'action' },
   { name: 'share.preferences_save', label: 'Sharing preferences saved', category: 'Sharing', kind: 'action' },

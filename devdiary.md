@@ -1,3 +1,14 @@
+2026-12-26 20:34 CET
+
+Ahmet: "In addition to Export Today can we have a shortcut for Export Tomorrow? (This is good if I need to set up events from the night before)"
+
+[DeepSeek V4.1 Flash 1214 Free]: Added a one-click **Export tomorrow (.ics)** shortcut beside **Export today (.ics)** everywhere the day export appears (Dashboard Upcoming card, Calendar, Tasks, Timeline headers).
+- **Shared helper (`src/features/calendar/todayExport.ts`):** generalized to `ExportDay = 'today' | 'tomorrow'` — `exportDayBounds/Key/Filename/Title/ShareHref/Items`, `EXPORT_DAYS`, sources, plus existing `todayExport*` wrappers and new `tomorrowExport*` wrappers. Tomorrow uses the next local calendar date (month/year rollover + DST tested), filename `cst-tomorrow-YYYY-MM-DD.ics`, title `Schedule YYYY-MM-DD`, share link `/calendar/share?preset=tomorrow#export`; today behavior unchanged.
+- **`TodayExport` UI:** one shared inline export traffic light drives both day exports; separate **Export today (.ics)** / **Export tomorrow (.ics)** buttons each with their own `▾` menu showing that day's count/effective day light, light picker, Copy as text/Markdown, Share (privacy-safe), and guide link. Schedules and day lights are fetched independently for both local days (`useDayPrivacy(today, tomorrow)`, two `useSchedule` calls), so today's day light never caps tomorrow's export, and one day's failure doesn't block the other. Empty/error notices and fail-closed behavior are per day. Full `▾` actions, notice wording, loading/error state, and Escape/backdrop close all work per day.
+- **Share page:** `/calendar/share?preset=tomorrow#export` now preselects Tomorrow in Send a schedule (whence **Share tomorrow**), not just Today.
+- **Telemetry:** counts-only `share.export_tomorrow_ics` / `share.export_tomorrow_text` added alongside today counters (catalogue + `docs/TELEMETRY.md`).
+- **Docs/guide:** README, ARCHITECTURE, USER_GUIDES, `/guide#export-today` (now covers today or tomorrow, including night-before recipe) and SharingPreferences copy updated. `TODAY_EXPORT` helper tests extended (tomorrow bounds, New Year rollover, DST, links/sources, tomorrow day-light independence, owner prefix) and pass under `TZ=Europe/Copenhagen` and `TZ=America/New_York`; other helper tests pass; `typecheck`, `lint`, `build` clean. No schema/migration changes. Manual browser check of the new button/menus pending from Ahmet.
+
 2026-12-26 20:24 CET
 
 Ahmet: "We ought to also implement the time-tracking buttons to appear on the calendar pages, that UI should be accessible from more than the current content under the tasks tab"

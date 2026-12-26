@@ -7,6 +7,7 @@ export default async function CalendarSharePage({
   searchParams: Promise<{ preset?: string | string[] }>;
 }) {
   const { preset } = await searchParams;
-  const initialExportPreset: SchedulePreset | undefined = preset === 'today' ? 'today' : undefined;
+  const initialExportPreset: SchedulePreset | undefined =
+    preset === 'today' || preset === 'tomorrow' ? preset : undefined;
   return <CalendarHubView initialExportPreset={initialExportPreset} />;
 }

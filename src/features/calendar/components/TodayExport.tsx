@@ -5,54 +5,121 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
-import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
+import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type PrivacyLevel, type ScheduleItem } from '@/lib/utils/schedule';
 import { track } from '@/lib/telemetry/client';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
 import { useSharingSettings } from '../hooks/useSharingSettings';
 import {
+  EXPORT_DAYS,
   EXPORT_TODAY_GUIDE_HREF,
-  SHARE_TODAY_HREF,
   TODAY_EXPORT_SOURCES,
+  TOMORROW_EXPORT_SOURCES,
+  exportDayShareHref,
   todayExportBounds,
   todayExportDay,
   todayExportFilename,
   todayExportItems,
   todayExportTimeZone,
   todayExportTitle,
+  tomorrowExportBounds,
+  tomorrowExportDay,
+  tomorrowExportFilename,
+  tomorrowExportItems,
+  tomorrowExportTitle,
+  type ExportDay,
 } from '../todayExport';
 
 const levelLabel = (level: PrivacyLevel) => PRIVACY_LEVELS.find((l) => l.value === level)?.label ?? level;
 
+const DAY_LABEL: Record<ExportDay, string> = { today: 'Today', tomorrow: 'Tomorrow' };
+
+type DayInfo = {
+  kind: ExportDay;
+  day: string;
+  filename: string;
+  title: string;
+  shareHref: string;
+  items: ScheduleItem[];
+  rawCount: number;
+  loading: boolean;
+  error: string | null;
+};
+
+function countLabel(info: DayInfo): string {
+  return info.loading ? '…' : `${info.rawCount} item${info.rawCount === 1 ? '' : 's'}`;
+}
+
+function detailNote(level: PrivacyLevel, dayLight: PrivacyLevel): string {
+  const dayCap = dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`;
+  if (level === 'full') return `notes included (long ones shortened)${dayCap}`;
+  if (level === 'partial') return `shortened title + description excerpt${dayCap}`;
+  return `Busy block only${dayCap}`;
+}
+
 /**
- * One-click owner export of today's events + tasks (#32): .ics download on the
- * main button; dropdown for text/Markdown copy, privacy-safe Share today and
- * the how-to guide. The traffic lights cap what the export shows: export light
- * × today's day light × each task's light (least transparent wins).
+ * One-click owner export of today's AND tomorrow's events + tasks (#32):
+ * separate .ics buttons share one export light; each has its own ▾ menu for
+ * text/Markdown copy, privacy-safe Share for that day and the guide. Every
+ * export also respects that local day's traffic light × each task's light
+ * (least transparent wins).
  */
 export function TodayExport() {
   const now = useMemo(() => new Date(), []);
-  const bounds = useMemo(() => todayExportBounds(now), [now]);
-  const day = useMemo(() => todayExportDay(now), [now]);
-  const filename = useMemo(() => todayExportFilename(now), [now]);
-  const title = useMemo(() => todayExportTitle(now), [now]);
+  const todayBounds = useMemo(() => todayExportBounds(now), [now]);
+  const tomorrowBounds = useMemo(() => tomorrowExportBounds(now), [now]);
+  const todayDay = useMemo(() => todayExportDay(now), [now]);
+  const tomorrowDay = useMemo(() => tomorrowExportDay(now), [now]);
+  const todayFilename = useMemo(() => todayExportFilename(now), [now]);
+  const tomorrowFilename = useMemo(() => tomorrowExportFilename(now), [now]);
+  const todayTitle = useMemo(() => todayExportTitle(now), [now]);
+  const tomorrowTitle = useMemo(() => tomorrowExportTitle(now), [now]);
   const timeZone = useMemo(() => todayExportTimeZone(), []);
   const [level, setLevel] = useState<PrivacyLevel>('full');
-  const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(day, day);
+  const { levels: dayLevels, loading: lightsLoading, error: lightsError } = useDayPrivacy(todayDay, tomorrowDay);
   const sharing = useSharingSettings();
   const sharedName = sharing.settings?.displayName;
   const mergeMinutes = sharing.settings?.mergeWindowMinutes;
-  const { items: rawItems, loading, error } = useSchedule(bounds.from, bounds.to, TODAY_EXPORT_SOURCES);
-  const items = useMemo(
-    () => todayExportItems(rawItems, level, dayLevels, timeZone, {
-      ownerLabel: sharedName,
-      mergeWindowMinutes: mergeMinutes,
-    }),
-    [rawItems, level, dayLevels, timeZone, sharedName, mergeMinutes],
+  const todaySchedule = useSchedule(todayBounds.from, todayBounds.to, TODAY_EXPORT_SOURCES);
+  const tomorrowSchedule = useSchedule(tomorrowBounds.from, tomorrowBounds.to, TOMORROW_EXPORT_SOURCES);
+  const privacyOptions = useMemo(
+    () => ({ ownerLabel: sharedName, mergeWindowMinutes: mergeMinutes }),
+    [sharedName, mergeMinutes],
   );
-  const dayLight = dayLevels.get(day) ?? 'full';
+  const todayItems = useMemo(
+    () => todayExportItems(todaySchedule.items, level, dayLevels, timeZone, privacyOptions),
+    [todaySchedule.items, level, dayLevels, timeZone, privacyOptions],
+  );
+  const tomorrowItems = useMemo(
+    () => tomorrowExportItems(tomorrowSchedule.items, level, dayLevels, timeZone, privacyOptions),
+    [tomorrowSchedule.items, level, dayLevels, timeZone, privacyOptions],
+  );
+  const days: Record<ExportDay, DayInfo> = {
+    today: {
+      kind: 'today',
+      day: todayDay,
+      filename: todayFilename,
+      title: todayTitle,
+      shareHref: exportDayShareHref('today'),
+      items: todayItems,
+      rawCount: todaySchedule.items.length,
+      loading: todaySchedule.loading,
+      error: todaySchedule.error,
+    },
+    tomorrow: {
+      kind: 'tomorrow',
+      day: tomorrowDay,
+      filename: tomorrowFilename,
+      title: tomorrowTitle,
+      shareHref: exportDayShareHref('tomorrow'),
+      items: tomorrowItems,
+      rawCount: tomorrowSchedule.items.length,
+      loading: tomorrowSchedule.loading,
+      error: tomorrowSchedule.error,
+    },
+  };
 
-  const [open, setOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<ExportDay | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -68,186 +135,195 @@ export function TodayExport() {
     noticeTimer.current = setTimeout(() => setNotice(null), 3500);
   }
 
-  function unavailable(): boolean {
-    if (loading || lightsLoading || sharing.loading) return true;
+  function blocked(info: DayInfo): boolean {
+    return info.loading || lightsLoading || sharing.loading || !!info.error || !!lightsError || !!sharing.error;
+  }
+
+  function unavailable(kind: ExportDay): boolean {
+    const info = days[kind];
+    if (info.loading || lightsLoading || sharing.loading) return true;
     if (sharing.error) {
-      setOpen(true);
+      setOpenMenu(kind);
       showNotice("Couldn't load sharing preferences — export blocked.");
       return true;
     }
     if (lightsError) {
-      setOpen(true);
-      showNotice("Couldn't load today's traffic light — export blocked.");
+      setOpenMenu(kind);
+      showNotice("Couldn't load day traffic lights — export blocked.");
       return true;
     }
-    if (error) {
-      setOpen(true);
-      showNotice("Couldn't load today's schedule.");
+    if (info.error) {
+      setOpenMenu(kind);
+      showNotice(`Couldn't load ${kind}'s schedule.`);
       return true;
     }
-    if (rawItems.length === 0) {
-      setOpen(true);
-      showNotice('Nothing scheduled for today yet.');
+    if (info.rawCount === 0) {
+      setOpenMenu(kind);
+      showNotice(`Nothing scheduled for ${kind} yet.`);
       return true;
     }
     return false;
   }
 
-  function downloadIcs() {
-    if (unavailable()) return;
-    const ics = scheduleToICS(items, { name: title, includeNotes: true, timeZone });
-    downloadICS(filename, ics);
-    track('share.export_today_ics');
-    setOpen(false);
-    showNotice(`Downloaded today's .ics (${levelLabel(level)}).`);
+  function downloadIcs(kind: ExportDay) {
+    if (unavailable(kind)) return;
+    const info = days[kind];
+    const ics = scheduleToICS(info.items, { name: info.title, includeNotes: true, timeZone });
+    downloadICS(info.filename, ics);
+    track(kind === 'today' ? 'share.export_today_ics' : 'share.export_tomorrow_ics');
+    setOpenMenu(null);
+    showNotice(`Downloaded ${kind}'s .ics (${levelLabel(level)}).`);
   }
 
-  async function copyText(format: 'text' | 'markdown') {
-    if (unavailable()) return;
-    const text = scheduleToText(items, { format, title, includeNotes: true });
+  async function copyText(kind: ExportDay, format: 'text' | 'markdown') {
+    if (unavailable(kind)) return;
+    const info = days[kind];
+    const text = scheduleToText(info.items, { format, title: info.title, includeNotes: true });
     try {
       await navigator.clipboard.writeText(text);
-      track('share.export_today_text');
-      setOpen(false);
-      showNotice(format === 'markdown' ? 'Copied today as Markdown.' : 'Copied today as text.');
+      track(kind === 'today' ? 'share.export_today_text' : 'share.export_tomorrow_text');
+      setOpenMenu(null);
+      showNotice(format === 'markdown' ? `Copied ${kind} as Markdown.` : `Copied ${kind} as text.`);
     } catch {
-      setOpen(true);
+      setOpenMenu(kind);
       showNotice('Clipboard blocked — open Share / export to copy manually.');
     }
   }
 
-  const countLabel = loading ? '…' : `${rawItems.length} item${rawItems.length === 1 ? '' : 's'}`;
-  const blocked = loading || lightsLoading || sharing.loading || !!error || !!lightsError || !!sharing.error;
-  const detailNote =
-    level === 'full'
-      ? `notes included (long ones shortened)${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
-      : level === 'partial'
-        ? `shortened title + description excerpt${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`
-        : `Busy block only${dayLight === 'full' ? '' : `; day light caps to ${levelLabel(dayLight).toLowerCase()}`}`;
+  function buttonTitle(info: DayInfo): string {
+    if (sharing.error) return "Couldn't load sharing preferences";
+    if (lightsError) return "Couldn't load day traffic lights";
+    if (info.error) return `Couldn't load ${info.kind}'s schedule`;
+    if (info.loading || lightsLoading || sharing.loading) return `Loading ${info.kind}…`;
+    const dayLight = dayLevels.get(info.day) ?? 'full';
+    return `Download ${info.kind}'s events and tasks as .ics (${countLabel(info)}, ${levelLabel(level)}: ${detailNote(level, dayLight)}; day and task lights also apply)`;
+  }
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <TrafficLight
         value={level}
-        onChange={(next) => { setLevel(next); setOpen(false); }}
-        label="Export today light"
+        onChange={(next) => { setLevel(next); setOpenMenu(null); }}
+        label="Export light for today & tomorrow"
         showText
       />
-      <span className="relative inline-flex items-center gap-1">
-        <Button
-          type="button"
-          onClick={downloadIcs}
-          disabled={blocked}
-          title={
-            error || lightsError || sharing.error
-              ? "Couldn't load today's schedule"
-              : loading || lightsLoading || sharing.loading
-                ? 'Loading today…'
-                : `Download today's events and tasks as .ics (${countLabel}, ${levelLabel(level)}: ${detailNote}; day and task lights also apply)`
-          }
-        >
-          Export today (.ics)
-        </Button>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label="Today export options"
-          title="More ways to export today's schedule"
-          className="rounded border px-2 py-1.5 text-sm leading-none hover:bg-gray-50"
-        >
-          ▾
-        </button>
-
-        {open && (
-          <>
+      {EXPORT_DAYS.map((kind) => {
+        const info = days[kind];
+        const cap = DAY_LABEL[kind];
+        const isOpen = openMenu === kind;
+        const dayLight = dayLevels.get(info.day) ?? 'full';
+        return (
+          <span key={kind} className="relative inline-flex items-center gap-1">
+            <Button
+              type="button"
+              onClick={() => downloadIcs(kind)}
+              disabled={blocked(info)}
+              title={buttonTitle(info)}
+            >
+              Export {kind} (.ics)
+            </Button>
             <button
               type="button"
-              aria-label="Close today export menu"
-              className="fixed inset-0 z-10 cursor-default"
-              onClick={() => setOpen(false)}
-            />
-            <div
-              role="menu"
-              aria-label="Today export options"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setOpen(false);
-              }}
-              className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-1 rounded border bg-white p-2 text-left shadow-lg"
+              onClick={() => setOpenMenu((current) => (current === kind ? null : kind))}
+              aria-haspopup="menu"
+              aria-expanded={isOpen}
+              aria-label={`${cap} export options`}
+              title={`More ways to export ${kind}'s schedule`}
+              className="rounded border px-2 py-1.5 text-sm leading-none hover:bg-gray-50"
             >
-              <p className="px-1 pb-1 text-xs text-gray-500">
-                Today · {countLabel} ({day}) — {levelLabel(level)} light: {detailNote}
-              </p>
-              <div className="flex flex-wrap items-center gap-1 rounded bg-gray-50 px-2 py-1 text-xs text-gray-600">
-                <span>Export light</span>
-                <TrafficLight
-                  value={level}
-                  onChange={(next) => { setLevel(next); setOpen(false); }}
-                  label="Today export light"
-                  showText
+              ▾
+            </button>
+
+            {isOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Close ${kind} export menu`}
+                  className="fixed inset-0 z-10 cursor-default"
+                  onClick={() => setOpenMenu(null)}
                 />
-                <span className="w-full text-[11px] text-gray-500">
-                  Today&apos;s day light: {levelLabel(dayLight)}. Day and task lights also apply — least transparent wins.
-                </span>
-              </div>
-              {lightsError && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s traffic light.</p>}
-              {sharing.error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load sharing preferences.</p>}
-              {error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load today&apos;s schedule.</p>}
-              {!loading && !lightsLoading && !sharing.loading && !error && !lightsError && !sharing.error && rawItems.length === 0 && (
-                <p className="px-1 text-xs text-gray-600">
-                  Nothing scheduled today — events and tasks starting or due today will appear here.
-                </p>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={downloadIcs}
-                disabled={blocked}
-                className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
-              >
-                Download today&apos;s .ics (events + tasks)
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => void copyText('text')}
-                disabled={blocked}
-                className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
-              >
-                Copy today as text
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => void copyText('markdown')}
-                disabled={blocked}
-                className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
-              >
-                Copy today as Markdown
-              </button>
-              <div className="my-1 border-t" />
-              <Link
-                role="menuitem"
-                href={SHARE_TODAY_HREF}
-                onClick={() => setOpen(false)}
-                className="block rounded px-2 py-1.5 text-sm hover:bg-gray-100"
-              >
-                Share today (privacy-safe) →
-                <span className="block text-xs text-gray-500">Pick a traffic light on the share page</span>
-              </Link>
-              <Link
-                role="menuitem"
-                href={EXPORT_TODAY_GUIDE_HREF}
-                onClick={() => setOpen(false)}
-                className="block rounded px-2 py-1.5 text-sm hover:bg-gray-100"
-              >
-                How to export today&apos;s schedule →
-              </Link>
-            </div>
-          </>
-        )}
-      </span>
+                <div
+                  role="menu"
+                  aria-label={`${cap} export options`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setOpenMenu(null);
+                  }}
+                  className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-1 rounded border bg-white p-2 text-left shadow-lg"
+                >
+                  <p className="px-1 pb-1 text-xs text-gray-500">
+                    {cap} · {countLabel(info)} ({info.day}) — {levelLabel(level)} light: {detailNote(level, dayLight)}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1 rounded bg-gray-50 px-2 py-1 text-xs text-gray-600">
+                    <span>Export light</span>
+                    <TrafficLight
+                      value={level}
+                      onChange={(next) => { setLevel(next); setOpenMenu(null); }}
+                      label={`${cap} export light`}
+                      showText
+                    />
+                    <span className="w-full text-[11px] text-gray-500">
+                      {cap}&apos;s day light: {levelLabel(dayLight)}. Day and task lights also apply — least transparent wins.
+                    </span>
+                  </div>
+                  {lightsError && <p className="px-1 text-xs text-red-700">Couldn&apos;t load day traffic lights.</p>}
+                  {sharing.error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load sharing preferences.</p>}
+                  {info.error && <p className="px-1 text-xs text-red-700">Couldn&apos;t load {kind}&apos;s schedule.</p>}
+                  {!info.loading && !lightsLoading && !sharing.loading && !info.error && !lightsError && !sharing.error && info.rawCount === 0 && (
+                    <p className="px-1 text-xs text-gray-600">
+                      Nothing scheduled {kind} — events and tasks starting or due {kind} will appear here.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => downloadIcs(kind)}
+                    disabled={blocked(info)}
+                    className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
+                  >
+                    Download {kind}&apos;s .ics (events + tasks)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void copyText(kind, 'text')}
+                    disabled={blocked(info)}
+                    className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
+                  >
+                    Copy {kind} as text
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void copyText(kind, 'markdown')}
+                    disabled={blocked(info)}
+                    className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
+                  >
+                    Copy {kind} as Markdown
+                  </button>
+                  <div className="my-1 border-t" />
+                  <Link
+                    role="menuitem"
+                    href={info.shareHref}
+                    onClick={() => setOpenMenu(null)}
+                    className="block rounded px-2 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    Share {kind} (privacy-safe) →
+                    <span className="block text-xs text-gray-500">Pick a traffic light on the share page</span>
+                  </Link>
+                  <Link
+                    role="menuitem"
+                    href={EXPORT_TODAY_GUIDE_HREF}
+                    onClick={() => setOpenMenu(null)}
+                    className="block rounded px-2 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    How to export {kind}&apos;s schedule →
+                  </Link>
+                </div>
+              </>
+            )}
+          </span>
+        );
+      })}
       {notice && (
         <span className="text-xs text-gray-600" role="status">
           {notice}

@@ -95,8 +95,8 @@ export function SharingPreferences() {
       <div>
         <h2 className="font-medium">Sharing identity &amp; privacy</h2>
         <p className="text-xs text-gray-500">
-          Saved to your account (not this browser) and used by share links, Send a schedule and Export today. Empty
-          name falls back to your login email local-part until you enter one.
+          Saved to your account (not this browser) and used by share links, Send a schedule and Export today /
+          Export tomorrow. Empty name falls back to your login email local-part until you enter one.
         </p>
       </div>
       {loading ? (

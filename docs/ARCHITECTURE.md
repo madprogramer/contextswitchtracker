@@ -25,16 +25,16 @@ flowchart LR
 |---|---|---|
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
-| `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today** (.ics/text) |
-| `/tasks` | `TasksView` | Task lists, **Export today** header action, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments; own vs delegated/machine execution ledger (`TaskExecutionPanel`) + automation token management |
-| `/timeline` | `TimelineView` | **Export today** header action, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap · Delegations (stacked actor lanes, #35); photo/PDF attachments on events |
+| `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today / Export tomorrow** (.ics/text) |
+| `/tasks` | `TasksView` | Task lists, **Export today / Export tomorrow** header actions, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments; own vs delegated/machine execution ledger (`TaskExecutionPanel`) + automation token management |
+| `/timeline` | `TimelineView` | **Export today / Export tomorrow** header actions, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap · Delegations (stacked actor lanes, #35); photo/PDF attachments on events |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); linked tasks (many-to-many) + convert to task; photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
-| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today** |
-| `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export (`?preset=today#export` presets Today), personal feed, external calendar subscriptions |
+| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today / Export tomorrow** |
+| `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export (`?preset=today|tomorrow#export` presets Today/Tomorrow), personal feed, external calendar subscriptions |
 | `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; ZIP archive export with EXIF/GPS toggle; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
-| `/guide` | `GuidePage` (server page) | In-app guides: link tasks and daily goals (`/guide#tasks-goals`), export just today's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
+| `/guide` | `GuidePage` (server page) | In-app guides: link tasks and daily goals (`/guide#tasks-goals`), export just today's or tomorrow's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
 
@@ -119,7 +119,7 @@ Key tables:
 
 ## 5. Schedule model & shared API (`src/lib/utils/schedule.ts`)
 
-Used by the personal feed, share links, one-off export, calendar view, Upcoming card and the one-click **Export today** component.
+Used by the personal feed, share links, one-off export, calendar view, Upcoming card and the one-click **Export today / Export tomorrow** components.
 
 ```mermaid
 flowchart TD
@@ -130,7 +130,7 @@ flowchart TD
   D -->|share link| F["applyPrivacy(items, ctx)"]
   F --> G["scheduleToICS (salted UIDs, redacted)"]
   D -->|one-off export| H["applyPrivacy"] --> I["scheduleToICS or scheduleToText"]
-  D -->|export today| P["todayExportItems: applyPrivacy (export × day × task lights)"] --> T["scheduleToICS or scheduleToText"]
+  D -->|"export today/tomorrow"| P["exportDayItems: applyPrivacy (export × day × task lights)"] --> T["scheduleToICS or scheduleToText"]
   D -->|calendar view| J["toCalItems: day placement, durations, conflicts"]
 ```
 
@@ -163,7 +163,7 @@ flowchart TD
 
 Days are evaluated in the **owner's** time zone (`calendar_shares.time_zone` / browser zone), not the server's.
 
-Redaction rules in `applyPrivacy` (`src/lib/utils/schedule.ts`), shared by share links, one-off exports, Today export and previews:
+Redaction rules in `applyPrivacy` (`src/lib/utils/schedule.ts`), shared by share links, one-off exports, day exports (today/tomorrow) and previews:
 
 - **Owner prefix**: `user_settings.display_name` (fallback: login email local-part, else `Me`) prefixes every exported/shared title as `Name: …` at every light. The personal feed skips redaction/prefixing entirely.
 - **Text limits**: green/full descriptions over 30 words keep the first 25 + `…`; yellow/partial titles over 10 words keep the first 8 + `…` and descriptions over 30 words keep 25 + `…`. Red/busy shows only `Name: Busy`.
@@ -208,16 +208,16 @@ flowchart LR
 
 ### One-off export ("Send a schedule")
 
-1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources. `?preset=today` on `/calendar/share` preselects Today (used by **Share today**).
+1. Pick range preset (today, tomorrow, next 7 days, this/next week, custom) and sources. `?preset=today` / `?preset=tomorrow` on `/calendar/share` preselects Today / Tomorrow (used by **Share today / Share tomorrow**).
 2. Pick a **recipient light**; day and task lights still apply via `applyPrivacy`.
 3. Download `.ics` (events `VEVENT`, tasks `VTODO`; descriptions included when "Descriptions" is ticked, long ones shortened at green and excerpts at yellow) or copy text/Markdown (editable before copying).
 
-### Export today (owner one-click, #32)
+### Export today & tomorrow (owner one-click, #32)
 
-- `TodayExport` (`src/features/calendar/components/TodayExport.tsx`) is mounted in the Dashboard's Upcoming card and the Calendar, Tasks and Timeline headers. Helpers live in `src/features/calendar/todayExport.ts`: local-day bounds via `scheduleBounds('today')`, filename `cst-today-YYYY-MM-DD.ics`, title `Schedule YYYY-MM-DD`, sources = events + tasks (starting/due today; interruptions and undated tasks off), browser time zone until #25.
-- **Traffic lights + sharing preferences**: a `TrafficLight` picker sits inline before the button (default `full`/green; yellow = shortened title + description excerpt, red = `Busy` blocks). `todayExportItems` runs `applyPrivacy` with export light × today's day light (`useDayPrivacy(day, day)`) × task light — least transparent wins; every level prefixes `user_settings.display_name`; long descriptions shorten at green, yellow titles/descriptions shorten to excerpts and tasks lose metadata, red items get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, yellow `CLASS:CONFIDENTIAL`; yellow/red close same-day events merge using `merge_window_minutes`. If today's day light or sharing preferences fail to load, export is blocked fail-closed with a visible notice. The `▾` menu shows the effective day light and the same picker.
-- Main button downloads `.ics` (events `VEVENT`, tasks `VTODO`; descriptions follow the effective light and are included when `includeNotes` is true). The `▾` menu shows `Today · N items`, offers **Copy today as text**, **Copy today as Markdown**, **Share today (privacy-safe)** linking to `/calendar/share?preset=today#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today" message instead of downloading an empty file; failures show an inline notice.
-- Counts-only telemetry: `share.export_today_ics`, `share.export_today_text`. Guide: `/guide#export-today` and [USER_GUIDES.md](USER_GUIDES.md).
+- `TodayExport` (`src/features/calendar/components/TodayExport.tsx`) is mounted in the Dashboard's Upcoming card and the Calendar, Tasks and Timeline headers. Helpers live in `src/features/calendar/todayExport.ts`: local-day bounds via `scheduleBounds('today')`, `exportDayFilename` (`cst-today-YYYY-MM-DD.ics` / `cst-tomorrow-YYYY-MM-DD.ics`), title `Schedule YYYY-MM-DD`, sources = events + tasks (starting/due on the selected day; interruptions and undated tasks off), browser time zone until #25. `exportDayShareHref` / `exportDayKey` support both days; the component shares one export light between independent today and tomorrow schedules/day lights.
+- **Traffic lights + sharing preferences**: a shared `TrafficLight` picker sits inline before the two buttons (default `full`/green; yellow = shortened title + description excerpt, red = `Busy` blocks). `exportDayItems` (via `applyPrivacy`) uses export light × that day's day light (`useDayPrivacy(todayKey, tomorrowKey)`, independent per day) × task light — least transparent wins; every level prefixes `user_settings.display_name`; long descriptions shorten at green, yellow titles/descriptions shorten to excerpts and tasks lose metadata, red items get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, yellow `CLASS:CONFIDENTIAL`; yellow/red close same-day events merge using `merge_window_minutes`. Today and tomorrow are independent: today's day light never caps tomorrow's export. If the selected day's light or sharing preferences fail to load, that day's export is blocked fail-closed with a visible notice; one day's schedule failure doesn't block the other.
+- Each main button downloads that day's `.ics` (events `VEVENT`, tasks `VTODO`; descriptions follow the effective light and are included when `includeNotes` is true). Each `▾` menu shows `Today|Tomorrow · N items`, the effective day light, the same picker, offers **Copy today/tomorrow as text**, **Copy today/tomorrow as Markdown**, **Share today/tomorrow (privacy-safe)** linking to `/calendar/share?preset=today|tomorrow#export`, and the guide `/guide#export-today`. Empty days give a visible "Nothing scheduled today/tomorrow" message instead of downloading an empty file; failures show an inline notice.
+- Counts-only telemetry: `share.export_today_ics`, `share.export_today_text`, `share.export_tomorrow_ics`, `share.export_tomorrow_text`. Guide: `/guide#export-today` and [USER_GUIDES.md](USER_GUIDES.md).
 
 ## 7. Feed pipeline (`/api/calendar/feed/[token]`)
 
