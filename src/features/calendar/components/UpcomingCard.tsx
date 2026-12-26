@@ -1,13 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { toLocalDateString } from '@/lib/utils/date';
 import { scheduleToText } from '@/lib/utils/schedule';
 import { QuickAddTask } from '@/features/tasks/components/QuickAddTask';
 import { UpcomingTaskList } from '@/features/tasks/components/UpcomingTaskList';
 import { useUpcomingTasks } from '@/features/tasks/hooks/useUpcomingTasks';
+import { useExecutions } from '@/features/executions/hooks/useExecutions';
+import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
+import { groupExecutionsByTask } from '@/features/executions/group';
 import { rangeLabel } from '../rangePresets';
 import { DayLight } from './DayLights';
 import { TodayExport } from './TodayExport';
@@ -15,7 +18,23 @@ import { TodayExport } from './TodayExport';
 /** Dashboard card: quick-add, overdue + next 7 days of open tasks (tick to complete), one-click share. */
 export function UpcomingCard() {
   const { overdue, missingDue, upcoming, loading, reload, complete, from, to } = useUpcomingTasks(7);
+  const executionsApi = useExecutions();
+  const executionsByTask = useMemo(() => groupExecutionsByTask(executionsApi.executions), [executionsApi.executions]);
   const [copied, setCopied] = useState(false);
+
+  function renderTaskTime(taskId: string, taskTitle: string) {
+    return (
+      <TaskExecutionPanel
+        taskId={taskId}
+        taskTitle={taskTitle}
+        executions={executionsByTask.get(taskId) ?? []}
+        onAdd={executionsApi.addExecution}
+        onFinish={executionsApi.finishExecution}
+        onUpdate={executionsApi.updateExecution}
+        onRemove={executionsApi.removeExecution}
+      />
+    );
+  }
 
   async function copyWeek() {
     const text = scheduleToText([...overdue, ...upcoming], { format: 'text', title: `Schedule ${rangeLabel(from, to)}` });
@@ -54,6 +73,7 @@ export function UpcomingCard() {
           overdue={overdue}
           upcoming={upcoming}
           onComplete={(t) => void complete(t)}
+          renderTaskTime={renderTaskTime}
           emptyText={<>Nothing due in the next 7 days. <Link className="underline" href="/tasks">All tasks</Link></>}
         />
       )}

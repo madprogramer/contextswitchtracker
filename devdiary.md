@@ -1,3 +1,14 @@
+2026-12-26 20:24 CET
+
+Ahmet: "We ought to also implement the time-tracking buttons to appear on the calendar pages, that UI should be accessible from more than the current content under the tasks tab"
+
+[DeepSeek V4.1 Flash 1214 Free]: Surfaced the execution tracker beyond `/tasks` using the same `TaskExecutionPanel`.
+- New shared `src/features/executions/group.ts` (`groupExecutionsByTask`) used by TasksView, CalendarView, UpcomingCard and TodayTasksPanel.
+- `TaskExecutionPanel` gains `defaultExpanded` (opens run controls immediately).
+- **Calendar** (`CalendarView`): mounts `useExecutions` once; Agenda task rows now embed the tracker inline (`renderTaskTime` prop on `AgendaList`); selected tasks open `TaskQuickEdit` with the tracker expanded (`timeTracker` slot; available from both Agenda and Week views). Execution hook errors join the calendar error line.
+- **Dashboard Upcoming card** and **Timeline → Tasks today** sidebar: `UpcomingTaskList` gains optional `renderTaskTime`; `UpcomingCard` and `TodayTasksPanel` each mount `useExecutions` once and embed the tracker under each overdue/upcoming task.
+- Docs/guide updated (README, ARCHITECTURE, USER_GUIDES, `/guide#task-time`). Helper tests, `typecheck`, `lint`, `build` clean. Manual browser check pending from Ahmet.
+
 2026-12-26 20:16 CET
 
 Ahmet: "This is not super intuitive:

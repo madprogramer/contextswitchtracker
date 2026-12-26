@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { createClient } from '@/lib/supabase/client';
@@ -12,7 +12,13 @@ import { fieldToStored, storedToField } from '@/features/tasks/scheduleFields';
 import { track } from '@/lib/telemetry/client';
 
 /** Small editor for a task picked in the calendar: title, start/due (with time), light, done. */
-export function TaskQuickEdit({ task, onClose, onSaved }: { task: ScheduleTask; onClose: () => void; onSaved: () => void }) {
+export function TaskQuickEdit({ task, onClose, onSaved, timeTracker }: {
+  task: ScheduleTask;
+  onClose: () => void;
+  onSaved: () => void;
+  /** Time-tracking controls shown inside the editor (opened from Agenda or Week). */
+  timeTracker?: ReactNode;
+}) {
   const supabase = createClient();
   const [title, setTitle] = useState(task.title);
   const [start, setStart] = useState(storedToField(task.dtstart, task.dtstartAllDay, 'start'));
@@ -68,6 +74,7 @@ export function TaskQuickEdit({ task, onClose, onSaved }: { task: ScheduleTask; 
         <DateTimeInput label="Due" value={due} onChange={setDue} />
       </div>
       {task.notes && <p className="text-xs text-gray-600 whitespace-pre-wrap line-clamp-4">{task.notes}</p>}
+      {timeTracker}
       {error && <p className="text-xs text-red-700">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => void save()} disabled={busy || !title.trim()}>Save</Button>

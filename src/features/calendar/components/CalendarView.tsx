@@ -15,6 +15,9 @@ import { AgendaList, KIND_STYLE, WeekGrid } from './CalendarGrids';
 import { NewTaskAt } from './NewTaskAt';
 import { TodayExport } from './TodayExport';
 import { TaskQuickEdit } from './TaskQuickEdit';
+import { useExecutions } from '@/features/executions/hooks/useExecutions';
+import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
+import { groupExecutionsByTask } from '@/features/executions/group';
 import { track } from '@/lib/telemetry/client';
 import { usePageView } from '@/features/telemetry/usePageView';
 
@@ -100,6 +103,23 @@ export function CalendarView() {
   const { items, loading, error, reload } = useSchedule(from, to, scheduleSources);
   const external = useExternalEvents(sources.external, from, to);
   const lights = useDayPrivacy(days[0], days[days.length - 1]);
+  const executionsApi = useExecutions();
+  const executionsByTask = useMemo(() => groupExecutionsByTask(executionsApi.executions), [executionsApi.executions]);
+
+  function renderTaskTime(taskId: string, taskTitle: string, defaultExpanded = false) {
+    return (
+      <TaskExecutionPanel
+        taskId={taskId}
+        taskTitle={taskTitle}
+        executions={executionsByTask.get(taskId) ?? []}
+        onAdd={executionsApi.addExecution}
+        onFinish={executionsApi.finishExecution}
+        onUpdate={executionsApi.updateExecution}
+        onRemove={executionsApi.removeExecution}
+        defaultExpanded={defaultExpanded}
+      />
+    );
+  }
 
   const calItems = useMemo(() => toCalItems(items, external.events), [items, external.events]);
   const byDay = useMemo(() => groupByDay(calItems), [calItems]);
@@ -179,12 +199,18 @@ export function CalendarView() {
         </div>
       </div>
 
-      {(error || lights.error || external.errors.length > 0) && (
-        <p className="text-xs text-red-700">{[error, lights.error, ...external.errors].filter(Boolean).join(' · ')}</p>
+      {(error || lights.error || executionsApi.error || external.errors.length > 0) && (
+        <p className="text-xs text-red-700">{[error, lights.error, executionsApi.error, ...external.errors].filter(Boolean).join(' · ')}</p>
       )}
 
       {selected?.task && (
-        <TaskQuickEdit key={selected.key} task={selected.task} onClose={() => setSelected(null)} onSaved={() => void refresh()} />
+        <TaskQuickEdit
+          key={selected.key}
+          task={selected.task}
+          onClose={() => setSelected(null)}
+          onSaved={() => void refresh()}
+          timeTracker={renderTaskTime(selected.task.id, selected.task.title, true)}
+        />
       )}
       {creating && (
         <NewTaskAt key={`${creating.date}-${creating.time}`} date={creating.date} time={creating.time} onClose={() => setCreating(null)} onCreated={() => void refresh()} />
@@ -193,7 +219,7 @@ export function CalendarView() {
       {loading && items.length === 0 ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : mode === 'agenda' ? (
-        <AgendaList {...common} />
+        <AgendaList {...common} renderTaskTime={renderTaskTime} />
       ) : (
         <WeekGrid {...common} />
       )}

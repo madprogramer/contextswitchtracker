@@ -130,6 +130,10 @@ export default function GuidePage() {
               On <Link href="/tasks" className="underline">Tasks</Link>, click <strong>Track time</strong> /{' '}
               <strong>Runs (n)</strong> on a task row. The summary separates <strong>own</strong> time,{' '}
               <strong>delegated</strong> time and <strong>wall-clock</strong> union; summed run durations are also shown.
+              The same tracker is on <Link href="/calendar" className="underline">Calendar</Link>: inline on Agenda task
+              rows, and expanded inside the task editor when you select a task in Agenda or Week view. It also appears
+              on the Dashboard <strong>Tasks: overdue &amp; next 7 days</strong> card and Timeline →{' '}
+              <strong>Tasks today</strong> sidebar.
             </li>
             <li>
               Use <strong>Start own time</strong> (immediate own timer; actor = Me, root only),{' '}

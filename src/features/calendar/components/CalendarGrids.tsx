@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import type { PrivacyLevel } from '@/lib/utils/schedule';
 import { layoutDay, type CalItem } from '../calendarItems';
@@ -31,40 +32,55 @@ type CommonProps = {
   onNew: (date: string, time: string | null) => void;
 };
 
-function ItemLine({ item, onSelect, onToggleDone }: { item: CalItem; onSelect: (i: CalItem) => void; onToggleDone: (i: CalItem) => void }) {
+type TaskTimeRenderer = (taskId: string, taskTitle: string, defaultExpanded?: boolean) => ReactNode;
+
+function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
+  item: CalItem;
+  onSelect: (i: CalItem) => void;
+  onToggleDone: (i: CalItem) => void;
+  renderTaskTime?: TaskTimeRenderer;
+}) {
   const style = KIND_STYLE[item.kind];
+  const task = item.kind === 'task' ? item.task : undefined;
   return (
-    <li className={`flex items-start gap-2 text-sm ${item.done ? 'opacity-50' : ''}`}>
-      {item.kind === 'task' ? (
-        <input type="checkbox" className="mt-1" checked={!!item.done} onChange={() => onToggleDone(item)} aria-label={`Mark “${item.title}” ${item.done ? 'not done' : 'done'}`} />
-      ) : (
-        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${style.dot}`} title={style.label} />
-      )}
-      <span className="w-24 shrink-0 text-xs text-gray-500 pt-0.5">
-        {item.allDay ? (item.label ?? 'all day') : `${item.label ? `${item.label} ` : ''}${hhmm(item.start)}`}
-      </span>
-      <button
-        type="button"
-        className={`flex-1 min-w-0 text-left break-words ${item.done ? 'line-through' : ''} ${item.kind === 'task' ? 'hover:underline' : 'cursor-default'}`}
-        onClick={() => onSelect(item)}
-        title={item.kind === 'task' ? 'Edit task' : style.label}
-      >
-        {item.kind === 'interruption' && <span className="text-xs text-orange-700">[Interruption] </span>}
-        {item.title}
-        {item.source && <span className="ml-1 text-xs text-violet-700">· {item.source}</span>}
-        {item.conflicts && (
-          <span className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700" title={`Overlaps: ${item.conflicts.join(', ')}`}>
-            clashes with {item.conflicts[0]}{item.conflicts.length > 1 ? ` +${item.conflicts.length - 1}` : ''}
-          </span>
+    <li className="text-sm">
+      <div className={`flex items-start gap-2 ${item.done ? 'opacity-50' : ''}`}>
+        {item.kind === 'task' ? (
+          <input type="checkbox" className="mt-1" checked={!!item.done} onChange={() => onToggleDone(item)} aria-label={`Mark “${item.title}” ${item.done ? 'not done' : 'done'}`} />
+        ) : (
+          <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${style.dot}`} title={style.label} />
         )}
-      </button>
-      {item.task && <TrafficLight value={item.task.privacy ?? 'full'} label={item.title} />}
+        <span className="w-24 shrink-0 text-xs text-gray-500 pt-0.5">
+          {item.allDay ? (item.label ?? 'all day') : `${item.label ? `${item.label} ` : ''}${hhmm(item.start)}`}
+        </span>
+        <button
+          type="button"
+          className={`flex-1 min-w-0 text-left break-words ${item.done ? 'line-through' : ''} ${item.kind === 'task' ? 'hover:underline' : 'cursor-default'}`}
+          onClick={() => onSelect(item)}
+          title={item.kind === 'task' ? 'Edit task' : style.label}
+        >
+          {item.kind === 'interruption' && <span className="text-xs text-orange-700">[Interruption] </span>}
+          {item.title}
+          {item.source && <span className="ml-1 text-xs text-violet-700">· {item.source}</span>}
+          {item.conflicts && (
+            <span className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700" title={`Overlaps: ${item.conflicts.join(', ')}`}>
+              clashes with {item.conflicts[0]}{item.conflicts.length > 1 ? ` +${item.conflicts.length - 1}` : ''}
+            </span>
+          )}
+        </button>
+        {item.task && <TrafficLight value={item.task.privacy ?? 'full'} label={item.title} />}
+      </div>
+      {task && renderTaskTime && (
+        <div className="mt-1.5 ml-6">
+          {renderTaskTime(task.id, task.title)}
+        </div>
+      )}
     </li>
   );
 }
 
 /** Day-by-day list; mobile friendly and the default view. */
-export function AgendaList({ days, byDay, today, levelFor, onDayLevel, onSelect, onToggleDone, onNew }: CommonProps) {
+export function AgendaList({ days, byDay, today, levelFor, onDayLevel, onSelect, onToggleDone, onNew, renderTaskTime }: CommonProps & { renderTaskTime?: TaskTimeRenderer }) {
   return (
     <ol className="space-y-3">
       {days.map((day) => {
@@ -80,7 +96,7 @@ export function AgendaList({ days, byDay, today, levelFor, onDayLevel, onSelect,
               <p className="text-xs text-gray-400">—</p>
             ) : (
               <ul className="space-y-1">
-                {items.map((item) => <ItemLine key={item.key} item={item} onSelect={onSelect} onToggleDone={onToggleDone} />)}
+                {items.map((item) => <ItemLine key={item.key} item={item} onSelect={onSelect} onToggleDone={onToggleDone} renderTaskTime={renderTaskTime} />)}
               </ul>
             )}
           </li>

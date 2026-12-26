@@ -30,6 +30,8 @@ type Props = {
   onFinish: (id: string, status?: ExecutionStatus) => Promise<ExecutionActionResult<TaskExecution>>;
   onUpdate: (id: string, patch: ExecutionPatch) => Promise<ExecutionActionResult<TaskExecution>>;
   onRemove: (id: string) => Promise<SimpleActionResult>;
+  /** Open the run controls immediately (for example inside the Calendar task editor). */
+  defaultExpanded?: boolean;
 };
 
 function actorBadge(e: Pick<TaskExecution, 'actor_type' | 'actor_label'>, origin?: string) {
@@ -43,8 +45,8 @@ function actorBadge(e: Pick<TaskExecution, 'actor_type' | 'actor_label'>, origin
   );
 }
 
-export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFinish, onUpdate, onRemove }: Props) {
-  const [expanded, setExpanded] = useState(false);
+export function TaskExecutionPanel({ taskId, taskTitle, executions, onAdd, onFinish, onUpdate, onRemove, defaultExpanded = false }: Props) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [tick, setTick] = useState(() => Date.now());
   const [formOpen, setFormOpen] = useState(false);
   const [formIntent, setFormIntent] = useState<'log' | 'delegated'>('log');

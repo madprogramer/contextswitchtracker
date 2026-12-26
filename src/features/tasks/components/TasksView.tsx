@@ -24,7 +24,7 @@ import { TodayExport } from '@/features/calendar/components/TodayExport';
 import { useExecutions } from '@/features/executions/hooks/useExecutions';
 import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
 import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
-import type { TaskExecution } from '@/features/executions/types';
+import { groupExecutionsByTask } from '@/features/executions/group';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -75,15 +75,7 @@ export function TasksView() {
   } = useTasks();
   const attachments = useAttachments();
   const executionsApi = useExecutions();
-  const executionsByTask = useMemo(() => {
-    const map = new Map<string, TaskExecution[]>();
-    for (const e of executionsApi.executions) {
-      const list = map.get(e.task_id);
-      if (list) list.push(e);
-      else map.set(e.task_id, [e]);
-    }
-    return map;
-  }, [executionsApi.executions]);
+  const executionsByTask = useMemo(() => groupExecutionsByTask(executionsApi.executions), [executionsApi.executions]);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
 
