@@ -1,3 +1,23 @@
+2026-12-26 18:55 CET
+
+Ahmet: More planning — "Randy’s time tracker inspired the CST project initially, and I still think it can be useful for the 'delegation to machine' problem https://timentrack.com/about
+
+I have a very unique problem that my tasks take up machine time. Sometimes it's .sh execution, other times it's AI execution on a remote host. I would like to have a way to IN ADDITION TO MY OWN TIME, also measure time for tasks I have delegated to machines. Over time this might also accommodate people, but again design-philosophy for now is to organize my own needs before organizing others.
+
+I think it makes sense to think about this in terms of context switches:
+- I receive a request from above
+- Or I am driven internally to a task
+- I will either try to accomplish myself
+- I will delegate either to someone below
+- Or I will delegate to someone at a horizontally comparable level in my organizations, creating a hierachy merely by making a request.
+- So it makes sense to arrange these like a series of timelines from top to bottom."
+
+[DeepSeek V4.1 Flash 1214 Free]: Planning-only round for machine/delegated execution time (#33) and stacked delegation timelines (#35); no app code or migrations changed.
+- Fetched TimeNTrack about page (Raddy) for context: simple start/stop/manual time tracking, data ownership/export — inspiration for tracking time per task; CST-specific addition is additive owner + delegated actor lanes, not invoicing.
+- **Reframed #33 as a delegation tree / context-switch ledger:** owner timeline stays top lane; every task execution is a node with `parent_execution_id` (delegation request edge; null = owner-initiated), `origin` (`external_request` / `internal` / `delegation`), actor (`machine` v1, `person` later), interval/status/source/external_id/note. Hierarchy emerges only from requests (down or horizontal), so nested machine→machine/AI runs form depth 2+; parent links enforce owner/task ownership. Added layout alternatives (combined execution node vs split request/attempts; denormalized actor labels vs actors table), manual + API capture with `CST_PARENT_EXECUTION_ID` nesting, dual concurrency totals (sum of durations vs wall-clock union), derived handoff latency, export/RLS/privacy notes; expanded open questions (rounding out concurrency, own-time baseline, origin, tree granularity, actor lanes, token/link/delete policies).
+- **Created #35 Delegation timelines:** read-only stacked lanes top-to-bottom (owner lane top, delegates/descendants below, horizontal peers at same depth) with parent-child connectors/lineage highlight, status colors, range/filters, keyboard/mobile tree-list fallback; laid out lane options (A actor lanes grouped by label recommended v1 vs B request-path lanes), owner-lane content, placement (Timeline tab vs `/delegations`), acceptance criteria + open questions.
+- Updated epic **#28** children and suggested order (now #33 machine/delegated ledger → #35 stacked delegation lanes → #30 calendar booking → #34 exchange spike). Decisions await Ahmet before implementation.
+
 2026-12-25 12:59 CET
 
 Ahmet (#29 design answers): Tasks are promises (to self/others) or responsibilities; follow CalDAV/VTODO standard. Goals are daily agenda/falsifiable hypotheses: objective impossible → `failed`, not completed within day → carry over; lightweight, no new goal fields. Goals and tasks are interlinked: many goals derive from tasks and vice versa. Completing goals should trigger task and metric updates; tasks and metrics must NOT directly trigger goal updates (goals need subjective human assessment). Tasks gain carry-over/failed lifecycle; no manual drag ordering for tasks ("Task list, taxonomy is more important than precise ordering"). Goals stay private/not in calendar/share/ICS for now; they act like a secondary category, and meetings marked as tasks can have a corresponding goal.
