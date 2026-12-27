@@ -91,7 +91,7 @@ Use this when you want today's or tomorrow's schedule in a calendar app, an emai
 3. Click **Export today (.ics)** or **Export tomorrow (.ics)**. Your browser downloads `cst-today-YYYY-MM-DD.ics` or `cst-tomorrow-YYYY-MM-DD.ics`.
 4. Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar invite. Events are included as `VEVENT` blocks and tasks as `VTODO` to-dos.
 
-What's included follows the page: on **Calendar** the one-click exports use the active **Tasks / Events / Interruptions** checkboxes (uncheck Events and External calendars for tasks only; the `▾` menu shows the active sources); elsewhere they default to events + tasks. External calendars are never in `.ics`/text exports.
+What's included follows the page: on **Calendar** the one-click exports use the active **Tasks / Events / Interruptions** checkboxes (uncheck Events and External calendars for tasks only; the `▾` menu shows the active sources); elsewhere they default to events + tasks. Calendar's **Share / export** button and the menu's **Share** links carry those checkboxes to Send a schedule and new share links. External calendars are never in `.ics`/text exports.
 
 The selected day's **day light** and each **task light** still apply on top of your choice — the least transparent light wins. For example, a green export light still turns a yellow day's items into shortened-title/excerpt items (each `▾` menu shows that day's day light). Today and tomorrow are independent: a red light on today does not redact tomorrow. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source links and attachments. If that day's light or your sharing preferences cannot be loaded, that day's export is blocked rather than leaking detail.
 
@@ -104,7 +104,7 @@ The selected day's **day light** and each **task light** still apply on top of y
 ### Option 3 — Share today or tomorrow with someone (privacy-safe)
 
 1. Open the day's **▾** menu and click **Share today (privacy-safe)** / **Share tomorrow (privacy-safe)**, or go to **Calendar → Share / export** (`/calendar/share?preset=today#export` or `/calendar/share?preset=tomorrow#export`).
-2. The **Send a schedule** range is preset to **Today** or **Tomorrow**. Pick the recipient's transparency (green = prefixed title + notes, yellow = shortened title + description excerpt, red = `Busy` blocks).
+2. The **Send a schedule** range is preset to **Today** or **Tomorrow**, and source filters from Calendar carry over. Pick the recipient's transparency (green = prefixed title + notes, yellow = shortened title + description excerpt, red = `Busy` blocks).
 3. Day lights and per-task lights still apply — the least transparent one wins. Descriptions are left out unless you tick **Descriptions (long ones shortened; yellow excerpt)**.
 4. Click **Download .ics** or **Copy text** to send it yourself.
 

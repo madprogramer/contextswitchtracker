@@ -1,3 +1,15 @@
+2026-12-27 10:04 CET
+
+Ahmet: "Still failing to expoert from calendar page"
+
+Ahmet: "Still failing to expoert TASKS from calendar page"
+
+[DeepSeek V4.1 Flash 1214 Free]: Follow-up to `47c18a8` — the one-click Export today/tomorrow was already tasks-only in a tasks-only Calendar view, but the rest of the Calendar export path was still dropping the filter.
+- **Root cause:** Calendar's **Share / export** button and the Export menu's **Share today/tomorrow (privacy-safe)** links pointed at `/calendar/share` without the active Tasks/Events/Interruptions checkboxes, so Send a schedule (and new share links) reverted to the default events + tasks — the "full timeline" still appeared there.
+- **Fix:** Calendar now encodes its active sources into the share links via `?sources=tasks` (or `tasks,events`, `none`, etc.). `/calendar/share` parses `sources` and initializes **Send a schedule** checkboxes (`ScheduleExport initialSources`) plus the Include flags of new share links (`createShare` accepts include_tasks/include_events/include_interruptions; existing share links keep their own flags). The Export menu's Share links now include both `preset=today|tomorrow` and `sources=…`; Calendar's Share / export and Manage share links links carry sources too. ScheduleExport shows a small "Source filters carried over from Calendar" note.
+- **Clarity:** `TodayExport` renders an inline `Sources: tasks` label whenever the active sources differ from the default events + tasks (in addition to the menu/title copy); Calendar footer mentions Share / export, Send a schedule and new share links follow the checkboxes.
+- **Helpers/tests:** `todayExport.ts` gains `calendarShareHref`, `exportDaySourcesQuery`, `exportDaySourcesFromQuery` (invalid/absent → defaults), and `exportDayShareHref(kind, sources)`; `todayExport.test.ts` covers query round-trips, hrefs, invalid input and `none`. Passes under Copenhagen and New York; other helper tests pass; `typecheck`, `lint`, `build` clean. Verified locally in the browser with a temp user (cleaned up): tasks-only Calendar → Export today downloaded VTODO only; Share / export opened with Events unchecked and downloaded tasks only; Share today link kept `sources=tasks`; new share link stored `include_events=false`. No schema changes. Docs/guide updated.
+
 2026-12-26 23:40 CET
 
 Ahmet: "Bug: when I try to export tasks I am getting full timeline- I am actually trying to filter for tasks only and it's not really working"

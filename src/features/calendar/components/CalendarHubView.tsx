@@ -9,9 +9,16 @@ import { SharingPreferences } from './SharingPreferences';
 import { ShareLinks } from './ShareLinks';
 import { usePageView } from '@/features/telemetry/usePageView';
 import type { SchedulePreset } from '../rangePresets';
+import type { ExportDaySources } from '../todayExport';
 
 /** One home for sharing the schedule: share links + traffic lights, one-off export, personal feed, external calendars. */
-export function CalendarHubView({ initialExportPreset }: { initialExportPreset?: SchedulePreset } = {}) {
+export function CalendarHubView({
+  initialExportPreset,
+  initialExportSources,
+}: {
+  initialExportPreset?: SchedulePreset;
+  initialExportSources?: ExportDaySources;
+} = {}) {
   usePageView('page.share');
   return (
     <div className="space-y-4">
@@ -32,9 +39,9 @@ export function CalendarHubView({ initialExportPreset }: { initialExportPreset?:
         </nav>
       </div>
       <SharingPreferences />
-      <ShareLinks />
+      <ShareLinks initialSources={initialExportSources} />
       <DayLights />
-      <ScheduleExport initialPreset={initialExportPreset} />
+      <ScheduleExport initialPreset={initialExportPreset} initialSources={initialExportSources} />
       <CalendarFeedSettings />
       <CalendarSubscriptions />
     </div>

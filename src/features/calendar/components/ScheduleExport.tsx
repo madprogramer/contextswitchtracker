@@ -8,21 +8,24 @@ import { downloadICS } from '@/lib/utils/ics';
 import { toLocalDateString } from '@/lib/utils/date';
 import { track } from '@/lib/telemetry/client';
 import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
-import { DEFAULT_SOURCES, useSchedule, type ScheduleSources } from '../hooks/useSchedule';
+import { useSchedule, type ScheduleSources } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSharingSettings } from '../hooks/useSharingSettings';
 import { SCHEDULE_PRESETS, rangeLabel, scheduleBounds, type SchedulePreset } from '../rangePresets';
-import { EXPORT_TODAY_GUIDE_HREF } from '../todayExport';
+import { EXPORT_TODAY_GUIDE_HREF, dayExportSources, type ExportDaySources } from '../todayExport';
 
 /**
  * One-off "send my schedule" export for a date range: .ics file (events as
  * VEVENT, tasks as VTODO) or text/Markdown to paste into chat or e-mail.
  */
-export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePreset } = {}) {
+export function ScheduleExport({
+  initialPreset,
+  initialSources,
+}: { initialPreset?: SchedulePreset; initialSources?: Partial<ExportDaySources> } = {}) {
   const [preset, setPreset] = useState<SchedulePreset>(initialPreset ?? 'next7');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [sources, setSources] = useState<ScheduleSources>(DEFAULT_SOURCES);
+  const [sources, setSources] = useState<ScheduleSources>(() => dayExportSources(initialSources));
   const [includeNotes, setIncludeNotes] = useState(false);
   const [level, setLevel] = useState<PrivacyLevel>('full');
   const [format, setFormat] = useState<'text' | 'markdown'>('text');
@@ -122,6 +125,9 @@ export function ScheduleExport({ initialPreset }: { initialPreset?: SchedulePres
         <label className="flex items-center gap-1"><input type="checkbox" checked={sources.interruptions} onChange={() => toggle('interruptions')} />Interruptions</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={includeNotes} onChange={(e) => { setIncludeNotes(e.target.checked); setDraft(null); }} />Descriptions (long ones shortened; yellow excerpt)</label>
       </div>
+      {initialSources && (
+        <p className="text-xs text-gray-500">Source filters carried over from Calendar — adjust them above if needed.</p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-medium">Transparency for this recipient:</span>

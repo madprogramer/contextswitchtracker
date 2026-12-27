@@ -7,6 +7,7 @@ import type { PrivacyLevel } from '@/lib/utils/schedule';
 
 export type CalendarShare = Database['public']['Tables']['calendar_shares']['Row'];
 type SharePatch = Partial<Pick<CalendarShare, 'name' | 'enabled' | 'level' | 'include_events' | 'include_tasks' | 'include_interruptions' | 'include_exif'>>;
+type ShareIncludes = Pick<CalendarShare, 'include_tasks' | 'include_events' | 'include_interruptions'>;
 
 function randomToken() {
   const bytes = new Uint8Array(24);
@@ -42,12 +43,18 @@ export function useCalendarShares() {
     setShares((prev) => prev.map((s) => (s.id === row.id ? row : s)));
   }
 
-  async function createShare(name: string, level: PrivacyLevel) {
+  async function createShare(name: string, level: PrivacyLevel, includes?: ShareIncludes) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user || !name.trim()) return null;
     const { data, error: err } = await supabase
       .from('calendar_shares')
-      .insert({ user_id: userData.user.id, name: name.trim(), level, time_zone: browserTimeZone() })
+      .insert({
+        user_id: userData.user.id,
+        name: name.trim(),
+        level,
+        time_zone: browserTimeZone(),
+        ...(includes ?? {}),
+      })
       .select()
       .single();
     if (err) { setError(err.message); return null; }

@@ -11,6 +11,7 @@ import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
 import { useSharingSettings } from '../hooks/useSharingSettings';
 import { rangeLabel, scheduleBounds } from '../rangePresets';
+import { dayExportSources, type ExportDaySources } from '../todayExport';
 
 function shareUrl(token: string) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -153,7 +154,7 @@ function ShareRow({ share, onUpdate, onRotate, onDelete }: {
 }
 
 /** Share links: one per person/calendar, each capped at a transparency level. */
-export function ShareLinks() {
+export function ShareLinks({ initialSources }: { initialSources?: Partial<ExportDaySources> } = {}) {
   const { shares, loading, error, createShare, updateShare, rotateShare, deleteShare } = useCalendarShares();
   const [name, setName] = useState('');
   const [level, setLevel] = useState<PrivacyLevel>('busy');
@@ -163,7 +164,12 @@ export function ShareLinks() {
     e.preventDefault();
     if (!name.trim() || creating) return;
     setCreating(true);
-    await createShare(name, level);
+    const sources = dayExportSources(initialSources);
+    await createShare(name, level, {
+      include_tasks: sources.tasks,
+      include_events: sources.events,
+      include_interruptions: sources.interruptions,
+    });
     setName('');
     setLevel('busy');
     setCreating(false);
@@ -175,7 +181,8 @@ export function ShareLinks() {
         <h2 className="font-medium">Share links (for other people)</h2>
         <p className="text-xs text-gray-500">
           One link per person or calendar you share with. Each item is shown at the <strong>least transparent</strong> of:
-          the link&apos;s light × the day&apos;s light × the task&apos;s light.
+          the link&apos;s light × the day&apos;s light × the task&apos;s light. New links start with the Calendar source
+          filters you came from; adjust Tasks / Events / Interruptions on each link below.
         </p>
         <ul className="mt-1 flex flex-wrap gap-x-4 text-xs text-gray-600">
           {PRIVACY_LEVELS.map((l) => (

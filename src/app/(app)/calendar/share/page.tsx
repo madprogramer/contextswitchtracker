@@ -1,13 +1,15 @@
 import { CalendarHubView } from '@/features/calendar/components/CalendarHubView';
 import type { SchedulePreset } from '@/features/calendar/rangePresets';
+import { exportDaySourcesFromQuery } from '@/features/calendar/todayExport';
 
 export default async function CalendarSharePage({
   searchParams,
 }: {
-  searchParams: Promise<{ preset?: string | string[] }>;
+  searchParams: Promise<{ preset?: string | string[]; sources?: string | string[] }>;
 }) {
-  const { preset } = await searchParams;
+  const { preset, sources } = await searchParams;
   const initialExportPreset: SchedulePreset | undefined =
     preset === 'today' || preset === 'tomorrow' ? preset : undefined;
-  return <CalendarHubView initialExportPreset={initialExportPreset} />;
+  const initialExportSources = exportDaySourcesFromQuery(sources);
+  return <CalendarHubView initialExportPreset={initialExportPreset} initialExportSources={initialExportSources} />;
 }

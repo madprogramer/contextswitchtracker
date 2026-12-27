@@ -6,8 +6,11 @@ import {
   SHARE_TOMORROW_HREF,
   TODAY_EXPORT_SOURCES,
   TOMORROW_EXPORT_SOURCES,
+  calendarShareHref,
   dayExportSources,
+  exportDaySourcesFromQuery,
   exportDaySourcesLabel,
+  exportDaySourcesQuery,
   exportDayKey,
   exportDayShareHref,
   todayExportBounds,
@@ -128,6 +131,22 @@ assert.equal(SHARE_TODAY_HREF, '/calendar/share?preset=today#export');
 assert.equal(SHARE_TOMORROW_HREF, '/calendar/share?preset=tomorrow#export');
 assert.equal(exportDayShareHref('today'), '/calendar/share?preset=today#export');
 assert.equal(exportDayShareHref('tomorrow'), '/calendar/share?preset=tomorrow#export');
+assert.equal(exportDayShareHref('today', tasksOnly), '/calendar/share?preset=today&sources=tasks#export');
+assert.equal(calendarShareHref(tasksOnly), '/calendar/share?sources=tasks');
+assert.equal(calendarShareHref(), '/calendar/share');
+assert.equal(exportDaySourcesQuery(tasksOnly), 'tasks');
+assert.equal(exportDaySourcesQuery(dayExportSources()), 'tasks,events');
+assert.equal(exportDaySourcesFromQuery('tasks')?.events, false);
+assert.equal(exportDaySourcesFromQuery('tasks')?.tasks, true);
+assert.deepEqual(exportDaySourcesFromQuery('tasks'), tasksOnly);
+assert.deepEqual(exportDaySourcesFromQuery(['events,tasks,interruptions']), dayExportSources({ interruptions: true }));
+assert.equal(exportDaySourcesFromQuery(undefined), undefined);
+assert.equal(exportDaySourcesFromQuery('bogus'), undefined);
+assert.equal(exportDaySourcesQuery(dayExportSources({ tasks: false, events: false })), 'none');
+assert.deepEqual(
+  exportDaySourcesFromQuery('none'),
+  dayExportSources({ tasks: false, events: false, interruptions: false, unscheduledTasks: false }),
+);
 assert.equal(EXPORT_TODAY_GUIDE_HREF, '/guide#export-today');
 assert.ok(todayExportTimeZone().length > 0);
 

@@ -105,7 +105,7 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
       day: todayDay,
       filename: todayFilename,
       title: todayTitle,
-      shareHref: exportDayShareHref('today'),
+      shareHref: exportDayShareHref('today', effectiveSources),
       items: todayItems,
       rawCount: todaySchedule.items.length,
       loading: todaySchedule.loading,
@@ -116,7 +116,7 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
       day: tomorrowDay,
       filename: tomorrowFilename,
       title: tomorrowTitle,
-      shareHref: exportDayShareHref('tomorrow'),
+      shareHref: exportDayShareHref('tomorrow', effectiveSources),
       items: tomorrowItems,
       rawCount: tomorrowSchedule.items.length,
       loading: tomorrowSchedule.loading,
@@ -330,6 +330,9 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
           </span>
         );
       })}
+      {sourceLabel !== 'events and tasks' && (
+        <span className="text-xs text-gray-500">Sources: {sourceLabel}</span>
+      )}
       {notice && (
         <span className="text-xs text-gray-600" role="status">
           {notice}

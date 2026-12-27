@@ -49,11 +49,45 @@ export function exportDaySourcesLabel(sources: ExportDaySources): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
+export const EXPORT_DAY_SOURCE_KEYS = ['tasks', 'events', 'interruptions', 'unscheduledTasks'] as const;
+
+/** Compact URL value for source filters (e.g. "tasks" or "events,tasks"); "none" when all off. */
+export function exportDaySourcesQuery(sources: ExportDaySources): string {
+  const enabled = EXPORT_DAY_SOURCE_KEYS.filter((key) => sources[key]);
+  return enabled.length > 0 ? enabled.join(',') : 'none';
+}
+
+/** Parse a `sources` query param; undefined when absent or unusable so callers keep defaults. */
+export function exportDaySourcesFromQuery(value: string | string[] | null | undefined): ExportDaySources | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) return undefined;
+  const none = { tasks: false, events: false, interruptions: false, unscheduledTasks: false };
+  if (raw === 'none') return dayExportSources(none);
+  const result = dayExportSources(none);
+  let matched = false;
+  for (const token of raw.split(',')) {
+    const key = token.trim();
+    if ((EXPORT_DAY_SOURCE_KEYS as readonly string[]).includes(key)) {
+      result[key as (typeof EXPORT_DAY_SOURCE_KEYS)[number]] = true;
+      matched = true;
+    }
+  }
+  return matched ? result : undefined;
+}
+
 export const EXPORT_TODAY_GUIDE_HREF = '/guide#export-today';
 
-/** Share / export page link that preselects the matching Send a schedule range. */
-export function exportDayShareHref(kind: ExportDay): string {
-  return `/calendar/share?preset=${kind}#export`;
+/** Calendar hub link carrying the active Calendar source filters (for Share / export). */
+export function calendarShareHref(sources?: ExportDaySources): string {
+  return sources
+    ? `/calendar/share?sources=${encodeURIComponent(exportDaySourcesQuery(sources))}`
+    : '/calendar/share';
+}
+
+/** Share / export page link that preselects the matching Send a schedule range and sources. */
+export function exportDayShareHref(kind: ExportDay, sources?: ExportDaySources): string {
+  const sourceQuery = sources ? `&sources=${encodeURIComponent(exportDaySourcesQuery(sources))}` : '';
+  return `/calendar/share?preset=${kind}${sourceQuery}#export`;
 }
 
 export const SHARE_TODAY_HREF = exportDayShareHref('today');

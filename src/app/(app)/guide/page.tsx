@@ -265,8 +265,9 @@ export default function GuidePage() {
             items into shortened-title/excerpt items; each ▾ menu shows that day&apos;s day light). Today and tomorrow
             are independent: a red light on today does not redact tomorrow. On Calendar the shortcuts follow the active
             Tasks / Events / Interruptions checkboxes — uncheck Events and External calendars for a tasks-only export;
-            each ▾ menu shows the active sources. Other pages default to events + tasks, and external calendars are
-            never exported. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source
+            each ▾ menu shows the active sources, and Calendar&apos;s Share / export and Share links carry those
+            checkboxes into Send a schedule and new share links. Other pages default to events + tasks, and external
+            calendars are never exported. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source
             links and attachments. If that day&apos;s light or your sharing preferences cannot be loaded, that
             day&apos;s export is blocked rather than leaking detail.
           </p>
@@ -302,8 +303,9 @@ export default function GuidePage() {
             </li>
             <li>
               The <strong>Send a schedule</strong> range is preset to <strong>Today</strong> or{' '}
-              <strong>Tomorrow</strong>. Pick the recipient&apos;s transparency (green = prefixed title + notes, yellow
-              = shortened title + description excerpt, red = <code>Busy</code> blocks).
+              <strong>Tomorrow</strong>, and Calendar&apos;s source filters carry over. Pick the recipient&apos;s
+              transparency (green = prefixed title + notes, yellow = shortened title + description excerpt, red ={' '}
+              <code>Busy</code> blocks).
             </li>
             <li>
               Day lights and per-task lights still apply — the least transparent one wins. Descriptions are left out
@@ -372,9 +374,10 @@ export default function GuidePage() {
         <section className="space-y-2">
           <h3 className="font-medium">What&apos;s included in a day export?</h3>
           <p className="text-xs text-gray-500">
-            On Calendar, the one-click exports follow the active Tasks / Events / Interruptions visibility checkboxes
-            (uncheck Events and External calendars for tasks only; the ▾ menu shows the active sources). Other pages
-            include events + tasks, and external calendars are never part of .ics or text exports.
+            On Calendar, the one-click exports and their Share / export links follow the active Tasks / Events /
+            Interruptions visibility checkboxes (uncheck Events and External calendars for tasks only; the ▾ menu
+            shows the active sources). Sources carry over to Send a schedule and new share links. Other pages include
+            events + tasks, and external calendars are never part of .ics or text exports.
           </p>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>
