@@ -1,3 +1,12 @@
+2026-12-27 11:35 CET
+
+Ahmet: "Getting CI/CD fails on GitHub, please investigate @pasted-image-1.png"
+
+[DeepSeek V4.1 Flash 1214 Free]: Fixed the GitHub Actions `lint-build` failure (`src/app/layout.tsx#L20 Cannot find name 'LayoutProps'`).
+- **Root cause:** Next.js 16 generates global route-aware types (`LayoutProps`, `PageProps`, `RouteContext`) plus `next-env.d.ts` into `.next/types` during `next dev`, `next build` or `next typegen` (see `node_modules/next/dist/docs/01-app/03-api-reference/06-cli/next.md`). Local shells already had `.next` from earlier dev/build runs, so `tsc --noEmit` passed. CI checks out a fresh repo (`.next` and `next-env.d.ts` are gitignored), runs `npm run lint`, then `npm run typecheck` → `tsc --noEmit` with no generated types, and fails before Build.
+- **Fix:** `package.json` `"typecheck"` is now `"next typegen && tsc --noEmit"` (the documented Next 16 CI pattern). No app code changes needed; `LayoutProps<"/">` stays route-aware.
+- **Verified:** Removed `.next`/`next-env.d.ts` locally and reproduced the exact `TS2304`; with the new script `typecheck` generates types then passes. Then simulated CI in an isolated temp copy with no `.env.local`, `npm ci`, placeholder `NEXT_PUBLIC_SUPABASE_*` env vars, and ran `npm run lint && npm run typecheck && npm run build` — all passed. The Node 20 action deprecation warning on `actions/checkout@v4`/`actions/setup-node@v4` is non-blocking (stays as-is for now).
+
 2026-12-27 10:04 CET
 
 Ahmet: "Still failing to expoert from calendar page"
