@@ -1,3 +1,14 @@
+2026-12-28 10:06 CET
+
+Ahmet: "Error on Export: No valid events were found to add to your calendar" (attached `cst-today-2026-12-28.ics`, containing only `VTODO` components for today's tasks)
+
+[DeepSeek V4.1 Flash 1214 Free]: Made tasks-only `.ics` exports importable into calendar-only apps.
+- **Root cause:** Calendar was filtered to tasks only, so the one-click export correctly emitted only `VTODO` components (no `VEVENT`). Google Calendar / Apple Calendar / Outlook ignore `VTODO` and reject a file with no valid `VEVENT`, showing "No valid events were found to add to your calendar". The tasks were all present in the file, but calendar apps couldn't display them.
+- **Fix (`src/lib/utils/schedule.ts`):** `scheduleToICS` now emits each scheduled task as its `VTODO` **plus** a calendar-compatible `VEVENT` mirror with a distinct stable `-event` UID (`taskEventUid`). Calendar-only apps import the event; task apps (Reminders/Nextcloud Tasks/Thunderbird) still get the `VTODO`. The mirror uses the task's local date/start/due: date-only tasks become all-day events on their local date (`DTSTART;VALUE=DATE` + next-day `DTEND`), same-day timed start→due spans that range, otherwise a 30-minute block at start/due. Undated tasks stay `VTODO`-only; `CLASS`/`TRANSP`/attachments/source-event follow redaction (red tasks get `CLASS:PRIVATE` + `TRANSP:OPAQUE`, no description).
+- **iCal helper (`src/lib/utils/ical.ts`):** `buildVEvent` accepts `timeZone` and computes all-day dates in the owner's zone with correct next-day rollover instead of runtime-local dates.
+- **Tests:** `todayExport.test.ts` now asserts tasks-only `.ics` has one `VTODO` + one `VEVENT` mirror (distinct UIDs), date-only due becomes `DTSTART;VALUE=DATE:20261228` / `DTEND;VALUE=DATE:20261229`, and undated tasks remain `VTODO`-only. Passes under `TZ=Europe/Copenhagen` and `TZ=America/New_York`; execution/lifecycle/goal-order helper tests pass; `typecheck`, `lint`, `build` clean. No schema changes. README, ARCHITECTURE, USER_GUIDES and `/guide#export-today` troubleshooting updated (old VTODO-only files must be re-exported).
+- **Note for existing file:** `/Users/ahmet/Desktop/cst-today-2026-12-28.ics` is an old VTODO-only export; re-export after deployment to get the VEVENT mirrors.
+
 2026-12-27 11:35 CET
 
 Ahmet: "Getting CI/CD fails on GitHub, please investigate @pasted-image-1.png"

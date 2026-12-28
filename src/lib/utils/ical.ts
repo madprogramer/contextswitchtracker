@@ -145,6 +145,8 @@ export type VEventInput = {
   start: string | Date;
   end?: string | Date | null;
   allDay?: boolean;
+  /** Owner's IANA zone for date-only (`allDay`) events; without it runtime-local dates are used. */
+  timeZone?: string | null;
   url?: string | null;
   categories?: string[];
   /** Stable DTSTAMP (e.g. row updated_at) keeps feed output identical between polls. */
@@ -153,6 +155,12 @@ export type VEventInput = {
   /** Extra already-formatted properties (e.g. `CLASS:PRIVATE`). */
   extra?: string[];
 };
+
+function addCalendarDay(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
+}
 
 export function buildVEvent(event: VEventInput): string[] {
   const start = new Date(event.start);
@@ -165,10 +173,12 @@ export function buildVEvent(event: VEventInput): string[] {
     `DTSTAMP:${formatUTC(event.dtstamp ? new Date(event.dtstamp) : new Date())}`,
   ];
   if (event.allDay) {
-    const endDate = new Date(start);
-    endDate.setDate(endDate.getDate() + 1);
-    lines.push(`DTSTART;VALUE=DATE:${formatDateOnly(start)}`);
-    lines.push(`DTEND;VALUE=DATE:${formatDateOnly(endDate)}`);
+    const startDate = event.timeZone
+      ? localDateIn(start, event.timeZone)
+      : `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+    const endDate = addCalendarDay(startDate);
+    lines.push(`DTSTART;VALUE=DATE:${startDate.replace(/-/g, '')}`);
+    lines.push(`DTEND;VALUE=DATE:${endDate.replace(/-/g, '')}`);
   } else {
     lines.push(`DTSTART:${formatUTC(start)}`);
     lines.push(`DTEND:${formatUTC(end)}`);

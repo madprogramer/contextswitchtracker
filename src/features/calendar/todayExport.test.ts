@@ -192,7 +192,45 @@ const tasksOnlyIcs = scheduleToICS([sample[1]], {
   timeZone: todayExportTimeZone(),
 });
 assert.match(tasksOnlyIcs, /BEGIN:VTODO/);
-assert.doesNotMatch(tasksOnlyIcs, /BEGIN:VEVENT/);
+// Calendar-only clients (Google/Apple/Outlook) reject VTODO-only exports with
+// "No valid events were found", so every scheduled task also gets a VEVENT mirror.
+assert.match(tasksOnlyIcs, /BEGIN:VEVENT/);
+assert.match(tasksOnlyIcs, /UID:cst-task-t1@contextswitchtracker/);
+assert.match(tasksOnlyIcs, /UID:cst-task-t1-event@contextswitchtracker/);
+assert.match(tasksOnlyIcs, /SUMMARY:Send report/);
+assert.match(tasksOnlyIcs, /DESCRIPTION:Attach numbers/);
+assert.equal((tasksOnlyIcs.match(/BEGIN:VEVENT/g) ?? []).length, 1);
+assert.equal((tasksOnlyIcs.match(/BEGIN:VTODO/g) ?? []).length, 1);
+
+// Date-only task (due 23:59 owner zone) becomes an all-day VEVENT on its due date.
+const allDayTask: ScheduleTask = {
+  kind: 'task',
+  id: 'all-day-task',
+  uid: 'cst-task-all-day-task@contextswitchtracker',
+  title: 'Date-only task',
+  notes: null,
+  dtstart: null,
+  due: '2026-12-28T22:59:00.000Z', // 23:59 in Europe/Copenhagen (CET)
+  dueAllDay: true,
+  priority: null,
+  status: 'NEEDS-ACTION',
+  percentComplete: null,
+  completedAt: null,
+  sequence: 0,
+};
+const allDayIcs = scheduleToICS([allDayTask], { name: 'Date-only', includeNotes: true, timeZone: 'Europe/Copenhagen' });
+assert.match(allDayIcs, /BEGIN:VTODO/);
+assert.match(allDayIcs, /DUE;VALUE=DATE:20261228/);
+assert.match(allDayIcs, /BEGIN:VEVENT/);
+assert.match(allDayIcs, /DTSTART;VALUE=DATE:20261228/);
+assert.match(allDayIcs, /DTEND;VALUE=DATE:20261229/);
+assert.doesNotMatch(allDayIcs, /DTSTART:\d{8}T/);
+
+// Undated open tasks stay VTODO-only: there is no calendar slot to place them.
+const undatedTask: ScheduleTask = { ...allDayTask, id: 'undated', uid: 'cst-task-undated@contextswitchtracker', due: null, dueAllDay: false };
+const undatedIcs = scheduleToICS([undatedTask], { name: 'Undated', includeNotes: true, timeZone: 'Europe/Copenhagen' });
+assert.match(undatedIcs, /BEGIN:VTODO/);
+assert.doesNotMatch(undatedIcs, /BEGIN:VEVENT/);
 
 const text = scheduleToText(sample, {
   format: 'text',

@@ -516,13 +516,68 @@ function attachmentLines(attachments: ScheduleAttachment[] | undefined): string[
   return lines;
 }
 
+/** A separate UID per component type: the VTODO and its calendar VEVENT mirror are distinct components. */
+export function taskEventUid(taskUid: string): string {
+  const at = taskUid.lastIndexOf('@');
+  return at === -1 ? `${taskUid}-event` : `${taskUid.slice(0, at)}-event${taskUid.slice(at)}`;
+}
+
+/**
+ * Calendar-app-compatible VEVENT mirror of a scheduled task. Google/Apple/Outlook
+ * Calendar ignore VTODO and reject a file with no VEVENT; emitting both keeps task
+ * apps (Reminders/Nextcloud Tasks/Thunderbird) working and lets calendar apps import
+ * tasks too. Undated tasks have no calendar placement and stay VTODO-only.
+ */
+function taskCalendarEvent(task: ScheduleTask, opts: ScheduleICSOptions): ReturnType<typeof buildVEvent> | null {
+  const useStart = !!task.dtstart;
+  const rawStart = task.dtstart ?? task.due;
+  if (!rawStart) return null;
+  const start = new Date(rawStart);
+  if (Number.isNaN(start.getTime())) return null;
+  const zone = opts.timeZone || null;
+  const timeZone = zone || 'UTC';
+  const local = zonedParts(start.getTime(), timeZone);
+  const conventionalAllDay = useStart ? local.h === 0 && local.mi === 0 : local.h === 23 && local.mi === 59;
+  const explicitAllDay = useStart ? task.dtstartAllDay : task.dueAllDay;
+  // VALUE=DATE needs the owner's zone; without one, keep the UTC date-time.
+  const allDay = !!zone && (explicitAllDay ?? conventionalAllDay);
+
+  let end: string | null = null;
+  if (!allDay && useStart && task.due) {
+    const due = new Date(task.due);
+    const dueMs = due.getTime();
+    if (Number.isFinite(dueMs) && dueMs > start.getTime() && localDateIn(due, timeZone) === localDateIn(start, timeZone)) {
+      end = due.toISOString();
+    }
+  }
+
+  const extra = [...classFor(task.level)];
+  if (task.level === 'busy') extra.push('TRANSP:OPAQUE');
+  extra.push(...attachmentLines(task.attachments));
+  if (task.sourceEventId) extra.push(`X-CST-SOURCE-EVENT:${escapeText(task.sourceEventId)}`);
+
+  return buildVEvent({
+    uid: taskEventUid(task.uid),
+    title: task.title,
+    description: opts.includeNotes === false ? null : task.notes,
+    start: start.toISOString(),
+    end,
+    allDay,
+    timeZone: zone,
+    defaultDurationMinutes: EVENT_DEFAULT_MINUTES,
+    dtstamp: task.updatedAt,
+    extra: extra.length > 0 ? extra : undefined,
+  });
+}
+
 export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = {}): string {
   const includeNotes = opts.includeNotes ?? true;
-  const components = items.map((item) => {
+  const components: string[][] = [];
+  for (const item of items) {
     if (item.kind === 'task') {
       const extra = [...classFor(item.level), ...attachmentLines(item.attachments)];
       if (item.sourceEventId) extra.push(`X-CST-SOURCE-EVENT:${escapeText(item.sourceEventId)}`);
-      return buildVTodo({
+      components.push(buildVTodo({
         uid: item.uid,
         title: item.title,
         notes: includeNotes ? item.notes : null,
@@ -538,12 +593,15 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
         dueAllDay: item.dueAllDay,
         dtstartAllDay: item.dtstartAllDay,
         timeZone: opts.timeZone,
-      });
+      }));
+      const calendarEvent = taskCalendarEvent(item, opts);
+      if (calendarEvent) components.push(calendarEvent);
+      continue;
     }
     const interruption = item.kind === 'interruption';
     const extra = item.level === 'busy' ? [...classFor('busy'), 'TRANSP:OPAQUE'] : [...classFor(item.level)];
     extra.push(...attachmentLines(item.attachments));
-    return buildVEvent({
+    components.push(buildVEvent({
       uid: item.uid ?? `cst-${item.kind}-${item.id}@contextswitchtracker`,
       title: displayTitle(item),
       description: includeNotes ? item.notes : null,
@@ -552,8 +610,8 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
       defaultDurationMinutes: interruption ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES,
       dtstamp: item.updatedAt,
       extra,
-    });
-  });
+    }));
+  }
   return buildCalendar(components, opts);
 }
 

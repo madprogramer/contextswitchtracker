@@ -89,7 +89,7 @@ Use this when you want today's or tomorrow's schedule in a calendar app, an emai
    - red = `Busy` blocks only (close events merge into one `Busy` block).
 2. Every export prefixes titles with your **Sharing identity** name (for example `Ahmet: Morning review` or `Ahmet: Busy`).
 3. Click **Export today (.ics)** or **Export tomorrow (.ics)**. Your browser downloads `cst-today-YYYY-MM-DD.ics` or `cst-tomorrow-YYYY-MM-DD.ics`.
-4. Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar invite. Events are included as `VEVENT` blocks and tasks as `VTODO` to-dos.
+4. Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar invite. Events are included as `VEVENT` blocks and tasks as `VTODO` to-dos plus a `VEVENT` mirror so calendar apps that ignore `VTODO` still show them (a tasks-only export imports fine).
 
 What's included follows the page: on **Calendar** the one-click exports use the active **Tasks / Events / Interruptions** checkboxes (uncheck Events and External calendars for tasks only; the `▾` menu shows the active sources); elsewhere they default to events + tasks. Calendar's **Share / export** button and the menu's **Share** links carry those checkboxes to Send a schedule and new share links. External calendars are never in `.ics`/text exports.
 
@@ -139,4 +139,4 @@ For a link people can subscribe to, use **Share links** on the same page (redact
 - **Wrong day or time:** day boundaries use your browser's current time zone. The owner time-zone setting is planned in GitHub issue #25; for now check your device clock/time zone.
 - **Download doesn't start:** allow downloads for this site, or use **Copy today as text** / **Copy tomorrow as text** from that day's ▾ menu instead.
 - **Export is greyed out with a traffic-light error:** that day's light or sharing preferences couldn't be loaded, so export is blocked to avoid showing more than allowed. Reload the page; if it persists, check the privacy and sharing-preferences migrations (`supabase db push`).
-- **Calendar app ignores the file:** make sure you import the downloaded `.ics` file rather than opening it in a text editor; tasks appear as to-dos in apps that support `VTODO` (Apple Reminders, Nextcloud Tasks, Thunderbird, etc.).
+- **Calendar app says "No valid events were found":** fixed for new exports — scheduled tasks now include a `VEVENT` mirror alongside their `VTODO`, so Google Calendar, Apple Calendar and Outlook can import tasks-only files. Re-download the `.ics` (old VTODO-only files are rejected by calendar-only apps) and import it again. Task apps that support `VTODO` (Apple Reminders, Nextcloud Tasks, Thunderbird, etc.) still see the to-dos.

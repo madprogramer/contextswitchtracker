@@ -256,7 +256,9 @@ export default function GuidePage() {
             </li>
             <li>
               Open the file in Apple Calendar / Google Calendar / Outlook, or attach it to an email or calendar
-              invite. Events are included as <code>VEVENT</code> blocks and tasks as <code>VTODO</code> to-dos.
+              invite. Events are included as <code>VEVENT</code> blocks and tasks as <code>VTODO</code> to-dos plus a{' '}
+              <code>VEVENT</code> mirror so calendar-only apps show them (tasks-only exports import fine; date-only
+              tasks become all-day events).
             </li>
           </ol>
           <p className="text-xs text-gray-500">
@@ -424,9 +426,11 @@ export default function GuidePage() {
               page; if it persists, check the privacy and sharing-preferences migrations (<code>supabase db push</code>).
             </li>
             <li>
-              <strong>Calendar app ignores the file:</strong> make sure you import the downloaded{' '}
-              <code>.ics</code> file rather than opening it in a text editor; tasks appear as to-dos in apps that
-              support <code>VTODO</code> (Apple Reminders, Nextcloud Tasks, Thunderbird, etc.).
+              <strong>Calendar app says &quot;No valid events were found&quot;:</strong> re-download the{' '}
+              <code>.ics</code> file — new exports include a <code>VEVENT</code> mirror for every scheduled task
+              alongside its <code>VTODO</code>, so tasks-only exports import into Google Calendar, Apple Calendar and
+              Outlook. Old VTODO-only files are rejected by calendar-only apps. Task apps that support{' '}
+              <code>VTODO</code> (Apple Reminders, Nextcloud Tasks, Thunderbird, etc.) still see the to-dos.
             </li>
           </ul>
         </section>
