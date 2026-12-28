@@ -2,6 +2,9 @@ import { toLocalDateString } from '@/lib/utils/date';
 import {
   eventEnd,
   isOpenTask,
+  type EventKind,
+  type EventRecurrence,
+  type ScheduleEvent,
   type ScheduleItem,
   type ScheduleTask,
 } from '@/lib/utils/schedule';
@@ -34,6 +37,11 @@ export type CalItem = {
   label?: string;
   done?: boolean;
   task?: ScheduleTask;
+  /** Underlying calendar entry (appointments/key dates/log events), when kind is `event`. */
+  event?: ScheduleEvent;
+  eventKind?: EventKind;
+  location?: string | null;
+  recurrence?: EventRecurrence | null;
   source?: string;
   /** Titles of external events this open, timed task overlaps (scheduling conflict). */
   conflicts?: string[];
@@ -73,6 +81,38 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
       continue;
     }
     const start = new Date(item.start);
+    const eventKind = item.eventKind ?? 'log';
+    if (item.allDay) {
+      const startDay = toLocalDateString(start);
+      const endDay = item.end ? toLocalDateString(new Date(item.end)) : startDay;
+      const lastDay = endDay >= startDay ? endDay : startDay;
+      const multiDay = lastDay > startDay;
+      let day = startDay;
+      let guard = 0;
+      while (day <= lastDay && guard < 400) {
+        const [y, m, d] = day.split('-').map(Number);
+        const dayStart = new Date(y, m - 1, d, 0, 0, 0, 0);
+        const dayEnd = new Date(y, m - 1, d, 23, 59, 59, 999);
+        out.push({
+          key: multiDay ? `${item.kind}-${item.id}-${day}` : `${item.kind}-${item.id}`,
+          kind: item.kind,
+          title: item.title,
+          day,
+          start: dayStart,
+          end: dayEnd,
+          allDay: true,
+          event: item,
+          eventKind,
+          location: item.location ?? null,
+          recurrence: item.recurrence ?? item.seriesRecurrence ?? null,
+        });
+        if (!multiDay) break;
+        const next = new Date(y, m - 1, d + 1);
+        day = toLocalDateString(next);
+        guard++;
+      }
+      continue;
+    }
     out.push({
       key: `${item.kind}-${item.id}`,
       kind: item.kind,
@@ -81,6 +121,10 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
       start,
       end: eventEnd(item),
       allDay: false,
+      event: item,
+      eventKind,
+      location: item.location ?? null,
+      recurrence: item.recurrence ?? item.seriesRecurrence ?? null,
     });
   }
   for (const ev of externals) {

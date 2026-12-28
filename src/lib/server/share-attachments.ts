@@ -10,6 +10,7 @@ import {
   leastTransparent,
   taskFromRow,
   type PrivacyLevel,
+  type ScheduleEvent,
   type ScheduleItem,
 } from '@/lib/utils/schedule';
 
@@ -45,7 +46,7 @@ export async function attachShareAttachmentLinks(
   if (eligible.length === 0) return { items: params.items, error: null };
 
   const taskIds = [...new Set(eligible.filter((item) => item.kind === 'task').map((item) => item.id))];
-  const eventIds = [...new Set(eligible.filter((item) => item.kind === 'event').map((item) => item.id))];
+  const eventIds = [...new Set(eligible.filter((item): item is ScheduleEvent => item.kind === 'event').map((item) => item.seriesId ?? item.id))];
   const columns = 'id,task_id,event_id,goal_id,file_name,mime_type,size_bytes,created_at';
   const rows: ShareAttachmentColumns[] = [];
 
@@ -82,7 +83,8 @@ export async function attachShareAttachmentLinks(
 
   const items = params.items.map((item) => {
     if (item.level !== 'full' || (item.kind !== 'task' && item.kind !== 'event')) return item;
-    const list = byEntity.get(`${item.kind}:${item.id}`);
+    const entityId = item.kind === 'event' ? item.seriesId ?? item.id : item.id;
+    const list = byEntity.get(`${item.kind}:${entityId}`);
     if (!list || list.length === 0) return item;
     return {
       ...item,
@@ -158,7 +160,7 @@ export async function checkShareAttachmentAccess(
       const event = eventFromRow(data as unknown as Record<string, unknown>, 'event');
       const day = dayOf(event, timeZone);
       const dayLevel = await loadDayLevel(admin, share.user_id, day);
-      const level = leastTransparent(share.level, dayLevel);
+      const level = leastTransparent(share.level, dayLevel, event.privacy);
       if (level !== 'full') return { ok: false, reason: 'event is not fully transparent' };
       return { ok: true, stripExif };
     }

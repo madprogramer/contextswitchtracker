@@ -143,10 +143,14 @@ export type VEventInput = {
   title: string;
   description?: string | null;
   start: string | Date;
+  /** Explicit end. All-day: the inclusive last calendar date (DTEND gets +1 day). */
   end?: string | Date | null;
   allDay?: boolean;
   /** Owner's IANA zone for date-only (`allDay`) events; without it runtime-local dates are used. */
   timeZone?: string | null;
+  location?: string | null;
+  /** Simple recurrence token (`daily`/`weekly`/`monthly`/`yearly`) or a raw RRULE value. */
+  recurrence?: string | null;
   url?: string | null;
   categories?: string[];
   /** Stable DTSTAMP (e.g. row updated_at) keeps feed output identical between polls. */
@@ -162,10 +166,34 @@ function addCalendarDay(date: string): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
+function dateOnlyIn(value: Date, timeZone?: string | null): string {
+  return timeZone
+    ? localDateIn(value, timeZone)
+    : `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
+const RECURRENCE_RRULE: Record<string, string> = {
+  DAILY: 'FREQ=DAILY',
+  WEEKLY: 'FREQ=WEEKLY',
+  MONTHLY: 'FREQ=MONTHLY',
+  YEARLY: 'FREQ=YEARLY',
+};
+
+function recurrenceRule(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  const upper = value.toUpperCase();
+  if (upper.startsWith('RRULE:')) return value.slice(6);
+  if (upper.startsWith('FREQ=')) return value;
+  return RECURRENCE_RRULE[upper] ?? null;
+}
+
 export function buildVEvent(event: VEventInput): string[] {
   const start = new Date(event.start);
-  const end = event.end
-    ? new Date(event.end)
+  const explicitEnd = event.end ? new Date(event.end) : null;
+  const hasEnd = !!explicitEnd && Number.isFinite(explicitEnd.getTime());
+  const end = hasEnd
+    ? (explicitEnd as Date)
     : new Date(start.getTime() + (event.defaultDurationMinutes ?? 30) * 60 * 1000);
   const lines = [
     'BEGIN:VEVENT',
@@ -173,18 +201,26 @@ export function buildVEvent(event: VEventInput): string[] {
     `DTSTAMP:${formatUTC(event.dtstamp ? new Date(event.dtstamp) : new Date())}`,
   ];
   if (event.allDay) {
-    const startDate = event.timeZone
-      ? localDateIn(start, event.timeZone)
-      : `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
-    const endDate = addCalendarDay(startDate);
+    const startDate = dateOnlyIn(start, event.timeZone);
+    let endDate = startDate;
+    if (hasEnd) {
+      const candidate = dateOnlyIn(end, event.timeZone);
+      if (candidate >= startDate) endDate = candidate;
+    }
+    const exclusiveEnd = addCalendarDay(endDate);
     lines.push(`DTSTART;VALUE=DATE:${startDate.replace(/-/g, '')}`);
-    lines.push(`DTEND;VALUE=DATE:${endDate.replace(/-/g, '')}`);
+    lines.push(`DTEND;VALUE=DATE:${exclusiveEnd.replace(/-/g, '')}`);
   } else {
     lines.push(`DTSTART:${formatUTC(start)}`);
     lines.push(`DTEND:${formatUTC(end)}`);
   }
   lines.push(`SUMMARY:${escapeText(event.title)}`);
   if (event.description) lines.push(`DESCRIPTION:${escapeText(event.description)}`);
+  if (event.location && event.location.trim()) lines.push(`LOCATION:${escapeText(event.location.trim())}`);
+  if (event.recurrence) {
+    const rule = recurrenceRule(event.recurrence);
+    if (rule) lines.push(`RRULE:${rule}`);
+  }
   if (event.url) lines.push(`URL:${escapeText(event.url)}`);
   if (event.categories && event.categories.length > 0) {
     lines.push(`CATEGORIES:${event.categories.map(escapeText).join(',')}`);

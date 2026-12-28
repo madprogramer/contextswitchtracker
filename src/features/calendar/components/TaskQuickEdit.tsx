@@ -12,12 +12,16 @@ import { fieldToStored, storedToField } from '@/features/tasks/scheduleFields';
 import { track } from '@/lib/telemetry/client';
 
 /** Small editor for a task picked in the calendar: title, start/due (with time), light, done. */
-export function TaskQuickEdit({ task, onClose, onSaved, timeTracker }: {
+export function TaskQuickEdit({ task, onClose, onSaved, onMoveToEvent, timeTracker, attachments }: {
   task: ScheduleTask;
   onClose: () => void;
   onSaved: () => void;
+  /** Move/convert this task to a calendar entry (appointment) and remove the task. */
+  onMoveToEvent?: () => void | Promise<void>;
   /** Time-tracking controls shown inside the editor (opened from Agenda or Week). */
   timeTracker?: ReactNode;
+  /** Attachment controls (moved with the task when converting to an event). */
+  attachments?: ReactNode;
 }) {
   const supabase = createClient();
   const [title, setTitle] = useState(task.title);
@@ -74,11 +78,17 @@ export function TaskQuickEdit({ task, onClose, onSaved, timeTracker }: {
         <DateTimeInput label="Due" value={due} onChange={setDue} />
       </div>
       {task.notes && <p className="text-xs text-gray-600 whitespace-pre-wrap line-clamp-4">{task.notes}</p>}
+      {attachments}
       {timeTracker}
       {error && <p className="text-xs text-red-700">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => void save()} disabled={busy || !title.trim()}>Save</Button>
         <Button type="button" variant="ghost" onClick={() => void toggleDone()} disabled={busy}>{done ? 'Reopen' : 'Mark done'}</Button>
+        {onMoveToEvent && (
+          <Button type="button" variant="ghost" onClick={() => void onMoveToEvent()} disabled={busy} title="Move this task to the Calendar as an appointment (keeps notes and attachments)">
+            Move to event
+          </Button>
+        )}
         <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
         <Link href="/tasks" className="ml-auto text-xs underline">Open Tasks</Link>
       </div>

@@ -113,6 +113,85 @@ export default function GuidePage() {
         </section>
       </article>
 
+      <article id="calendar-entries" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Add appointments, key dates and change category</h2>
+          <p className="text-sm text-gray-600">
+            Calendar holds three event categories alongside tasks: <strong>Timeline log</strong> (activity markers),
+            <strong>Appointment</strong> and <strong>Key date</strong> (renewals, deadlines). Click any task or event on{' '}
+            <Link href="/calendar" className="underline">Calendar</Link> to edit it, and move tasks or events between
+            categories from their editors.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Create an appointment or key date</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Open <Link href="/calendar" className="underline">Calendar</Link> and click{' '}
+              <strong>+ Task</strong>, <strong>+ Appointment</strong> or <strong>+ Key date</strong> in the header, or
+              a day/slot&apos;s <strong>+ new</strong> area and pick the category in the form.
+            </li>
+            <li>
+              Appointments/key dates take a title, privacy light, <strong>All day</strong> or start/end date+time
+              (an all-day end date is inclusive and spans multiple days), optional <strong>Location</strong>, repeat
+              (<strong>Daily / Weekly / Monthly / Yearly</strong>) and notes. Tasks keep the quick-add syntax.
+            </li>
+            <li>
+              Click <strong>Add</strong>. Click any event on Agenda or Week to open its editor: edit title, category,
+              privacy, all-day/dates, location, recurrence, notes, attachments, delete or move to a task. Editing or
+              deleting a recurring occurrence applies to the whole series.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Categories, privacy and exports</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              <strong>Timeline log</strong> appears on Timeline, Heatmap, Dashboard timeline and Delegations context as
+              well as Calendar. <strong>Appointment</strong> and <strong>Key date</strong> appear on Calendar, share
+              links, feeds, <code>.ics</code> and text exports — not Timeline/Heatmap.
+            </li>
+            <li>
+              Every event has its own traffic light. Shares/exports use the least transparent of link × day light(s) ×
+              event light; yellow/red strips category, location, recurrence and attachment links. A less transparent
+              day inside a multi-day span or recurring occurrence&apos;s day also caps that entry.
+            </li>
+            <li>
+              Calendar entries export with <code>VALUE=DATE</code> all-day spans (exclusive <code>DTEND</code>),
+              explicit timed ends, <code>LOCATION</code> and <code>RRULE</code>. The personal feed publishes recurring
+              masters; share links expand recurring entries inside the feed window so each occurrence is checked
+              against the day lights.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Change category / move historical tasks</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              <strong>Task → event:</strong> on <Link href="/tasks" className="underline">Tasks</Link> click{' '}
+              <strong>Move to event</strong> on any row — including <strong>Done / failed</strong> historical tasks (or
+              in a Calendar task&apos;s editor). CST creates an appointment keeping title, notes, dates (date-only
+              becomes all-day) and privacy, copies attachments, and removes the task. Undated historical tasks use{' '}
+              <code>completed_at</code>, else <code>created_at</code>, else now.
+            </li>
+            <li>
+              <strong>Event → task:</strong> in the Calendar or Timeline event editor click <strong>Move to task</strong>.
+              Schedule (including all-day/multi-day spans), notes, privacy and attachments carry over; the event is
+              removed.
+            </li>
+            <li>
+              <strong>Event category:</strong> edit an event on Calendar and change <strong>Entry category</strong>{' '}
+              between <strong>Timeline log</strong>, <strong>Appointment</strong> and <strong>Key date</strong>. Moving
+              to Timeline log adds it to Timeline/Heatmap; moving a log out removes it from Timeline while keeping it on
+              Calendar.
+            </li>
+          </ol>
+        </section>
+      </article>
+
       <article id="task-time" className="space-y-4 rounded border p-4 scroll-mt-4">
         <div>
           <h2 className="text-xl font-semibold">Track own, machine and delegated task time</h2>
@@ -271,7 +350,8 @@ export default function GuidePage() {
             checkboxes into Send a schedule and new share links. Other pages default to events + tasks, and external
             calendars are never exported. Under yellow/red, tasks also drop completion status, priority, progress, sequence, source
             links and attachments. If that day&apos;s light or your sharing preferences cannot be loaded, that
-            day&apos;s export is blocked rather than leaking detail.
+            day&apos;s export is blocked rather than leaking detail. Event editors have their own per-event light;
+            yellow/red hides event category, location, recurrence and attachments.
           </p>
         </section>
 

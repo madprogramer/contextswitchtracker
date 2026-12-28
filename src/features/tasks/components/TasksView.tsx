@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/Button';
 import { LinkPicker } from '@/components/ui/LinkPicker';
 import { Textarea } from '@/components/ui/Textarea';
@@ -21,6 +22,8 @@ import { AttachmentSection } from '@/features/attachments/components/AttachmentS
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
+import { deleteCalendarEvent, insertCalendarEvent } from '@/features/calendar/api';
+import { taskToEventDraft } from '@/lib/utils/calendarConversion';
 import { useExecutions } from '@/features/executions/hooks/useExecutions';
 import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
 import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
@@ -54,6 +57,7 @@ const PRIORITY_LABEL: Record<number, string> = {
 
 export function TasksView() {
   usePageView('page.tasks');
+  const supabase = createClient();
   const {
     tasks,
     lists,
@@ -92,6 +96,7 @@ export function TasksView() {
   // list filter / editing
   const [filterList, setFilterList] = useState('');
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [movingEventId, setMovingEventId] = useState<string | null>(null);
   const [carryBusy, setCarryBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -167,6 +172,41 @@ export function TasksView() {
       return;
     }
     await removeTask(taskId);
+  }
+
+  /** Move a task (including completed/failed historical ones) to the Calendar as an appointment. */
+  async function moveTaskToEvent(task: Task) {
+    if (movingEventId) return;
+    setMovingEventId(task.id);
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) { setMovingEventId(null); return; }
+    const { data: created, error } = await insertCalendarEvent(supabase, userData.user.id, taskToEventDraft(task));
+    if (error || !created) {
+      setAttachmentNotice([`Could not move task to calendar: ${error?.message ?? 'unknown error'}`]);
+      setMovingEventId(null);
+      return;
+    }
+    const eventId = created.id;
+    const copyErrs = await attachments.copyForEntity({ type: 'task', id: task.id }, { type: 'event', id: eventId });
+    if (copyErrs.length > 0) {
+      setAttachmentNotice(copyErrs.map((e) => `Move failed: ${e}`));
+      await attachments.removeForEntity({ type: 'event', id: eventId });
+      await deleteCalendarEvent(supabase, eventId);
+      setMovingEventId(null);
+      return;
+    }
+    const removeErrs = await attachments.removeForEntity({ type: 'task', id: task.id });
+    if (removeErrs.length > 0) {
+      setAttachmentNotice(removeErrs.map((e) => `Move failed: ${e}`));
+      await attachments.removeForEntity({ type: 'event', id: eventId });
+      await deleteCalendarEvent(supabase, eventId);
+      setMovingEventId(null);
+      return;
+    }
+    setAttachmentNotice([]);
+    await removeTask(task.id);
+    track('task.convert_to_event');
+    setMovingEventId(null);
   }
 
   async function onPromote(task: Task) {
@@ -647,6 +687,9 @@ export function TasksView() {
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={convertingId === task.id}>
                     {convertingId === task.id ? 'Converting…' : 'Convert to today’s goal'}
                   </Button>
+                  <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Move to Calendar as an appointment (keeps notes, dates, privacy and attachments)">
+                    {movingEventId === task.id ? 'Moving…' : 'Move to event'}
+                  </Button>
                   <TaskExecutionPanel
                     taskId={task.id}
                     taskTitle={task.title}
@@ -689,6 +732,9 @@ export function TasksView() {
                 {task.completed_at && <span className="text-xs text-gray-400">completed {new Date(task.completed_at).toLocaleDateString()}</span>}
                 <Button type="button" variant="ghost" onClick={() => void resetTask(task)}>Reset</Button>
                 <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
+                <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Move this historical task to Calendar as an appointment">
+                  {movingEventId === task.id ? 'Moving…' : 'Move to event'}
+                </Button>
                 <Button type="button" variant="danger" onClick={() => void removeTaskWithAttachments(task.id)}>delete</Button>
                 <TaskExecutionPanel
                   taskId={task.id}

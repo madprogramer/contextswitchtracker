@@ -26,15 +26,15 @@ flowchart LR
 | `/login` | `app/login/page.tsx` | Email/password sign in or sign up |
 | `/auth/callback` | `auth/callback/route.ts` | Exchanges an auth code for a session |
 | `/` | `DashboardView` + `UpcomingCard` | Goals/events/interruptions overview, today's traffic light, quick-add, overdue + next-7-days tasks, one-click "Copy as text" week, **Export today / Export tomorrow** (.ics/text) |
-| `/tasks` | `TasksView` | Task lists, **Export today / Export tomorrow** header actions, VTODO import/export, task traffic lights, per-task .ics export, promote event to task; goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments; own vs delegated/machine execution ledger (`TaskExecutionPanel`) + automation token management |
-| `/timeline` | `TimelineView` | **Export today / Export tomorrow** header actions, event/interruption/metric capture, tags, range filters, tabs: Timeline · Tasks today · Metrics · Heatmap · Delegations (stacked actor lanes, #35); photo/PDF attachments on events |
+| `/tasks` | `TasksView` | Task lists, **Export today / Export tomorrow** header actions, VTODO import/export, task traffic lights, per-task .ics export, **Move to event** (including Done/failed historical tasks); goal-style lifecycle (carried/failed/reset) + goal links/conversion; scheduling reminder for overdue/missing-due tasks + bulk start/due assignment; task history chart (outstanding per day + closed per day); photo/PDF attachments; own vs delegated/machine execution ledger (`TaskExecutionPanel`) + automation token management |
+| `/timeline` | `TimelineView` | **Export today / Export tomorrow** header actions, timeline-log event/interruption/metric capture, tags, range filters, event editor + **Move to task**, tabs: Timeline · Tasks today · Metrics · Heatmap · Delegations (stacked actor lanes, #35); photo/PDF attachments on events |
 | `/goals` | `GoalsView` | Daily goals, statuses (pending/done/failed/carried), carry-over, falsifiable "done when" criterion; manual top-to-bottom ordering (drag handle, ↑/↓, Alt+Arrow; grouped by day for multi-day ranges); linked tasks (many-to-many) + convert to task; photo/PDF attachments |
 | `/commitments` | `CommitmentsView` | Long-term time allocations and objectives, history/revisions, review dates |
-| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create, day lights, external overlays, conflicts, "Copy as text", **Export today / Export tomorrow** |
+| `/calendar` | `CalendarView` | Agenda (2 weeks) + week grid, source toggles, quick edit/create (tasks, appointments, key dates; all-day/multi-day, location, recurrence, privacy), event editor with category conversion + **Move to event/task**, day lights, external overlays, conflicts, "Copy as text", **Export today / Export tomorrow** |
 | `/calendar/share` | `CalendarHubView` | Share links, day lights, one-off schedule export (`?preset=today|tomorrow#export` presets Today/Tomorrow; `?sources=tasks,events,…` preselects source filters from Calendar), personal feed, external calendar subscriptions |
 | `/data` | `DataExportView` | Create/rotate JSON export token for scripts/AI; ZIP archive export with EXIF/GPS toggle; attachment storage usage + delete-all; opt-in telemetry switch + delete-all |
 | `/usage` | `UsageView` | Hot / warm / languishing / retired feature usage from opt-in telemetry (7/30/90-day counts) |
-| `/guide` | `GuidePage` (server page) | In-app guides: link tasks and daily goals (`/guide#tasks-goals`), export just today's or tomorrow's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
+| `/guide` | `GuidePage` (server page) | In-app guides: link tasks and daily goals (`/guide#tasks-goals`), calendar entries and category conversion (`/guide#calendar-entries`), task time/delegations (`/guide#task-time`), export just today's or tomorrow's events & tasks (`/guide#export-today`), mirrored in `docs/USER_GUIDES.md` |
 
 Public token routes (excluded from the auth proxy in `proxy.ts`):
 
@@ -101,7 +101,7 @@ erDiagram
 
 Key tables:
 
-- `events` (`occurred_at`, title, notes) — timeline markers; no fixed duration (derived at read time).
+- `events` — timeline log markers plus first-class calendar entries: `occurred_at`, `title`, `notes`, `kind` (`log` default / `appointment` / `key_date`), `ends_at`, `all_day`, `location`, `recurrence` (`daily`/`weekly`/`monthly`/`yearly` or null), and per-entry `privacy` (`full`/`partial`/`busy`); migration `20261228220000_calendar_entries.sql`. Legacy/log events derive durations at read time; appointments/key dates keep explicit/all-day spans.
 - `interruptions` (`occurred_at`, `resolved_at`, `event_id`) — branches on the timeline.
 - `tasks` — CalDAV-shaped: `uid`, `title`, `notes`, `due_at`, `dtstart_at`, `due_all_day`, `dtstart_all_day`, `priority`, `status`, `percent_complete`, `completed_at`, `list_id`, `parent_id`, `sequence`, `privacy`.
 - `goals` — daily checklist with `status` (`pending` / `done` / `failed` / `carried`), `criterion`, date, `position` (manual order per day, compacted by `reorder_goals(date, uuid[])`, migration `20261225010000_reorder_goals.sql`).
@@ -124,21 +124,29 @@ Used by the personal feed, share links, one-off export, calendar view, Upcoming 
 ```mermaid
 flowchart TD
   A["events / interruptions / tasks rows"] --> B["eventFromRow / taskFromRow"]
-  B --> C["deriveEventEnds(items, timeZone)"]
-  C --> D{"Consumer"}
-  D -->|personal feed| E["scheduleToICS (UTC, VTODO + VEVENT mirror for scheduled tasks)"]
-  D -->|share link| F["applyPrivacy(items, ctx)"]
-  F --> G["scheduleToICS (salted UIDs, redacted)"]
-  D -->|one-off export| H["applyPrivacy"] --> I["scheduleToICS or scheduleToText"]
-  D -->|"export today/tomorrow"| P["exportDayItems: applyPrivacy (export × day × task lights)"] --> T["scheduleToICS or scheduleToText"]
-  D -->|calendar view| J["toCalItems: day placement, durations, conflicts"]
+  B --> C["expandRecurringEvents(items, from, to, timeZone) on clients"]
+  C --> D["deriveEventEnds(items, timeZone)"]
+  D --> E{"Consumer"}
+  E -->|personal feed| F["scheduleToICS (UTC, RRULE master for recurring events, VTODO + VEVENT mirror for scheduled tasks)"]
+  E -->|share link| G["expand recurring within feed window → applyPrivacy(items, ctx)"] --> H["scheduleToICS (salted UIDs, redacted)"]
+  E -->|one-off export| I["applyPrivacy"] --> J["scheduleToICS or scheduleToText"]
+  E -->|"export today/tomorrow"| K["exportDayItems: applyPrivacy (export × day × task/event lights)"] --> L["scheduleToICS or scheduleToText"]
+  E -->|calendar view| M["toCalItems: multi-day all-day split, day placement, durations, conflicts"]
 ```
 
 Derived durations (`deriveEventEnds`, no schema change):
 
-- An event lasts until the next event if that starts within **2 h**, otherwise **30 min**; always at least 5 min and never past the owner's local midnight.
+- Explicit `ends_at` (appointments, key dates, multi-day/all-day entries) is preserved. All-day entries without an end are a single all-day block.
+- A timeline log event without an explicit end lasts until the next event if that starts within **2 h**, otherwise **30 min**; always at least 5 min and never past the owner's local midnight.
 - An interruption lasts until `resolved_at`, at most **4 h**, otherwise **15 min**.
 - `DURATION_RULES` in `src/lib/utils/schedule.ts` holds the constants.
+
+Calendar entries and conversion:
+
+- Event kinds: `log` (default timeline marker), `appointment`, `key_date`. Timeline, Heatmap, Dashboard timeline, Delegations owner context and tag time logs query only `kind = 'log'`; Calendar, share links, feeds and `.ics`/text exports include all event kinds.
+- `expandRecurringEvents(items, from, to, timeZone)` expands `daily`/`weekly`/`monthly`/`yearly` masters into concrete occurrences (stable `<id>~<occKey>` ids, series metadata retained for editing the master) on the client; server personal feeds keep the RRULE master and shared feeds expand inside the feed window for per-occurrence privacy.
+- `toCalItems` splits all-day/multi-day entries per covered day (keys `${kind}-${id}-${day}`) and carries event kind/location/recurrence for styling; calendar cards use distinct indent/rose colours for appointments/key dates and show `↻`/`@ location`.
+- `calendarConversion.ts` provides pure `taskToEventDraft` / `eventToTaskDraft` builders. UI handlers copy attachments via `useAttachments.copyForEntity`, remove the source attachments/row, and track `task.convert_to_event` / `event.convert_to_task`. Date-only tasks/events map to all-day; multi-day all-day maps to start+due all-day task fields; undated tasks use `completed_at`/`created_at`/now.
 
 `ical.ts` provides RFC 5545 helpers: UTC formatting, TEXT escaping, byte-safe 75-octet line folding, `buildVEvent` (with zone-aware `VALUE=DATE` all-day support), `buildCalendar` (name, refresh interval, ETag support), and DST-safe zone helpers (`zonedToUtc`, `zonedParts`, `localDateIn`). `vtodo.ts` builds/parses VTODO with `VALUE=DATE` support.
 
@@ -148,9 +156,9 @@ Derived durations (`deriveEventEnds`, no schema change):
 
 ```mermaid
 flowchart TD
-  A["Share link level: full / partial / busy"] --> M["effectiveLevel = least transparent of all three"]
-  B["Day light from day_privacy (missing = full)"] --> M
-  C["Task light from tasks.privacy (default full)"] --> M
+  A["Share link level: full / partial / busy"] --> M["effectiveLevel = least transparent of all"]
+  B["Day light from day_privacy (missing = full); covers multi-day span + recurring occurrence days"] --> M
+  C["Task light from tasks.privacy OR event light from events.privacy (default full)"] --> M
   M --> E{"Effective level"}
   E -->|full| F["Name: title + notes (long descriptions shortened)"]
   E -->|partial| G["Name: shortened title + description excerpt; task metadata neutralized"]
@@ -171,6 +179,7 @@ Redaction rules in `applyPrivacy` (`src/lib/utils/schedule.ts`), shared by share
 - **Text limits**: green/full descriptions over 30 words keep the first 25 + `…`; yellow/partial titles over 10 words keep the first 8 + `…` and descriptions over 30 words keep 25 + `…`. Red/busy shows only `Name: Busy`.
 - **Yellow/red merging**: consecutive same-day events (events only, not tasks/interruptions) whose starts are within `merge_window_minutes` (15–60, default 30) merge into one block spanning first start to last end; yellow joins titles (`Name: A + B`) and description excerpts, red collapses to one `Name: Busy` block. Green never merges, and different local days never merge.
 - **Task cleanup**: yellow/red tasks keep title (shortened at yellow), timing and description excerpt (yellow), but completion status, priority, percent-complete, `COMPLETED`, sequence, source-event link and attachments are stripped/neutralized (`STATUS:NEEDS-ACTION`).
+- **Event privacy & context stripping**: yellow/red calendar entries keep redacted title/notes but drop category, location, recurrence (`RRULE` absent), attachment links and `series*` privacy; shared attachment downloads re-check link × day × event light. Multi-day entries are capped by any less-transparent day in their span, and recurring masters by less-transparent days in the loaded window (shared feeds expand occurrences so future occurrences cannot bypass a day light outside the window).
 - **Interruptions**: `[Interruption]` appears only at full transparency, after the owner prefix (`Name: [Interruption] …`); yellow drops the marker and red shows `Name: Busy`.
 
 ### Share link request pipeline
@@ -238,7 +247,7 @@ flowchart TD
   J --> K["200 text/calendar"]
 ```
 
-- Personal feed ignores traffic lights, the owner prefix, and event merging and includes full notes — for the owner's own devices only.
+- Personal feed ignores traffic lights, the owner prefix, and event merging and includes full notes — for the owner's own devices only. Recurring calendar entries are published as `RRULE` masters; shared feeds expand recurring entries within the feed window before redaction so each occurrence respects its day light. Calendar entries publish `VEVENT` all-day/multi-day spans, `LOCATION` and `RRULE`; timeline logs/interruptions keep derived blocks.
 - Feed window: default past 30 days / future 180 days; `?past=` and `?future=` override (max 365 / 730). Open tasks are always included.
 - Times are always UTC (`...Z`) so subscribers in any zone see correct times.
 - `DTSTAMP` comes from each row's `updated_at`, keeping output stable between polls.
@@ -312,9 +321,10 @@ Not supported in the parser: `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`/`BYMINUTE`, `RDAT
 
 ### Timeline, tags and heatmap
 
-- One textarea: **Enter** = event, **Ctrl/Cmd+Enter** = interruption, **Shift+Enter** = newline. `#hashtags` on an event create/attach tags.
+- One textarea: **Enter** = timeline-log event, **Ctrl/Cmd+Enter** = interruption, **Shift+Enter** = newline. `#hashtags` on an event create/attach tags. The Timeline feed queries `events.kind = 'log'` only, so appointments and key dates stay on Calendar (but can be converted to log from the event editor).
 - Range presets live once in the Timeline header (today, yesterday, last 7, last 30, lifetime, custom) and apply to the Feed and Heatmap tabs; the Metrics tab has its own chart range (7d/30d/90d/all).
-- Tags have optional categories; filter by tag; attach/detach existing tags on an event; "create task from event".
+- Tags have optional categories; filter by tag; attach/detach existing tags on an event; **Move to task** converts the event (preserving schedule, notes, privacy and attachments) and removes it; the event editor edits category/dates/location/recurrence/privacy/notes.
+- Heatmap and Dashboard timeline also query `kind = 'log'`; event `.ics` export from Timeline includes explicit end/all-day, location and recurrence.
 - Heatmap rows = tags, columns = time buckets. Two measures: **Events** (event count) and **Characters** (title + notes length per event, a writing-density proxy); intensity scales to the active measure.
 - Metrics can be logged from the Timeline; Metrics tab draws series + regression line and exports CSV (single metric or all metrics by day, UTF-8 BOM for Excel).
 
@@ -421,14 +431,14 @@ flowchart TD
 
 ## 12. Not yet built / known gaps
 
-- Read-only web page for share links; per-event traffic lights.
+- Read-only web page for share links.
 - Persisted UID for imported external events (needs a column); two-way CalDAV sync; remaining RRULE parts.
 - Goals as VTODO with CST extensions (#9, future).
 - Commitments' time allocation still uses hour bins rather than derived event durations.
 - User guides & training docs (flowchart-backed how-to guides so new features don't overwhelm users) — first daily-export recipe live at `/guide#export-today` + [USER_GUIDES.md](USER_GUIDES.md) (#32); broader guide set tracked in GitHub issue #17.
 - Operator-level telemetry analytics across opted-in users (aggregate counts/trends only, server-side; never per-user rows) — tracked in GitHub issue #18.
 - Attachments / photo storage — live (private bucket + owner RLS + signed URLs; tasks/events/goals UI; `/data` usage; ZIP archive with EXIF toggle; token-gated share-link attachments with per-link EXIF toggle; orphan cleanup script) per [ATTACHMENTS.md](ATTACHMENTS.md) and GitHub issue #22. Pending: manual browser/iPhone HEIC pass; full user guide tracked in #17.
-- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`), `reorder_goals` (`20261225010000_reorder_goals.sql`), goal/task links (`20261225130000_goal_task_links.sql`) and execution tracking (`20261226190000_task_executions.sql`, `20261226191000_task_executions_policy_fix.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20), goal/task link RLS + propagation verified 2026-12-25 (27/27), execution RLS/triggers 11/11 and execution HTTP API 11/11 verified 2026-12-26 (temp users cleaned up).
+- No pending migrations: calendar privacy, task scheduling, telemetry (`20261219150000_telemetry.sql`), attachments (`20261220020000_attachments.sql`, `20261220030000_share_attachments.sql`), `reorder_goals` (`20261225010000_reorder_goals.sql`), goal/task links (`20261225130000_goal_task_links.sql`), execution tracking (`20261226190000_task_executions.sql`, `20261226191000_task_executions_policy_fix.sql`) and calendar entries (`20261228220000_calendar_entries.sql`) are live; telemetry RLS verified 2026-12-19, attachments RLS verified 2026-12-20 (29/29), phase 5/6 integration 72/72, goals reorder RPC verified 2026-12-25 (20/20), goal/task link RLS + propagation verified 2026-12-25 (27/27), execution RLS/triggers 11/11 and execution HTTP API 11/11 verified 2026-12-26 (temp users cleaned up).
 
 ## 13. Source map
 
@@ -445,7 +455,7 @@ flowchart TD
 | Dashboard / export | `src/features/dashboard/*`, `src/features/export/*`, `src/features/calendar/components/TodayExport.tsx`, `src/features/calendar/todayExport.ts`, `src/app/(app)/guide/page.tsx` |
 | Telemetry | `src/features/telemetry/*`, `src/lib/telemetry/*` (catalogue, queue, summary), `supabase/migrations/20261219150000_telemetry.sql` |
 | Attachments | `src/features/attachments/*` (lib, image derivatives, api, hook, AttachmentSection/StagedFilesPicker/AttachmentUsageCard), `src/lib/server/{attachment-files,share-attachments,zip}.ts`, `src/app/api/calendar/share/[token]/attachments/[id]/route.ts`, `scripts/cleanup-orphan-attachments.mjs`, `supabase/migrations/{20261220020000_attachments,20261220030000_share_attachments}.sql` |
-| Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts` |
+| Schedule + ICS model | `src/lib/utils/schedule.ts`, `ical.ts`, `vtodo.ts`, `ics.ts`, `ics-parse.ts`, `calendarConversion.ts`; calendar entry editor/API in `src/features/calendar/{api.ts,components/EventQuickEdit.tsx,components/NewTaskAt.tsx}`; migration `20261228220000_calendar_entries.sql` |
 | Server-only helpers | `src/lib/server/calendar-feed.ts`, `share-attachments.ts`, `attachment-files.ts`, `zip.ts`, `token-endpoint.ts`, `src/lib/supabase/admin.ts` |
 | Migrations | `supabase/migrations/*.sql` |
-| Tests | `src/features/goals/order.test.ts`, `src/features/calendar/todayExport.test.ts`, `src/lib/utils/lifecycle.test.ts` (`JITI_ALIAS='{"@/":"<repo>/src/"}' npx jiti <file>`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |
+| Tests | `src/features/goals/order.test.ts`, `src/features/calendar/todayExport.test.ts`, `src/features/calendar/calendarEntries.test.ts`, `src/lib/utils/lifecycle.test.ts`, `src/lib/utils/executions.test.ts` (`JITI_ALIAS='{"@/":"<repo>/src/"}' npx jiti <file>`) + ad-hoc jiti scripts; lint/typecheck/build via npm scripts |

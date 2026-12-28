@@ -52,7 +52,7 @@ export function DelegationsView({ range }: { range: DateRange }) {
 
   const loadOwner = useCallback(async () => {
     const bounds = getDateBounds(range);
-    let eq = supabase.from('events').select('id,title,occurred_at').order('occurred_at', { ascending: false }).limit(500);
+    let eq = supabase.from('events').select('id,title,occurred_at').eq('kind', 'log').order('occurred_at', { ascending: false }).limit(500);
     let iq = supabase.from('interruptions').select('id,title,occurred_at').order('occurred_at', { ascending: false }).limit(500);
     if (bounds.from) {
       eq = eq.gte('occurred_at', bounds.from.toISOString());

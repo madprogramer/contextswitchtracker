@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { guardTokenRequest, recordTokenMiss, requestOrigin, tokenFingerprint } from '@/lib/server/token-endpoint';
 import { attachShareAttachmentLinks } from '@/lib/server/share-attachments';
 import { feedWindow, icsResponse, loadDayLevels, loadFeedItems, loadSharingPreferences, unavailable } from '@/lib/server/calendar-feed';
-import { applyPrivacy, deriveEventEnds, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
+import { applyPrivacy, deriveEventEnds, expandRecurringEvents, isPrivacyLevel, scheduleToICS } from '@/lib/utils/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,10 +63,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     return unavailable();
   }
 
-  const redacted = applyPrivacy(deriveEventEnds(items, (share.time_zone as string) || 'UTC'), {
+  const shareTimeZone = (share.time_zone as string) || 'UTC';
+  // Expand recurring entries inside the feed window instead of emitting RRULE:
+  // every occurrence must be checked against the day lights we actually loaded,
+  // otherwise an occurrence beyond the window could bypass a red/yellow day.
+  const expanded = expandRecurringEvents(items, window.since, window.until, shareTimeZone);
+  const redacted = applyPrivacy(deriveEventEnds(expanded, shareTimeZone), {
     linkLevel: isPrivacyLevel(share.level) ? share.level : 'busy',
     dayLevels,
-    timeZone: (share.time_zone as string) || 'UTC',
+    timeZone: shareTimeZone,
     uidSalt: share.id as string,
     ownerLabel: sharing.preferences.displayName,
     mergeWindowMinutes: sharing.preferences.mergeWindowMinutes,
@@ -93,7 +98,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     name: 'Shared schedule',
     refreshMinutes: 15,
     includeNotes: true,
-    timeZone: (share.time_zone as string) || 'UTC',
+    timeZone: shareTimeZone,
   });
   return icsResponse(req, body, withAttachments.items, 'shared-schedule.ics');
 }

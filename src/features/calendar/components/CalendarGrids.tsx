@@ -2,19 +2,33 @@
 
 import type { ReactNode } from 'react';
 import { TrafficLight } from '@/components/ui/TrafficLight';
-import type { PrivacyLevel } from '@/lib/utils/schedule';
+import type { EventKind, PrivacyLevel } from '@/lib/utils/schedule';
 import { layoutDay, type CalItem } from '../calendarItems';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-export const KIND_STYLE: Record<CalItem['kind'], { box: string; dot: string; label: string }> = {
+export type KindStyle = { box: string; dot: string; label: string };
+
+export const KIND_STYLE: Record<CalItem['kind'], KindStyle> = {
   task: { box: 'bg-amber-50 border-amber-400 text-amber-950', dot: 'bg-amber-500', label: 'Task' },
   event: { box: 'bg-sky-50 border-sky-400 text-sky-950', dot: 'bg-sky-500', label: 'Event' },
   interruption: { box: 'bg-orange-50 border-orange-400 text-orange-950', dot: 'bg-orange-500', label: 'Interruption' },
   external: { box: 'bg-violet-50 border-violet-400 text-violet-950', dot: 'bg-violet-500', label: 'External' },
 };
+
+/** Calendar-entry category styles: timeline log, appointment and key date. */
+export const EVENT_KIND_STYLE: Record<EventKind, KindStyle> = {
+  log: KIND_STYLE.event,
+  appointment: { box: 'bg-indigo-50 border-indigo-400 text-indigo-950', dot: 'bg-indigo-500', label: 'Appointment' },
+  key_date: { box: 'bg-rose-50 border-rose-400 text-rose-950', dot: 'bg-rose-500', label: 'Key date' },
+};
+
+export function styleFor(item: CalItem): KindStyle {
+  if (item.kind === 'event') return EVENT_KIND_STYLE[item.eventKind ?? 'log'];
+  return KIND_STYLE[item.kind];
+}
 
 export function dayHeading(day: string) {
   const d = new Date(`${day}T00:00:00`);
@@ -40,8 +54,9 @@ function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
   onToggleDone: (i: CalItem) => void;
   renderTaskTime?: TaskTimeRenderer;
 }) {
-  const style = KIND_STYLE[item.kind];
+  const style = styleFor(item);
   const task = item.kind === 'task' ? item.task : undefined;
+  const editable = item.kind === 'task' || item.kind === 'event';
   return (
     <li className="text-sm">
       <div className={`flex items-start gap-2 ${item.done ? 'opacity-50' : ''}`}>
@@ -55,12 +70,15 @@ function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
         </span>
         <button
           type="button"
-          className={`flex-1 min-w-0 text-left break-words ${item.done ? 'line-through' : ''} ${item.kind === 'task' ? 'hover:underline' : 'cursor-default'}`}
+          className={`flex-1 min-w-0 text-left break-words ${item.done ? 'line-through' : ''} ${editable ? 'hover:underline' : 'cursor-default'}`}
           onClick={() => onSelect(item)}
-          title={item.kind === 'task' ? 'Edit task' : style.label}
+          title={item.kind === 'task' ? 'Edit task' : item.kind === 'event' ? `Edit ${style.label.toLowerCase()}` : style.label}
         >
           {item.kind === 'interruption' && <span className="text-xs text-orange-700">[Interruption] </span>}
+          {item.kind === 'event' && item.eventKind === 'key_date' && <span className="text-xs text-rose-700">[Key date] </span>}
           {item.title}
+          {item.recurrence && <span className="ml-1 text-xs text-sky-700" title={`Repeats ${item.recurrence}`}>↻</span>}
+          {item.location && <span className="ml-1 text-xs text-gray-500">@ {item.location}</span>}
           {item.source && <span className="ml-1 text-xs text-violet-700">· {item.source}</span>}
           {item.conflicts && (
             <span className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700" title={`Overlaps: ${item.conflicts.join(', ')}`}>
@@ -90,7 +108,7 @@ export function AgendaList({ days, byDay, today, levelFor, onDayLevel, onSelect,
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <span className={`text-sm ${day === today ? 'font-semibold' : 'font-medium'}`}>{day === today ? `Today · ${dayHeading(day)}` : dayHeading(day)}</span>
               <TrafficLight value={levelFor(day)} onChange={(l) => onDayLevel(day, l)} label={`${day} shared as`} />
-              <button type="button" className="ml-auto text-xs underline" onClick={() => onNew(day, null)}>+ task</button>
+              <button type="button" className="ml-auto text-xs underline" onClick={() => onNew(day, null)} title="New task, appointment or key date">+ new</button>
             </div>
             {items.length === 0 ? (
               <p className="text-xs text-gray-400">—</p>
@@ -132,12 +150,17 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
               </div>
               <ul className="mt-1 space-y-0.5">
                 {(byDay.get(day) ?? []).filter((i) => i.allDay).map((item) => (
-                  <li key={item.key} className={`flex items-center gap-1 rounded border px-1 ${KIND_STYLE[item.kind].box} ${item.done ? 'opacity-50 line-through' : ''}`}>
+                  <li key={item.key} className={`flex items-center gap-1 rounded border px-1 ${styleFor(item).box} ${item.done ? 'opacity-50 line-through' : ''}`}>
                     {item.kind === 'task' && (
                       <input type="checkbox" checked={!!item.done} onChange={() => onToggleDone(item)} aria-label={`Mark “${item.title}” done`} />
                     )}
-                    <button type="button" className="truncate text-left" onClick={() => onSelect(item)} title={item.title}>
-                      {item.label ? `${item.label}: ` : ''}{item.title}
+                    <button
+                      type="button"
+                      className={`truncate text-left ${item.kind === 'task' || item.kind === 'event' ? 'hover:underline' : ''}`}
+                      onClick={() => onSelect(item)}
+                      title={item.location ? `${item.title} @ ${item.location}` : item.title}
+                    >
+                      {item.label ? `${item.label}: ` : ''}{item.title}{item.recurrence ? ' ↻' : ''}
                     </button>
                   </li>
                 ))}
@@ -176,14 +199,14 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
                     key={item.key}
                     type="button"
                     onClick={() => onSelect(item)}
-                    className={`absolute overflow-hidden rounded border px-1 text-left text-[11px] leading-tight ${KIND_STYLE[item.kind].box} ${item.done ? 'opacity-50 line-through' : ''} ${item.conflicts ? 'ring-2 ring-red-500' : ''}`}
+                    className={`absolute overflow-hidden rounded border px-1 text-left text-[11px] leading-tight ${styleFor(item).box} ${item.done ? 'opacity-50 line-through' : ''} ${item.conflicts ? 'ring-2 ring-red-500' : ''}`}
                     style={{
                       top,
                       height: Math.max(bottom - top, 18),
                       left: `calc(${(lane / lanes) * 100}% + 1px)`,
                       width: `calc(${100 / lanes}% - 2px)`,
                     }}
-                    title={`${hhmm(item.start)} ${item.title}${item.source ? ` (${item.source})` : ''}${item.conflicts ? ` – clashes with ${item.conflicts.join(', ')}` : ''}`}
+                    title={`${hhmm(item.start)} ${item.title}${item.location ? ` @ ${item.location}` : ''}${item.recurrence ? ` (repeats ${item.recurrence})` : ''}${item.source ? ` (${item.source})` : ''}${item.conflicts ? ` – clashes with ${item.conflicts.join(', ')}` : ''}`}
                   >
                     <span className="font-medium">{hhmm(item.start)}</span> {item.title}
                   </button>

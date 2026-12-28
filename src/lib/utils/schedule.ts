@@ -15,6 +15,187 @@ import { buildVTodo, type VTodoStatus } from './vtodo';
 export const EVENT_DEFAULT_MINUTES = 30;
 export const INTERRUPTION_DEFAULT_MINUTES = 15;
 
+/* ---------- event categories & simple recurrence ---------- */
+
+export const EVENT_KINDS = ['log', 'appointment', 'key_date'] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  log: 'Timeline log',
+  appointment: 'Appointment',
+  key_date: 'Key date',
+};
+
+export const EVENT_RECURRENCES = ['daily', 'weekly', 'monthly', 'yearly'] as const;
+export type EventRecurrence = (typeof EVENT_RECURRENCES)[number];
+export const EVENT_RECURRENCE_LABELS: Record<EventRecurrence, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+};
+
+export function isEventKind(value: unknown): value is EventKind {
+  return typeof value === 'string' && (EVENT_KINDS as readonly string[]).includes(value);
+}
+
+export function isEventRecurrence(value: unknown): value is EventRecurrence {
+  return typeof value === 'string' && (EVENT_RECURRENCES as readonly string[]).includes(value);
+}
+
+export function eventKindOf(item: ScheduleEvent): EventKind {
+  return item.eventKind ?? 'log';
+}
+
+/* ---------- recurrence helpers (simple calendar entries) ---------- */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type LocalParts = { y: number; mo: number; d: number; h: number; mi: number; s: number };
+
+function localSerial(p: Pick<LocalParts, 'y' | 'mo' | 'd'>): number {
+  return Math.floor(Date.UTC(p.y, p.mo, p.d) / DAY_MS);
+}
+
+function partsFromSerial(serial: number, base: Pick<LocalParts, 'h' | 'mi' | 's'>): LocalParts {
+  const d = new Date(serial * DAY_MS);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), h: base.h, mi: base.mi, s: base.s };
+}
+
+function daysInMonth(y: number, mo: number): number {
+  return new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+}
+
+function addMonthsToParts(base: LocalParts, months: number): LocalParts {
+  const total = base.y * 12 + base.mo + months;
+  const y = Math.floor(total / 12);
+  const mo = ((total % 12) + 12) % 12;
+  const d = Math.min(base.d, daysInMonth(y, mo));
+  return { y, mo, d, h: base.h, mi: base.mi, s: base.s };
+}
+
+function occurrenceParts(base: LocalParts, recurrence: EventRecurrence, index: number): LocalParts {
+  switch (recurrence) {
+    case 'daily':
+      return partsFromSerial(localSerial(base) + index, base);
+    case 'weekly':
+      return partsFromSerial(localSerial(base) + index * 7, base);
+    case 'monthly':
+      return addMonthsToParts(base, index);
+    case 'yearly':
+      return addMonthsToParts(base, index * 12);
+  }
+}
+
+/** Rough occurrence index to start iterating near a range (keeps long-running series cheap). */
+function lowerOccurrenceIndex(base: LocalParts, recurrence: EventRecurrence, fromParts: LocalParts): number {
+  const dayDiff = localSerial(fromParts) - localSerial(base);
+  const monthDiff = (fromParts.y - base.y) * 12 + (fromParts.mo - base.mo);
+  let estimate = 0;
+  switch (recurrence) {
+    case 'daily': estimate = dayDiff; break;
+    case 'weekly': estimate = Math.floor(dayDiff / 7); break;
+    case 'monthly': estimate = monthDiff; break;
+    case 'yearly': estimate = Math.floor(monthDiff / 12); break;
+  }
+  return Math.max(0, estimate - 3);
+}
+
+/** True when a recurring entry has an occurrence on the given local calendar date (`YYYY-MM-DD`). */
+export function recurrenceAppliesOnLocalDate(item: ScheduleEvent, date: string, timeZone: string): boolean {
+  if (!item.recurrence) return false;
+  const startDate = localDateIn(item.start, timeZone);
+  if (date < startDate) return false;
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ty, tm, td] = date.split('-').map(Number);
+  const dayDiff = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(sy, sm - 1, sd)) / DAY_MS);
+  if (dayDiff < 0) return false;
+  switch (item.recurrence) {
+    case 'daily':
+      return true;
+    case 'weekly':
+      return dayDiff % 7 === 0;
+    case 'monthly': {
+      const monthDiff = (ty - sy) * 12 + (tm - 1 - (sm - 1));
+      return monthDiff >= 0 && td === Math.min(sd, daysInMonth(ty, tm - 1));
+    }
+    case 'yearly':
+      return ty >= sy && tm === sm && td === Math.min(sd, daysInMonth(ty, sm - 1));
+  }
+}
+
+/**
+ * Expands recurring calendar entries into concrete occurrences overlapping
+ * [from, to] in `timeZone`. Used client-side by the Calendar, day exports and
+ * text exports; the server feed instead emits the RRULE master. Occurrences
+ * have `recurrence: null` and stable ids/UIDs (`<id>~<start>`), so exported
+ * single occurrences don't compound into duplicates.
+ */
+export function expandRecurringEvents(
+  items: ScheduleItem[],
+  from: Date | string,
+  to: Date | string,
+  timeZone: string,
+): ScheduleItem[] {
+  const fromMs = new Date(from).getTime();
+  const toMs = new Date(to).getTime();
+  const out: ScheduleItem[] = [];
+  const DEFAULT_DURATION_MS = 30 * 60 * 1000;
+  for (const item of items) {
+    if (item.kind !== 'event' || !item.recurrence) {
+      out.push(item);
+      continue;
+    }
+    const masterStartMs = Date.parse(item.start);
+    if (!Number.isFinite(masterStartMs)) continue;
+    const masterEndMs = item.end ? Date.parse(item.end) : NaN;
+    const hasExplicitEnd = Number.isFinite(masterEndMs);
+    const startLocal = zonedParts(masterStartMs, timeZone);
+    const base: LocalParts = { y: startLocal.y, mo: startLocal.mo, d: startLocal.d, h: startLocal.h, mi: startLocal.mi, s: startLocal.s };
+    const endLocal = hasExplicitEnd ? zonedParts(masterEndMs, timeZone) : null;
+    const allDayEndOffset = item.allDay && endLocal ? localSerial(endLocal) - localSerial(base) : 0;
+    const fromParts = zonedParts(fromMs, timeZone);
+    let index = lowerOccurrenceIndex(base, item.recurrence, fromParts);
+    const maxIterations = 10000;
+    for (let i = 0; i < maxIterations; i++, index++) {
+      const p = occurrenceParts(base, item.recurrence, index);
+      const occStartMs = item.allDay
+        ? zonedToUtc(p.y, p.mo, p.d, 0, 0, 0, timeZone)
+        : zonedToUtc(p.y, p.mo, p.d, p.h, p.mi, p.s, timeZone);
+      if (occStartMs > toMs) break;
+      let occEndMs: number | null = null;
+      if (item.allDay) {
+        if (hasExplicitEnd) {
+          const endP = partsFromSerial(localSerial(p) + Math.max(0, allDayEndOffset), { h: 23, mi: 59, s: 0 });
+          occEndMs = zonedToUtc(endP.y, endP.mo, endP.d, 23, 59, 0, timeZone);
+        }
+      } else if (hasExplicitEnd) {
+        occEndMs = occStartMs + (masterEndMs - masterStartMs);
+      }
+      const overlapEnd = occEndMs ?? (item.allDay
+        ? zonedToUtc(p.y, p.mo, p.d + 1, 0, 0, 0, timeZone)
+        : occStartMs + DEFAULT_DURATION_MS);
+      if (overlapEnd < fromMs || occStartMs > toMs) continue;
+      if (occStartMs < fromMs && overlapEnd <= fromMs) continue;
+      const occKey = item.allDay
+        ? `${p.y}${String(p.mo + 1).padStart(2, '0')}${String(p.d).padStart(2, '0')}`
+        : new Date(occStartMs).toISOString().replace(/[-:.]/g, '');
+      out.push({
+        ...item,
+        id: occStartMs === masterStartMs ? item.id : `${item.id}~${occKey}`,
+        start: new Date(occStartMs).toISOString(),
+        end: occEndMs != null ? new Date(occEndMs).toISOString() : item.allDay ? null : item.end ?? null,
+        recurrence: null,
+        seriesId: item.id,
+        seriesStart: item.start,
+        seriesEnd: item.end ?? null,
+        seriesRecurrence: item.recurrence,
+        uid: undefined,
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * Calendar feed window (days). Subscribers mostly care about recent + upcoming
  * items; override per URL with `?past=&future=`. Open tasks are always included.
@@ -56,9 +237,21 @@ export function deriveEventEnds(items: ScheduleItem[], timeZone: string): Schedu
     .filter((i): i is ScheduleEvent => i.kind === 'event')
     .map((e) => ({ e, start: Date.parse(e.start) }))
     .sort((a, b) => a.start - b.start);
-  const ends = new Map<string, string>();
+  const ends = new Map<string, string | null>();
   events.forEach(({ e, start }, idx) => {
-    const next = events.slice(idx + 1).find((n) => n.start > start);
+    // Explicit stored ends (appointments, multi-day/all-day entries) are kept as-is.
+    if (e.end) {
+      if (Number.isFinite(Date.parse(e.end))) {
+        ends.set(e.id, e.end);
+        return;
+      }
+    }
+    // An all-day entry without an end is a single all-day block; it needs no derived clock end.
+    if (e.allDay) {
+      ends.set(e.id, null);
+      return;
+    }
+    const next = events.slice(idx + 1).find((n) => n.start > start && !n.e.allDay);
     const dayEnd = endOfLocalDayMs(start, timeZone);
     let end = next && next.start - start <= DURATION_RULES.maxEventMinutes * MINUTE
       ? next.start
@@ -68,7 +261,10 @@ export function deriveEventEnds(items: ScheduleItem[], timeZone: string): Schedu
     ends.set(e.id, new Date(end).toISOString());
   });
   return items.map((item) => {
-    if (item.kind === 'event') return { ...item, end: ends.get(item.id) ?? null };
+    if (item.kind === 'event') {
+      const end = ends.get(item.id);
+      return { ...item, end: end === undefined ? item.end ?? null : end };
+    }
     if (item.kind === 'interruption') {
       const start = Date.parse(item.start);
       const resolved = item.resolvedAt ? Date.parse(item.resolvedAt) : NaN;
@@ -82,6 +278,10 @@ export function deriveEventEnds(items: ScheduleItem[], timeZone: string): Schedu
 /** End of an event/interruption: derived if available, else the fixed default block. */
 export function eventEnd(item: ScheduleEvent): Date {
   if (item.end) return new Date(item.end);
+  if (item.kind === 'event' && item.allDay) {
+    const start = new Date(item.start);
+    return new Date(start.getTime() + 24 * 60 * MINUTE);
+  }
   const minutes = item.kind === 'interruption' ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES;
   return new Date(Date.parse(item.start) + minutes * MINUTE);
 }
@@ -188,11 +388,34 @@ export function dayOf(item: ScheduleItem, timeZone: string): string | null {
 
 export function effectiveLevel(item: ScheduleItem, ctx: PrivacyContext): PrivacyLevel {
   const day = dayOf(item, ctx.timeZone);
-  return leastTransparent(
+  let level = leastTransparent(
     ctx.linkLevel,
     day ? ctx.dayLevels.get(day) : null,
-    item.kind === 'task' ? item.privacy : null,
+    item.kind === 'task' ? item.privacy : item.kind === 'event' ? item.privacy : null,
   );
+  // A recurring master represents occurrences on later days too. Fail closed: if any
+  // occurrence in the loaded day-light window falls on a less transparent day, cap it.
+  if (item.kind === 'event' && item.recurrence && ctx.dayLevels.size > 0) {
+    for (const [date, dayLevel] of ctx.dayLevels.entries()) {
+      if (date === day) continue;
+      if (dayLevel !== 'full' && recurrenceAppliesOnLocalDate(item, date, ctx.timeZone)) {
+        level = leastTransparent(level, dayLevel);
+      }
+    }
+  }
+  // Multi-day entries span later days; a less transparent day in the span caps the entry.
+  if (item.kind === 'event' && item.end && ctx.dayLevels.size > 0) {
+    const startDay = day;
+    const endDay = localDateIn(item.end, ctx.timeZone);
+    if (startDay && endDay && endDay > startDay) {
+      for (const [date, dayLevel] of ctx.dayLevels.entries()) {
+        if (date > startDay && date <= endDay && dayLevel !== 'full') {
+          level = leastTransparent(level, dayLevel);
+        }
+      }
+    }
+  }
+  return level;
 }
 
 function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext): ScheduleItem {
@@ -237,7 +460,20 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
   const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, `${item.kind}:${item.id}`) : item.uid;
   if (level === 'full') return { ...item, uid, level, title: titleFor(fullEventTitle), notes };
   if (level === 'partial') {
-    return { ...item, uid, level, title: titleFor(item.title), notes, attachments: undefined };
+    // Calendar-entry category, location and recurrence are contextual details: hide
+    // them at yellow/red so appointment/key-date clues don't leak in shares/exports.
+    return {
+      ...item,
+      uid,
+      level,
+      title: titleFor(item.title),
+      notes,
+      location: null,
+      recurrence: null,
+      seriesRecurrence: null,
+      eventKind: item.kind === 'event' ? undefined : item.eventKind,
+      attachments: undefined,
+    };
   }
   return {
     ...item,
@@ -245,6 +481,10 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
     level,
     title: titleFor(item.title),
     notes: null,
+    location: null,
+    recurrence: null,
+    seriesRecurrence: null,
+    eventKind: item.kind === 'event' ? undefined : item.eventKind,
     resolvedAt: null,
     attachments: undefined,
   };
@@ -367,8 +607,21 @@ export type ScheduleEvent = {
   updatedAt?: string | null;
   /** Overrides the default `cst-<kind>-<id>@…` UID (set by `applyPrivacy`). */
   uid?: string;
-  /** Derived end (see `deriveEventEnds`); falls back to the fixed default block. */
+  /** Explicit stored end (appointments / multi-day); derived end for legacy events. */
   end?: string | null;
+  /** Calendar entry category; legacy/omitted rows are timeline logs. */
+  eventKind?: EventKind;
+  /** Set on expanded recurring occurrences: the master row id and original start/end. */
+  seriesId?: string;
+  seriesStart?: string;
+  seriesEnd?: string | null;
+  seriesRecurrence?: EventRecurrence | null;
+  /** All-day (date-only) entry. Multi-day is `all_day` + an inclusive `ends_at`. */
+  allDay?: boolean;
+  location?: string | null;
+  recurrence?: EventRecurrence | null;
+  /** The entry's own traffic light (calendar entries). */
+  privacy?: PrivacyLevel | null;
   /** Interruptions only. */
   resolvedAt?: string | null;
   /** Share-link attachment URLs (only present at full transparency). */
@@ -411,7 +664,8 @@ type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
-export const EVENT_COLUMNS = 'id,title,notes,occurred_at,updated_at';
+export const EVENT_COLUMNS =
+  'id,title,notes,occurred_at,updated_at,kind,ends_at,all_day,location,recurrence,privacy';
 export const INTERRUPTION_COLUMNS = 'id,title,notes,occurred_at,updated_at,resolved_at';
 export const TASK_COLUMNS =
   'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,updated_at';
@@ -425,7 +679,7 @@ export const TASK_COLUMNS_WITH_PRIVACY = `${TASK_COLUMNS},privacy`;
 export const CLIENT_TASK_COLUMNS = '*';
 
 export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event'): ScheduleEvent {
-  return {
+  const base: ScheduleEvent = {
     kind,
     id: String(row.id),
     title: str(row.title) ?? '',
@@ -433,6 +687,16 @@ export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event')
     start: str(row.occurred_at) ?? new Date(0).toISOString(),
     updatedAt: str(row.updated_at),
     resolvedAt: kind === 'interruption' ? str(row.resolved_at) : null,
+  };
+  if (kind !== 'event') return base;
+  return {
+    ...base,
+    eventKind: isEventKind(row.kind) ? row.kind : 'log',
+    end: str(row.ends_at),
+    allDay: row.all_day === true,
+    location: str(row.location),
+    recurrence: isEventRecurrence(row.recurrence) ? row.recurrence : null,
+    privacy: isPrivacyLevel(row.privacy) ? row.privacy : null,
   };
 }
 
@@ -607,6 +871,10 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
       description: includeNotes ? item.notes : null,
       start: item.start,
       end: item.end ?? null,
+      allDay: item.kind === 'event' && !!item.allDay,
+      timeZone: opts.timeZone,
+      location: item.kind === 'event' ? item.location ?? null : null,
+      recurrence: item.kind === 'event' ? item.recurrence ?? null : null,
       defaultDurationMinutes: interruption ? INTERRUPTION_DEFAULT_MINUTES : EVENT_DEFAULT_MINUTES,
       dtstamp: item.updatedAt,
       extra,
@@ -647,7 +915,17 @@ function describe(item: ScheduleItem, markdown: boolean): string {
   }
   const start = new Date(item.start);
   const end = eventEnd(item);
-  return `${localTime(start)}–${localTime(end)} ${displayTitle(item)}`;
+  const location = item.kind === 'event' && item.location ? ` @ ${item.location}` : '';
+  const repeat = item.kind === 'event' && item.recurrence ? ` ↻ ${item.recurrence}` : '';
+  if (item.kind === 'event' && item.allDay) {
+    const startDay = localDate(start);
+    if (item.end) {
+      const endDay = localDate(new Date(item.end));
+      if (endDay > startDay) return `all day until ${endDay} ${displayTitle(item)}${location}${repeat}`;
+    }
+    return `all day ${displayTitle(item)}${location}${repeat}`;
+  }
+  return `${localTime(start)}–${localTime(end)} ${displayTitle(item)}${location}${repeat}`;
 }
 
 export type ScheduleTextOptions = {

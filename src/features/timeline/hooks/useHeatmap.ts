@@ -105,7 +105,8 @@ export function useHeatmap(range: DateRange): HeatmapData {
       setBuckets(b);
 
       // fetch events in range
-      let eq = supabase.from('events').select('id, occurred_at, title, notes').order('occurred_at');
+      // Heatmap measures timeline log activity only (not appointments/key dates).
+      let eq = supabase.from('events').select('id, occurred_at, title, notes').eq('kind', 'log').order('occurred_at');
       if (bounds.from) eq = eq.gte('occurred_at', bounds.from.toISOString());
       if (bounds.to) eq = eq.lte('occurred_at', bounds.to.toISOString());
       const { data: events } = await eq;

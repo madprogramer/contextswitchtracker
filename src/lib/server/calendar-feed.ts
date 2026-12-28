@@ -57,17 +57,50 @@ export async function loadFeedItems(
   // Share links additionally require the privacy column and fail closed without it (checked below).
   const taskColumns = '*';
 
-  const timed = async (table: 'events' | 'interruptions') => {
+  const events = async () => {
+    // Overlapping window (multi-day entries with ends_at) plus recurring masters
+    // (which may start before the window but still have occurrences inside it).
+    const [overlapping, recurring] = await Promise.all([
+      admin
+        .from('events')
+        .select(EVENT_COLUMNS)
+        .eq('user_id', userId)
+        .lte('occurred_at', until)
+        .or(`ends_at.gte.${since},occurred_at.gte.${since}`)
+        .order('occurred_at', { ascending: true })
+        .limit(ROW_LIMIT),
+      admin
+        .from('events')
+        .select(EVENT_COLUMNS)
+        .eq('user_id', userId)
+        .not('recurrence', 'is', null)
+        .lte('occurred_at', until)
+        .order('occurred_at', { ascending: true })
+        .limit(ROW_LIMIT),
+    ]);
+    if (overlapping.error) errors.push(`events: ${overlapping.error.message}`);
+    if (recurring.error) errors.push(`events: ${recurring.error.message}`);
+    const rows = new Map<string, Record<string, unknown>>();
+    for (const row of [...(overlapping.data ?? []), ...(recurring.data ?? [])] as Record<string, unknown>[]) {
+      rows.set(String(row.id), row);
+    }
+    if (opts.withPrivacy && Array.from(rows.values()).some((r) => !('privacy' in r))) {
+      errors.push('events: privacy column missing (migration not applied)');
+    }
+    return Array.from(rows.values()).map((row) => eventFromRow(row, 'event'));
+  };
+
+  const interruptions = async () => {
     const { data, error } = await admin
-      .from(table)
-      .select(table === 'interruptions' ? INTERRUPTION_COLUMNS : EVENT_COLUMNS)
+      .from('interruptions')
+      .select(INTERRUPTION_COLUMNS)
       .eq('user_id', userId)
       .gte('occurred_at', since)
       .lte('occurred_at', until)
       .order('occurred_at', { ascending: true })
       .limit(ROW_LIMIT);
-    if (error) errors.push(`${table}: ${error.message}`);
-    return (data ?? []).map((row) => eventFromRow(row as unknown as Record<string, unknown>, table === 'events' ? 'event' : 'interruption'));
+    if (error) errors.push(`interruptions: ${error.message}`);
+    return (data ?? []).map((row) => eventFromRow(row as unknown as Record<string, unknown>, 'interruption'));
   };
 
   const tasks = async () => {
@@ -96,9 +129,9 @@ export async function loadFeedItems(
   };
 
   const parts = await Promise.all([
-    sources.events ? timed('events') : Promise.resolve([]),
+    sources.events ? events() : Promise.resolve([]),
     sources.tasks ? tasks() : Promise.resolve([]),
-    sources.interruptions ? timed('interruptions') : Promise.resolve([]),
+    sources.interruptions ? interruptions() : Promise.resolve([]),
   ]);
   return { items: parts.flat(), errors };
 }

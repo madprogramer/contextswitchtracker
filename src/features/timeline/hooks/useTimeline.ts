@@ -21,7 +21,7 @@ export function useTimeline(range: DateRange = 'today') {
 
   const load = useCallback(async () => {
     const bounds = getDateBounds(range);
-    let eq = supabase.from('events').select('*').order('occurred_at', { ascending: false }).limit(200);
+    let eq = supabase.from('events').select('*').eq('kind', 'log').order('occurred_at', { ascending: false }).limit(200);
     let iq = supabase.from('interruptions').select('*').order('occurred_at', { ascending: false }).limit(200);
     let mq = supabase.from('metrics').select('*').order('recorded_at', { ascending: false }).limit(200);
     if (bounds.from) {
@@ -53,7 +53,7 @@ export function useTimeline(range: DateRange = 'today') {
     if (!userData.user) return null;
     const { data } = await supabase
       .from('events')
-      .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString() })
+      .insert({ user_id: userData.user.id, title: title.trim(), occurred_at: new Date().toISOString(), kind: 'log' })
       .select()
       .single();
     if (data) setEvents((prev) => [data as Event, ...prev]);
@@ -191,5 +191,5 @@ export function useTimeline(range: DateRange = 'today') {
     ...metrics.map((m) => ({ kind: 'metric' as const, at: m.recorded_at, item: m })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)), [events, interruptions, metrics]);
 
-  return { events, interruptions, metrics, recentMetrics, entries, loading, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric, formatDateTime };
+  return { events, interruptions, metrics, recentMetrics, entries, loading, reload: load, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric, formatDateTime };
 }

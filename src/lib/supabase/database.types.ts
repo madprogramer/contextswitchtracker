@@ -196,6 +196,12 @@ export interface Database {
           occurred_at: string;
           title: string;
           notes: string | null;
+          kind: 'log' | 'appointment' | 'key_date';
+          ends_at: string | null;
+          all_day: boolean;
+          location: string | null;
+          recurrence: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
+          privacy: 'full' | 'partial' | 'busy';
           created_at: string;
           updated_at: string;
         };
@@ -205,6 +211,12 @@ export interface Database {
           occurred_at?: string;
           title: string;
           notes?: string | null;
+          kind?: 'log' | 'appointment' | 'key_date';
+          ends_at?: string | null;
+          all_day?: boolean;
+          location?: string | null;
+          recurrence?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
+          privacy?: 'full' | 'partial' | 'busy';
           created_at?: string;
           updated_at?: string;
         };
@@ -214,6 +226,12 @@ export interface Database {
           occurred_at?: string;
           title?: string;
           notes?: string | null;
+          kind?: 'log' | 'appointment' | 'key_date';
+          ends_at?: string | null;
+          all_day?: boolean;
+          location?: string | null;
+          recurrence?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
+          privacy?: 'full' | 'partial' | 'busy';
           created_at?: string;
           updated_at?: string;
         };

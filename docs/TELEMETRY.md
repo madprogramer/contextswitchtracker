@@ -79,13 +79,14 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `calendar.view.agenda`, `calendar.view.week` | Switching calendar view mode |
 | `calendar.task.quick_create` | Task created from a calendar slot |
 | `calendar.task.edit` | Quick edit saved |
+| `calendar.event.create`, `calendar.event.edit`, `calendar.event.delete` | Calendar entry (appointment/key date) created, edited or deleted from Calendar/Timeline |
 | `calendar.day_light.set` | Day traffic light changed from calendar/dashboard |
 | `task.quick_add` | Quick-add task created (Dashboard/Timeline/Calendar) |
 | `task.create`, `task.complete`, `task.import`, `task.export_ics` | Task create (form/promote), complete, VTODO import, .ics export |
 | `task.bulk_schedule` | Start/due assigned to selected tasks from the scheduling reminder |
 | `task.overdue_badge_click` | Nav overdue badge opened |
 | `task.carryover`, `task.fail`, `task.reset` | Goal-style task lifecycle actions (carry overdue to today, mark failed = VTODO CANCELLED, reset) |
-| `task.link`, `task.unlink`, `task.convert_to_goal` | Linking/unlinking a task to a goal; task→goal conversion |
+| `task.link`, `task.unlink`, `task.convert_to_goal`, `task.convert_to_event`, `event.convert_to_task` | Linking/unlinking a task to a goal; task→goal, task→calendar-entry and calendar-entry→task conversions |
 | `task.execution.start`, `task.execution.log`, `task.execution.stop`, `task.execution.edit`, `task.execution.delete` | Manual execution ledger actions on tasks (counts only — never labels, notes, task titles or times) |
 | `automation.token.create`, `automation.token.rotate`, `automation.token.delete` | Automation API token lifecycle on Tasks (never token values) |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |

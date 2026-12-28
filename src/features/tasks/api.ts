@@ -36,6 +36,7 @@ export type TaskDraft = {
   source_event_id?: string | null;
   uid?: string;
   parent_id?: string | null;
+  privacy?: 'full' | 'partial' | 'busy';
 };
 
 /** Inserts a task (VTODO fields). Retries without optional columns if their migration isn't pushed yet. */
@@ -57,6 +58,7 @@ export async function insertTask(supabase: Supabase, userId: string, input: Task
     due_all_day: input.due_all_day ?? false,
     dtstart_at: input.dtstart_at ?? null,
     dtstart_all_day: input.dtstart_all_day ?? false,
+    privacy: input.privacy ?? 'full',
   };
   let { data, error } = await supabase.from('tasks').insert(row).select().single();
   if (isMissingColumnError(error)) {

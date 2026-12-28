@@ -39,6 +39,19 @@ export function CalendarSubscriptions() {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const occurredAt = ev.allDay ? new Date(`${ev.date ?? ev.start.slice(0, 10)}T00:00:00`).toISOString() : ev.start;
+    // All-day endDate is exclusive; stored events use an inclusive end-of-day date.
+    let endsAt: string | null = null;
+    if (ev.allDay) {
+      const endDate = ev.endDate ?? ev.date;
+      if (endDate) {
+        const [y, m, d] = endDate.split('-').map(Number);
+        const lastDay = new Date(y, m - 1, d - 1, 23, 59, 0);
+        const startDay = new Date(occurredAt);
+        if (lastDay.getTime() > startDay.getTime()) endsAt = lastDay.toISOString();
+      }
+    } else if (ev.end) {
+      endsAt = ev.end;
+    }
     // De-duplicate without a schema change: same title at the same instant = already imported.
     const { data: existing } = await supabase
       .from('events')
@@ -55,6 +68,9 @@ export function CalendarSubscriptions() {
       title: ev.title,
       notes: [ev.sourceName ? `Imported from: ${ev.sourceName}` : null, ev.description || null].filter(Boolean).join('\n') || null,
       occurred_at: occurredAt,
+      kind: 'appointment',
+      ends_at: endsAt,
+      all_day: ev.allDay,
     });
     if (!error) {
       setImported((prev) => new Set(prev).add(`event:${ev.uid}`));

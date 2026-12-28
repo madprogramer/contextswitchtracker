@@ -46,7 +46,7 @@ export function useCommitments() {
 
     const [{ data: cs }, { data: events }, { data: hist }, { data: revs }] = await Promise.all([
       supabase.from('commitments').select('*').order('created_at', { ascending: false }),
-      supabase.from('events').select('id, occurred_at').gte('occurred_at', sinceIso).order('occurred_at', { ascending: false }).limit(5000),
+      supabase.from('events').select('id, occurred_at').eq('kind', 'log').gte('occurred_at', sinceIso).order('occurred_at', { ascending: false }).limit(5000),
       supabase.from('commitment_history').select('*').gte('date', sinceStr).order('date', { ascending: true }),
       supabase.from('commitment_revisions').select('*').order('changed_at', { ascending: false }).limit(500),
     ]);

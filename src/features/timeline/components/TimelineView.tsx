@@ -21,6 +21,10 @@ import { AttachmentSection } from '@/features/attachments/components/AttachmentS
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
+import { EventQuickEdit } from '@/features/calendar/components/EventQuickEdit';
+import { insertTask } from '@/features/tasks/api';
+import { eventToTaskDraft } from '@/lib/utils/calendarConversion';
+import { eventFromRow } from '@/lib/utils/schedule';
 import { DelegationsView } from '@/features/executions/components/DelegationsView';
 
 /**
@@ -49,7 +53,7 @@ export function TimelineView() {
   const [metricRenameFrom, setMetricRenameFrom] = useState('');
   const [metricRenameTo, setMetricRenameTo] = useState('');
 
-  const { entries, loading, recentMetrics, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
+  const { entries, loading, recentMetrics, reload: reloadTimeline, addEvent, addInterruption, addMetric, removeEvent, removeMetric, updateEvent, updateInterruption, updateMetric, renameMetric } = useTimeline(range);
   const { tags, createTag, updateTag, attachTag, detachTag, tagsForEvents } = useTags();
   const { definitions: metricDefs } = useMetricDefinitions();
 
@@ -119,7 +123,7 @@ export function TimelineView() {
   const [exportFormat, setExportFormat] = useState<'markdown' | 'text'>('markdown');
   const [exportedText, setExportedText] = useState('');
   const [showExport, setShowExport] = useState(false);
-  const [taskCreated, setTaskCreated] = useState<Set<string>>(new Set());
+  const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
   const attachments = useAttachments();
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
@@ -196,6 +200,7 @@ export function TimelineView() {
       return;
     }
     await removeEvent(id);
+    track('calendar.event.delete');
   }
 
   /** Tags picked above + inline #tokens (auto-created when new). */
@@ -316,16 +321,40 @@ export function TimelineView() {
     setEventTagMap((prev) => ({ ...prev, ...updated }));
   }
 
-  async function handleCreateTaskFromEvent(event: Event) {
+  /** Move/convert a timeline entry to a task, preserving schedule, privacy and attachments. */
+  async function handleMoveEventToTask(event: Event) {
+    if (movingTaskId) return;
+    setMovingTaskId(event.id);
     const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { error } = await supabase.from('tasks').insert({
-      user_id: userData.user.id,
-      uid: `cst-task-${crypto.randomUUID()}@contextswitchtracker`,
-      title: event.title,
-      source_event_id: event.id,
-    });
-    if (!error) { setTaskCreated((prev) => new Set(prev).add(event.id)); track('task.create'); }
+    if (!userData.user) { setMovingTaskId(null); return; }
+    const { data: created, error } = await insertTask(supabase, userData.user.id, eventToTaskDraft(event));
+    if (error || !created) {
+      setAttachmentNotice([`Could not move to task: ${error?.message ?? 'unknown error'}`]);
+      setMovingTaskId(null);
+      return;
+    }
+    const rollback = async () => {
+      await attachments.removeForEntity({ type: 'task', id: created.id });
+      await supabase.from('tasks').delete().eq('id', created.id);
+    };
+    const copyErrs = await attachments.copyForEntity({ type: 'event', id: event.id }, { type: 'task', id: created.id });
+    if (copyErrs.length > 0) {
+      setAttachmentNotice(copyErrs.map((e) => `Move failed: ${e}`));
+      await rollback();
+      setMovingTaskId(null);
+      return;
+    }
+    const removeErrs = await attachments.removeForEntity({ type: 'event', id: event.id });
+    if (removeErrs.length > 0) {
+      setAttachmentNotice(removeErrs.map((e) => `Move failed: ${e}`));
+      await rollback();
+      setMovingTaskId(null);
+      return;
+    }
+    setAttachmentNotice([]);
+    await removeEvent(event.id);
+    track('event.convert_to_task');
+    setMovingTaskId(null);
   }
 
   function generateExport() {
@@ -549,14 +578,27 @@ export function TimelineView() {
                 const key = `${entry.kind}-${entry.item.id}`;
                 const isEditing = editingKey === key;
                 if (isEditing) {
+                  const event = eventFromRow(entry.item as unknown as Record<string, unknown>, 'event');
                   return (
                     <li key={key} className="border rounded p-2 space-y-2">
-                      <Textarea value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-                      <input type="datetime-local" value={editOccurredAt} onChange={(e) => setEditOccurredAt(e.target.value)} className="rounded border px-3 py-2 text-sm" />
-                      <div className="flex gap-2">
-                        <Button type="button" onClick={() => saveEdit(entry.kind, entry.item.id)}>Save</Button>
-                        <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Cancel</Button>
-                      </div>
+                      <EventQuickEdit
+                        event={event}
+                        onClose={() => setEditingKey(null)}
+                        onSaved={() => { setEditingKey(null); void reloadTimeline(); }}
+                        onDelete={() => handleRemoveEvent(event.id)}
+                        onMoveToTask={() => handleMoveEventToTask(entry.item as Event)}
+                        attachments={(
+                          <AttachmentSection
+                            entity={{ type: 'event', id: event.id }}
+                            attachments={attachments.attachmentsFor('event', event.id)}
+                            onUpload={(files) => attachments.uploadMany({ type: 'event', id: event.id }, files)}
+                            onDelete={attachments.remove}
+                            quota={attachments.quota}
+                            compact
+                            label={event.title}
+                          />
+                        )}
+                      />
                     </li>
                   );
                 }
@@ -596,8 +638,8 @@ export function TimelineView() {
                         })()}
                       </select>
                     </div>
-                    <Button variant="ghost" onClick={() => void handleCreateTaskFromEvent(entry.item as Event)} disabled={taskCreated.has(entry.item.id)} className="ml-auto">
-                      {taskCreated.has(entry.item.id) ? 'task added' : '+ task'}
+                    <Button variant="ghost" onClick={() => void handleMoveEventToTask(entry.item as Event)} disabled={movingTaskId === entry.item.id} className="ml-auto" title="Move this entry to Tasks (keeps schedule, privacy and attachments)">
+                      {movingTaskId === entry.item.id ? 'Moving…' : 'Move to task'}
                     </Button>
                     <Button variant="ghost" onClick={() => {
                       const e = entry.item as Event;
@@ -608,7 +650,11 @@ export function TimelineView() {
                         title: e.title,
                         description: desc || null,
                         start: e.occurred_at,
-                        end: new Date(new Date(e.occurred_at).getTime() + 30 * 60 * 1000).toISOString(),
+                        end: e.ends_at ?? (e.all_day ? null : new Date(new Date(e.occurred_at).getTime() + 30 * 60 * 1000).toISOString()),
+                        allDay: e.all_day,
+                        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+                        location: e.location,
+                        recurrence: e.recurrence,
                       }));
                     }}>export .ics</Button>
                     <Button variant="ghost" onClick={() => startEdit(key, entry.item as { title?: string; name?: string; value?: number | null; occurred_at?: string; recorded_at?: string })}>edit</Button>

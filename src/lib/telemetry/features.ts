@@ -32,6 +32,9 @@ export const FEATURE_CATALOGUE = [
   { name: 'calendar.view.week', label: 'Calendar: week grid', category: 'Calendar', kind: 'action' },
   { name: 'calendar.task.quick_create', label: 'Calendar: task created in a slot', category: 'Calendar', kind: 'action' },
   { name: 'calendar.task.edit', label: 'Calendar: task quick-edited', category: 'Calendar', kind: 'action' },
+  { name: 'calendar.event.create', label: 'Calendar: appointment/key date created', category: 'Calendar', kind: 'action' },
+  { name: 'calendar.event.edit', label: 'Calendar: appointment/key date edited', category: 'Calendar', kind: 'action' },
+  { name: 'calendar.event.delete', label: 'Calendar: appointment/key date deleted', category: 'Calendar', kind: 'action' },
   { name: 'calendar.day_light.set', label: 'Calendar: day light changed', category: 'Calendar', kind: 'action' },
 
   // Tasks
@@ -48,6 +51,8 @@ export const FEATURE_CATALOGUE = [
   { name: 'task.link', label: 'Task linked to a goal', category: 'Tasks', kind: 'action' },
   { name: 'task.unlink', label: 'Task unlinked from a goal', category: 'Tasks', kind: 'action' },
   { name: 'task.convert_to_goal', label: 'Task converted to a goal', category: 'Tasks', kind: 'action' },
+  { name: 'task.convert_to_event', label: 'Task moved to Calendar as an event', category: 'Tasks', kind: 'action' },
+  { name: 'event.convert_to_task', label: 'Calendar event moved to Tasks', category: 'Tasks', kind: 'action' },
   { name: 'task.execution.start', label: 'Task execution started', category: 'Tasks', kind: 'action' },
   { name: 'task.execution.log', label: 'Task execution logged (completed)', category: 'Tasks', kind: 'action' },
   { name: 'task.execution.stop', label: 'Task execution stopped', category: 'Tasks', kind: 'action' },

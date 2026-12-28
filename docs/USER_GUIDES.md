@@ -2,6 +2,32 @@
 
 Click-by-click recipes for common CST tasks. The same guide is available in the app at **Guide** (`/guide`). More guides are planned in GitHub issue #17.
 
+## Add calendar entries and change their category
+
+Use this for appointments and key dates (renewals, deadlines) that belong on the Calendar without cluttering the Timeline, and to move historical tasks into Calendar or events back to Tasks.
+
+### Create an appointment or key date
+
+1. Open **Calendar** (`/calendar`) and click **+ Task**, **+ Appointment** or **+ Key date** in the header, or click a day/slot's **+ new** / **+ task** area. In the form choose the category (**Task**, **Appointment** or **Key date**).
+2. For an appointment/key date enter the title, pick its privacy light (**Shared as**), choose **All day** or a start/end date+time (an all-day end date is inclusive and spans multiple days), optionally add a **Location**, a repeat (**Daily / Weekly / Monthly / Yearly**) and notes. Recurring entries appear on every occurrence in the visible range.
+3. Click **Add**. Tasks keep the quick-add syntax (`!high`, `due:fri`) and the slot's date/time.
+4. Click any event on Agenda or Week to open its editor: change category (**Timeline log / Appointment / Key date**), title, privacy, all-day/dates, location, recurrence, notes, attachments or delete it. Editing/deleting/moving a recurring occurrence updates the whole series (the editor notes this).
+
+### What each category affects
+
+- **Timeline log** events appear on Timeline, Heatmap, Dashboard timeline, Delegations context and tag time logs, as well as Calendar.
+- **Appointment** and **Key date** entries appear on Calendar, share links, feeds, `.ics` and text exports, but **not** in Timeline or Heatmap. Key dates are marked in the editor/cards; appointments and key dates have distinct colours.
+- **Privacy:** each event has its own traffic light. Share links and exports use the least transparent of link × day light(s) × event light; yellow/red strips category, location, recurrence and attachment links. A red/yellow day inside a multi-day span (or a recurring occurrence's day) also caps that entry.
+- **Feed/export details:** all-day/multi-day events export as `VALUE=DATE` with an exclusive `DTEND`, timed events keep their explicit end, locations export as `LOCATION`, and recurrence exports as `RRULE` in the personal feed. Share links expand recurring entries within the feed window so every occurrence is privacy-checked.
+
+### Move between tasks and events
+
+1. **Task → event (incl. historical tasks):** on **Tasks** (`/tasks`), click **Move to event** on any task row — open, or under **Done / failed**. CST creates a calendar appointment preserving title, notes, dates (date-only becomes all-day) and privacy, copies attachments, then removes the task. Undated historical tasks use `completed_at`, else `created_at`, else now.
+2. **Event → task:** in the Calendar or Timeline event editor click **Move to task**. CST creates a task preserving title, notes, schedule (all-day/multi-day spans become start+due all-day; single-day all-day becomes date-only due) and privacy, copies attachments, then removes the event.
+3. **Change event category:** click the event in Calendar, then change **Entry category** between **Timeline log**, **Appointment** and **Key date** and save. Moving it to **Timeline log** makes it appear in Timeline/Heatmap; moving a log to Appointment/Key date moves it out of Timeline while keeping it on Calendar.
+4. You can also open a task from Calendar and click **Move to event** there. Conversions are also available from the event editor in Timeline via **Move to task**.
+
+
 ## Link tasks and daily goals
 
 Use this when a promise/responsibility (task) supports a daily hypothesis (goal), or when the same item belongs on both lists. Tasks and goals stay separate tables, but they can be linked many-to-many and converted both ways.
@@ -105,7 +131,7 @@ The selected day's **day light** and each **task light** still apply on top of y
 
 1. Open the day's **▾** menu and click **Share today (privacy-safe)** / **Share tomorrow (privacy-safe)**, or go to **Calendar → Share / export** (`/calendar/share?preset=today#export` or `/calendar/share?preset=tomorrow#export`).
 2. The **Send a schedule** range is preset to **Today** or **Tomorrow**, and source filters from Calendar carry over. Pick the recipient's transparency (green = prefixed title + notes, yellow = shortened title + description excerpt, red = `Busy` blocks).
-3. Day lights and per-task lights still apply — the least transparent one wins. Descriptions are left out unless you tick **Descriptions (long ones shortened; yellow excerpt)**.
+3. Day lights and per-task/per-event lights still apply — the least transparent one wins. Descriptions are left out unless you tick **Descriptions (long ones shortened; yellow excerpt)**.
 4. Click **Download .ics** or **Copy text** to send it yourself.
 
 This is the same traffic-light model as Export today / Export tomorrow; use it when you want the extra options (sources, range, descriptions toggle, editable text) or a share link.

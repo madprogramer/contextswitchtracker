@@ -18,7 +18,7 @@ export function useDashboard(range: DateRange = 'today') {
     if (bounds.from) gq = gq.gte('date', toDateInputValue(bounds.from));
     if (bounds.to) gq = gq.lte('date', toDateInputValue(bounds.to));
 
-    let eq = supabase.from('events').select('*').order('occurred_at');
+    let eq = supabase.from('events').select('*').eq('kind', 'log').order('occurred_at');
     if (bounds.from) eq = eq.gte('occurred_at', bounds.from.toISOString());
     if (bounds.to) eq = eq.lte('occurred_at', bounds.to.toISOString());
 

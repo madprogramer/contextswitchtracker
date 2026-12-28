@@ -5,6 +5,7 @@ import {
   EVENT_COLUMNS,
   INTERRUPTION_COLUMNS,
   deriveEventEnds,
+  expandRecurringEvents,
   CLIENT_TASK_COLUMNS as TASK_COLUMNS,
   eventFromRow,
   isOpenTask,
@@ -53,21 +54,43 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
       return res.data ?? [];
     };
 
-    const timed = (table: 'events' | 'interruptions') =>
-      supabase
-        .from(table)
-        .select(table === 'interruptions' ? INTERRUPTION_COLUMNS : EVENT_COLUMNS)
-        .gte('occurred_at', fromIso)
-        .lte('occurred_at', toIso)
-        .order('occurred_at', { ascending: true })
-        .limit(2000);
+    const eventsOverlapping = events
+      ? supabase
+          .from('events')
+          .select(EVENT_COLUMNS)
+          .lte('occurred_at', toIso)
+          .or(`ends_at.gte.${fromIso},occurred_at.gte.${fromIso}`)
+          .order('occurred_at', { ascending: true })
+          .limit(2000)
+      : null;
+    // Recurring masters may start before the range; expand their occurrences below.
+    const eventsRecurring = events
+      ? supabase
+          .from('events')
+          .select(EVENT_COLUMNS)
+          .not('recurrence', 'is', null)
+          .lte('occurred_at', toIso)
+          .order('occurred_at', { ascending: true })
+          .limit(2000)
+      : null;
+
+    const interruptionsQuery = interruptions
+      ? supabase
+          .from('interruptions')
+          .select(INTERRUPTION_COLUMNS)
+          .gte('occurred_at', fromIso)
+          .lte('occurred_at', toIso)
+          .order('occurred_at', { ascending: true })
+          .limit(2000)
+      : null;
 
     const tasksBy = (column: 'due_at' | 'dtstart_at') =>
       supabase.from('tasks').select(TASK_COLUMNS).gte(column, fromIso).lte(column, toIso).limit(2000);
 
-    const [ev, intr, byDue, byStart, undated] = await Promise.all([
-      events ? timed('events') : null,
-      interruptions ? timed('interruptions') : null,
+    const [ev, evRecurring, intr, byDue, byStart, undated] = await Promise.all([
+      eventsOverlapping,
+      eventsRecurring,
+      interruptionsQuery,
       tasks ? tasksBy('due_at') : null,
       tasks ? tasksBy('dtstart_at') : null,
       unscheduledTasks
@@ -83,7 +106,12 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     ]);
 
     const next: ScheduleItem[] = [];
-    if (ev) next.push(...collect(ev).map((r) => eventFromRow(r as unknown as Row, 'event')));
+    if (ev || evRecurring) {
+      const eventRows = new Map<string, Record<string, unknown>>();
+      if (ev) for (const row of collect(ev)) eventRows.set(String((row as Row).id), row as Row);
+      if (evRecurring) for (const row of collect(evRecurring)) eventRows.set(String((row as Row).id), row as Record<string, unknown>);
+      next.push(...Array.from(eventRows.values()).map((r) => eventFromRow(r, 'event')));
+    }
     if (intr) next.push(...collect(intr).map((r) => eventFromRow(r as unknown as Row, 'interruption')));
 
     const taskMap = new Map<string, ScheduleTask>();
@@ -99,7 +127,8 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     next.push(...taskMap.values());
 
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    setItems(sortSchedule(deriveEventEnds(next, tz)));
+    const expanded = expandRecurringEvents(next, fromIso, toIso, tz);
+    setItems(sortSchedule(deriveEventEnds(expanded, tz)));
     setError(errors.length > 0 ? errors.join('; ') : null);
     setLoading(false);
   }, [supabase, fromIso, toIso, tasks, events, interruptions, unscheduledTasks]);
