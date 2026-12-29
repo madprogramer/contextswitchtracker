@@ -43,7 +43,9 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
   const areaPath = `${linePath} L${lineX(n - 1).toFixed(1)},${PAD_T + PLOT_H} L${lineX(0).toFixed(1)},${PAD_T + PLOT_H} Z`;
 
   const latest = points[n - 1];
-  const rangeClosed = points.reduce((s, p) => s + p.closed, 0);
+  const rangeClosedSuccess = points.reduce((s, p) => s + p.closedSuccess, 0);
+  const rangeClosedFailed = points.reduce((s, p) => s + p.closedFailed, 0);
+  const rangeClosed = rangeClosedSuccess + rangeClosedFailed;
   const rangeCreated = points.reduce((s, p) => s + p.created, 0);
   const labelStep = Math.max(1, Math.ceil(n / 8));
   const ticks = Array.from(new Set([0, Math.round(maxY / 2), maxY])).sort((a, b) => a - b);
@@ -54,7 +56,7 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
         <div>
           <h2 className="font-medium">Task history</h2>
           <p className="text-xs text-gray-500">
-            Outstanding (open) tasks per local day and how many were closed that day — computed from task created/completed timestamps.
+            Outstanding (open) tasks per local day and closes that day, split into successful completions and failed/cancelled tasks — computed from task timestamps.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs">
@@ -76,15 +78,20 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
           Outstanding today: <b>{latest.outstanding}</b>
         </span>
         <span>
-          Closed today: <b>{latest.closed}</b>
+          Closed today: <b>{latest.closed}</b>{' '}
+          <span className="text-xs text-gray-500">
+            (<span className="text-emerald-700">{latest.closedSuccess} success</span>
+            {' · '}
+            <span className="text-red-700">{latest.closedFailed} failed</span>)
+          </span>
         </span>
         <span className="text-gray-500">
-          In range: {rangeClosed} closed · {rangeCreated} created
+          In range: {rangeClosedSuccess} succeeded · {rangeClosedFailed} failed · {rangeClosed} closed · {rangeCreated} created
         </span>
       </div>
 
       <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full min-w-[520px]" role="img" aria-label="Outstanding tasks and tasks closed per day">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full min-w-[520px]" role="img" aria-label="Outstanding tasks and successful and failed closes per day">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD_L} x2={W - PAD_R} y1={y(t)} y2={y(t)} stroke="#e5e7eb" strokeWidth={1} />
@@ -95,10 +102,19 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
           ))}
 
           {points.map((p, i) => {
-            const h = PAD_T + PLOT_H - y(p.closed);
-            return h > 0 ? (
-              <rect key={`bar-${p.date}`} x={barX(i)} y={y(p.closed)} width={barW} height={h} fill="#10b981" opacity={0.7} rx={1} />
-            ) : null;
+            const successH = PAD_T + PLOT_H - y(p.closedSuccess);
+            const failedH = PAD_T + PLOT_H - y(p.closedSuccess + p.closedFailed);
+            const failedTop = PAD_T + PLOT_H - failedH;
+            return (
+              <g key={`bar-${p.date}`}>
+                {successH > 0 && (
+                  <rect x={barX(i)} y={y(p.closedSuccess)} width={barW} height={successH} fill="#10b981" opacity={0.75} rx={1} />
+                )}
+                {failedH > 0 && (
+                  <rect x={barX(i)} y={failedTop} width={barW} height={failedH - successH} fill="#ef4444" opacity={0.8} rx={1} />
+                )}
+              </g>
+            );
           })}
 
           <path d={areaPath} fill="rgba(79, 70, 229, 0.10)" />
@@ -119,7 +135,7 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
           {points.map((p, i) => (
             <rect key={`hit-${p.date}`} x={PAD_L + i * slot} y={PAD_T} width={slot} height={PLOT_H} fill="transparent">
               <title>
-                {p.date}: {p.outstanding} outstanding · {p.closed} closed · {p.created} created
+                {p.date}: {p.outstanding} outstanding · {p.closedSuccess} succeeded · {p.closedFailed} failed · {p.created} created
               </title>
             </rect>
           ))}
@@ -131,7 +147,10 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
           <span className="inline-block h-2 w-3 rounded-sm bg-indigo-600" /> Outstanding at end of day
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="inline-block h-2 w-3 rounded-sm bg-emerald-500" /> Closed that day
+          <span className="inline-block h-2 w-3 rounded-sm bg-emerald-500" /> Closed: success (completed)
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block h-2 w-3 rounded-sm bg-red-500" /> Closed: failed (cancelled)
         </span>
         <span className="text-gray-400">Retroactive from existing task timestamps; deleted or re-opened tasks change past days.</span>
       </div>

@@ -12,9 +12,13 @@ export interface TaskHistoryPoint {
   date: string;
   /** Tasks created on this day. */
   created: number;
-  /** Tasks completed on this day (status COMPLETED). */
+  /** Total tasks closed on this day (`closedSuccess + closedFailed`). */
   closed: number;
-  /** Tasks still open at the end of this day (retrospective from created/completed timestamps). */
+  /** Tasks successfully completed on this day (status COMPLETED). */
+  closedSuccess: number;
+  /** Tasks failed/cancelled on this day (status CANCELLED). */
+  closedFailed: number;
+  /** Tasks still open at the end of this day (retrospective from created/closed timestamps). */
   outstanding: number;
 }
 
@@ -51,42 +55,54 @@ export function daysFromEarliest(tasks: TaskHistoryInput[], now: Date = new Date
 /**
  * Retrospective daily task history from current task rows.
  *
- * - `closed` counts tasks with status COMPLETED by `completed_at` (fallback
+ * - `closedSuccess` counts COMPLETED tasks by `completed_at` (fallback
  *   `updated_at`/`created_at` if a completed row has no timestamp).
+ * - `closedFailed` counts CANCELLED/failed tasks by the failure update time
+ *   (`updated_at`, with `completed_at`/`created_at` as fallbacks). Failed
+ *   tasks are closes too, so they stop counting as outstanding from that day.
  * - `outstanding` at the end of a day counts tasks created on/before that day
- *   and not yet completed then.
- * - CANCELLED tasks are ignored. Re-opened tasks lose `completed_at`, and
- *   deleted tasks disappear, so past days reflect the current rows.
+ *   and not yet closed (successfully or failed) then.
+ * - Re-opened tasks lose `completed_at` and status, and deleted tasks
+ *   disappear, so past days reflect the current rows.
  */
 export function computeTaskHistory(tasks: TaskHistoryInput[], dayKeys: string[]): TaskHistoryPoint[] {
-  const rows = tasks
-    .filter((t) => t.status !== 'CANCELLED')
-    .map((t) => {
-      const created = new Date(t.created_at).getTime();
-      let closed: number | null = null;
-      if (t.status === 'COMPLETED') {
-        const stamp = t.completed_at ?? t.updated_at ?? t.created_at;
-        closed = new Date(stamp).getTime();
-      }
-      return {
-        created,
-        closed,
-        createdKey: toLocalDateString(new Date(t.created_at)),
-        closedKey: closed != null ? toLocalDateString(new Date(closed)) : null,
-      };
-    });
+  const rows = tasks.map((t) => {
+    const created = new Date(t.created_at).getTime();
+    let closed: number | null = null;
+    let outcome: 'success' | 'failed' | null = null;
+    if (t.status === 'COMPLETED') {
+      const stamp = t.completed_at ?? t.updated_at ?? t.created_at;
+      closed = new Date(stamp).getTime();
+      outcome = 'success';
+    } else if (t.status === 'CANCELLED') {
+      const stamp = t.updated_at ?? t.completed_at ?? t.created_at;
+      closed = new Date(stamp).getTime();
+      outcome = 'failed';
+    }
+    return {
+      created,
+      closed,
+      outcome,
+      createdKey: toLocalDateString(new Date(t.created_at)),
+      closedKey: closed != null ? toLocalDateString(new Date(closed)) : null,
+    };
+  });
 
   return dayKeys.map((date) => {
     const [y, m, d] = date.split('-').map(Number);
     const endMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
     let created = 0;
-    let closed = 0;
+    let closedSuccess = 0;
+    let closedFailed = 0;
     let outstanding = 0;
     for (const r of rows) {
       if (r.createdKey === date) created += 1;
-      if (r.closedKey === date) closed += 1;
+      if (r.closedKey === date) {
+        if (r.outcome === 'success') closedSuccess += 1;
+        else if (r.outcome === 'failed') closedFailed += 1;
+      }
       if (r.created <= endMs && (r.closed == null || r.closed > endMs)) outstanding += 1;
     }
-    return { date, created, closed, outstanding };
+    return { date, created, closed: closedSuccess + closedFailed, closedSuccess, closedFailed, outstanding };
   });
 }

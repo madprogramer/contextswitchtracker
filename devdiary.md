@@ -1,3 +1,12 @@
+2026-12-29 09:32 CET
+
+Ahmet: "Task history: Can we indicate success and fail closes distinctly?"
+
+[DeepSeek V4.1 Flash 1214 Free]: Split task-history closes into successful completions vs failures.
+- **Data (`src/features/tasks/taskHistory.ts`):** `TaskHistoryPoint` now has `closedSuccess` (`COMPLETED`, bucketed by `completed_at` with `updated_at`/`created_at` fallbacks), `closedFailed` (`CANCELLED`, bucketed by `updated_at` — the failure status-change timestamp — with `completed_at`/`created_at` fallbacks), plus `closed` as their sum. Failed tasks now count as closed and stop contributing to `outstanding` from their failure day (previously CANCELLED tasks were ignored entirely).
+- **Chart (`TaskHistoryChart.tsx`):** closes are stacked bars per day — green success on the bottom, red failure on top — with legend entries, line aria-label, and today/range summaries showing success, failed and total closes; hover tooltips show outstanding · succeeded · failed · created. Max Y includes total closes.
+- **Tests/docs:** added `src/features/tasks/taskHistory.test.ts` (success/failure bucketing, timestamp fallbacks, cancellation stops outstanding, created counts, empty range; passes under `TZ=Europe/Copenhagen` and `TZ=America/New_York`). Updated README and ARCHITECTURE; no schema change. `typecheck`, `lint`, `build` clean. Manual browser check of the stacked chart pending from Ahmet.
+
 2026-12-28 22:16 CET
 
 Ahmet: "Can we implement this- also ensure it is possible to change category (historical tasks should be moved to event etc.)"
