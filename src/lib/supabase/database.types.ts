@@ -202,6 +202,7 @@ export interface Database {
           location: string | null;
           recurrence: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
           privacy: 'full' | 'partial' | 'busy';
+          source_task_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -217,6 +218,7 @@ export interface Database {
           location?: string | null;
           recurrence?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
           privacy?: 'full' | 'partial' | 'busy';
+          source_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -232,6 +234,7 @@ export interface Database {
           location?: string | null;
           recurrence?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
           privacy?: 'full' | 'partial' | 'busy';
+          source_task_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -536,6 +539,9 @@ export interface Database {
           privacy: 'full' | 'partial' | 'busy';
           due_all_day: boolean;
           dtstart_all_day: boolean;
+          closed_at: string | null;
+          outcome_note: string | null;
+          archived_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -559,6 +565,9 @@ export interface Database {
           privacy?: 'full' | 'partial' | 'busy';
           due_all_day?: boolean;
           dtstart_all_day?: boolean;
+          closed_at?: string | null;
+          outcome_note?: string | null;
+          archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -582,8 +591,47 @@ export interface Database {
           privacy?: 'full' | 'partial' | 'busy';
           due_all_day?: boolean;
           dtstart_all_day?: boolean;
+          closed_at?: string | null;
+          outcome_note?: string | null;
+          archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
+      task_outcomes: {
+        Row: {
+          id: string;
+          user_id: string;
+          task_id: string;
+          outcome: 'success' | 'failed';
+          closed_at: string;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          task_id: string;
+          outcome: 'success' | 'failed';
+          closed_at?: string;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          task_id?: string;
+          outcome?: 'success' | 'failed';
+          closed_at?: string;
+          note?: string | null;
+          created_at?: string;
         };
         Relationships: {
           foreignKeyName: string;

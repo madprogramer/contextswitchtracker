@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { computeTaskHistory, daysFromEarliest, lastNDays, type TaskHistoryInput } from '../taskHistory';
+import { computeTaskHistory, daysFromEarliest, lastNDays, type TaskHistoryInput, type TaskOutcomeInput } from '../taskHistory';
+import { summarizeCapacity } from '../taskOutcomes';
 
 type Span = '14d' | '30d' | '90d' | 'all';
 
@@ -21,13 +23,14 @@ const PAD_B = 28;
 const PLOT_W = W - PAD_L - PAD_R;
 const PLOT_H = H - PAD_T - PAD_B;
 
-export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
+export function TaskHistoryChart({ tasks, outcomes }: { tasks: TaskHistoryInput[]; outcomes?: TaskOutcomeInput[] }) {
   const [span, setSpan] = useState<Span>('all');
 
   const points = useMemo(() => {
     const keys = span === 'all' ? daysFromEarliest(tasks) : lastNDays(Number(span.replace('d', '')), new Date());
-    return computeTaskHistory(tasks, keys);
-  }, [tasks, span]);
+    return computeTaskHistory(tasks, keys, outcomes);
+  }, [tasks, span, outcomes]);
+  const capacity = useMemo(() => summarizeCapacity(outcomes ?? []), [outcomes]);
 
   if (points.length === 0) return null;
 
@@ -56,10 +59,14 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
         <div>
           <h2 className="font-medium">Task history</h2>
           <p className="text-xs text-gray-500">
-            Outstanding (open) tasks per local day and closes that day, split into successful completions and failed/cancelled tasks — computed from task timestamps.
+            Outstanding (open) tasks per local day and closes that day, split into successful completions and failed/cancelled tasks.
+            Closes come from durable outcome records, so they survive re-opens and archive.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs">
+          <Link href="/outcomes" className="rounded border px-2 py-1 underline" title="Durable outcomes, capacity and archived/converted tasks">
+            Outcomes &amp; capacity →
+          </Link>
           {SPANS.map((s) => (
             <button
               key={s.key}
@@ -88,6 +95,13 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
         <span className="text-gray-500">
           In range: {rangeClosedSuccess} succeeded · {rangeClosedFailed} failed · {rangeClosed} closed · {rangeCreated} created
         </span>
+        {capacity.total > 0 && (
+          <span className="text-gray-500">
+            Durable capacity: {capacity.success}/{capacity.total} succeeded
+            {capacity.successRate != null ? ` (${Math.round(capacity.successRate * 100)}%)` : ''}
+            {' · '}last 30 days: {capacity.recentSuccess} success / {capacity.recentFailed} failed
+          </span>
+        )}
       </div>
 
       <div className="overflow-x-auto">
@@ -152,7 +166,7 @@ export function TaskHistoryChart({ tasks }: { tasks: TaskHistoryInput[] }) {
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-2 w-3 rounded-sm bg-red-500" /> Closed: failed (cancelled)
         </span>
-        <span className="text-gray-400">Retroactive from existing task timestamps; deleted or re-opened tasks change past days.</span>
+        <span className="text-gray-400">Durable outcomes survive re-opens/archive; hard-deleting a task removes its outcome history. Outstanding is retrospective from current task rows.</span>
       </div>
     </section>
   );

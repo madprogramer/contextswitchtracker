@@ -39,6 +39,8 @@ type Row = Record<string, unknown>;
 export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
   const supabase = createClient();
   const [items, setItems] = useState<ScheduleItem[]>([]);
+  /** Archived task partners referenced by `events.source_task_id` (for Calendar coalescing/milestones). */
+  const [linkedTasks, setLinkedTasks] = useState<ScheduleTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,7 +87,13 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
       : null;
 
     const tasksBy = (column: 'due_at' | 'dtstart_at') =>
-      supabase.from('tasks').select(TASK_COLUMNS).gte(column, fromIso).lte(column, toIso).limit(2000);
+      supabase
+        .from('tasks')
+        .select(TASK_COLUMNS)
+        .is('archived_at', null)
+        .gte(column, fromIso)
+        .lte(column, toIso)
+        .limit(2000);
 
     const [ev, evRecurring, intr, byDue, byStart, undated] = await Promise.all([
       eventsOverlapping,
@@ -97,6 +105,7 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
         ? supabase
             .from('tasks')
             .select(TASK_COLUMNS)
+            .is('archived_at', null)
             .is('due_at', null)
             .is('dtstart_at', null)
             .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
@@ -114,6 +123,23 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     }
     if (intr) next.push(...collect(intr).map((r) => eventFromRow(r as unknown as Row, 'interruption')));
 
+    // Events converted from tasks keep the task archived; load those linked tasks so
+    // Calendar can show lifecycle milestones inline and coalesce the pair.
+    const linkedTaskIds = new Set<string>();
+    for (const item of next) {
+      if (item.kind === 'event' && item.sourceTaskId) linkedTaskIds.add(item.sourceTaskId);
+    }
+    let linked: ScheduleTask[] = [];
+    if (linkedTaskIds.size > 0) {
+      const { data, error: linkError } = await supabase
+        .from('tasks')
+        .select(TASK_COLUMNS)
+        .in('id', Array.from(linkedTaskIds))
+        .limit(2000);
+      if (linkError) errors.push(linkError.message);
+      linked = (data ?? []).map((row) => taskFromRow(row as Row));
+    }
+
     const taskMap = new Map<string, ScheduleTask>();
     for (const res of [byDue, byStart, undated]) {
       if (!res) continue;
@@ -129,6 +155,7 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const expanded = expandRecurringEvents(next, fromIso, toIso, tz);
     setItems(sortSchedule(deriveEventEnds(expanded, tz)));
+    setLinkedTasks(linked.filter((t) => !taskMap.has(t.id)));
     setError(errors.length > 0 ? errors.join('; ') : null);
     setLoading(false);
   }, [supabase, fromIso, toIso, tasks, events, interruptions, unscheduledTasks]);
@@ -139,5 +166,5 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
 
   const openTasks = items.filter((i): i is ScheduleTask => i.kind === 'task' && isOpenTask(i));
 
-  return { items, openTasks, loading, error, reload: load };
+  return { items, linkedTasks, openTasks, loading, error, reload: load };
 }

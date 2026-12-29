@@ -39,6 +39,12 @@ export type CalItem = {
   task?: ScheduleTask;
   /** Underlying calendar entry (appointments/key dates/log events), when kind is `event`. */
   event?: ScheduleEvent;
+  /** Provenance partner coalesced into this logical item (archived task on an event). */
+  linkedTask?: ScheduleTask;
+  /** Provenance partner coalesced into this logical item (event on a task). */
+  linkedEvent?: ScheduleEvent;
+  /** Which conversion produced the linked pair. */
+  linkedKind?: 'task-from-event' | 'event-from-task';
   eventKind?: EventKind;
   location?: string | null;
   recurrence?: EventRecurrence | null;
@@ -49,11 +55,55 @@ export type CalItem = {
 
 const MIN = 60 * 1000;
 
-/** Tasks are placed by start (else due); date-only values become all-day items. */
-export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): CalItem[] {
+/**
+ * Tasks are placed by start (else due); date-only values become all-day items.
+ *
+ * Linked task ↔ event pairs coalesce to one logical item:
+ * - event → task (active task with `sourceEventId`): the task is primary and the
+ *   duplicate event is hidden, with `linkedEvent` attached for provenance.
+ * - task → event (archived task referenced by `event.sourceTaskId`): the event is
+ *   primary and carries `linkedTask` so lifecycle milestones/outcome stay visible.
+ * Both rows stay intact in storage.
+ */
+export function toCalItems(
+  items: ScheduleItem[],
+  externals: ExternalEvent[],
+  opts: { linkedTasks?: ScheduleTask[]; extraTasks?: ScheduleTask[] } = {},
+): CalItem[] {
   const out: CalItem[] = [];
+  const allTasks = [
+    ...items.filter((i): i is ScheduleTask => i.kind === 'task'),
+    ...(opts.linkedTasks ?? []),
+    ...(opts.extraTasks ?? []),
+  ];
+  const taskById = new Map(allTasks.map((t) => [t.id, t]));
+  const taskEvents = items.filter((i): i is ScheduleEvent => i.kind === 'event');
+  // Only tasks actually rendered (source filter on, not archived) may suppress an event.
+  // `opts.linkedTasks` exists to annotate events converted from archived tasks.
+  const renderedTaskIds = new Set([
+    ...items.filter((i): i is ScheduleTask => i.kind === 'task').map((t) => t.id),
+    ...(opts.extraTasks ?? []).map((t) => t.id),
+  ]);
+
+  // Active tasks linked from an event: task primary, event suppressed.
+  // Every occurrence of a recurring series is suppressed, not just the first.
+  const suppressedEventIds = new Set<string>();
+  const linkedEventByTask = new Map<string, ScheduleEvent>();
+  for (const task of allTasks) {
+    if (task.archivedAt || !renderedTaskIds.has(task.id)) continue;
+    const linked = taskEvents.filter((e) =>
+      (task.sourceEventId != null && (e.id === task.sourceEventId || e.seriesId === task.sourceEventId))
+      || e.sourceTaskId === task.id,
+    );
+    if (linked.length === 0) continue;
+    for (const event of linked) suppressedEventIds.add(event.id);
+    linkedEventByTask.set(task.id, linked[0]);
+  }
+
   for (const item of items) {
     if (item.kind === 'task') {
+      // Archived tasks are represented by their converted event (if loaded).
+      if (item.archivedAt) continue;
       const useStart = !!item.dtstart;
       const at = item.dtstart ?? item.due;
       if (!at) continue;
@@ -66,6 +116,7 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
         const due = new Date(item.due);
         if (due > start && toLocalDateString(due) === toLocalDateString(start)) end = due;
       }
+      const linkedEvent = linkedEventByTask.get(item.id);
       out.push({
         key: `task-${item.id}`,
         kind: 'task',
@@ -77,9 +128,17 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
         label: useStart ? (allDay ? 'starts' : undefined) : 'due',
         done: !isOpenTask(item),
         task: item,
+        linkedEvent,
+        linkedKind: linkedEvent ? (item.sourceEventId === linkedEvent.id || item.sourceEventId === linkedEvent.seriesId ? 'task-from-event' : 'event-from-task') : undefined,
       });
       continue;
     }
+    if (item.kind === 'event' && suppressedEventIds.has(item.id)) continue;
+    const linkedTaskCandidate = item.kind === 'event' && item.sourceTaskId ? taskById.get(item.sourceTaskId) : undefined;
+    const linkedTask = linkedTaskCandidate?.archivedAt ? linkedTaskCandidate : undefined;
+    const linkedMeta = linkedTask
+      ? { linkedTask, linkedKind: 'event-from-task' as const }
+      : {};
     const start = new Date(item.start);
     const eventKind = item.eventKind ?? 'log';
     if (item.allDay) {
@@ -105,6 +164,7 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
           eventKind,
           location: item.location ?? null,
           recurrence: item.recurrence ?? item.seriesRecurrence ?? null,
+          ...linkedMeta,
         });
         if (!multiDay) break;
         const next = new Date(y, m - 1, d + 1);
@@ -125,6 +185,7 @@ export function toCalItems(items: ScheduleItem[], externals: ExternalEvent[]): C
       eventKind,
       location: item.location ?? null,
       recurrence: item.recurrence ?? item.seriesRecurrence ?? null,
+      ...linkedMeta,
     });
   }
   for (const ev of externals) {

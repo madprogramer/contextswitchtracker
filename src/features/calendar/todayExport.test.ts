@@ -486,6 +486,11 @@ const richTask: ScheduleTask = {
   status: 'COMPLETED',
   percentComplete: 100,
   completedAt: at(12, 30),
+  closedAt: at(12, 30),
+  outcomeNote: 'Learning: start earlier next time',
+  createdAt: at(8),
+  archivedAt: at(13),
+  listId: 'list-work',
   sequence: 4,
   sourceEventId: 'event-123',
   attachments: [{ url: 'https://example.test/private-proof', mimeType: 'image/jpeg', name: 'proof.jpg' }],
@@ -499,6 +504,11 @@ assert.equal(partialTask.priority, null);
 assert.equal(partialTask.status, 'NEEDS-ACTION');
 assert.equal(partialTask.percentComplete, null);
 assert.equal(partialTask.completedAt, null);
+assert.equal(partialTask.closedAt, null);
+assert.equal(partialTask.outcomeNote, null);
+assert.equal(partialTask.createdAt, null);
+assert.equal(partialTask.archivedAt, null);
+assert.equal(partialTask.listId, null);
 assert.equal(partialTask.sequence, null);
 assert.equal(partialTask.sourceEventId, null);
 assert.equal(partialTask.attachments, undefined);
@@ -519,6 +529,11 @@ assert.equal(redTask.priority, null);
 assert.equal(redTask.status, 'NEEDS-ACTION');
 assert.equal(redTask.percentComplete, null);
 assert.equal(redTask.completedAt, null);
+assert.equal(redTask.closedAt, null);
+assert.equal(redTask.outcomeNote, null);
+assert.equal(redTask.createdAt, null);
+assert.equal(redTask.archivedAt, null);
+assert.equal(redTask.listId, null);
 assert.equal(redTask.sequence, null);
 assert.equal(redTask.sourceEventId, null);
 assert.equal(redTask.attachments, undefined);
@@ -535,6 +550,11 @@ assert.equal(fullTask.priority, 1);
 assert.equal(fullTask.status, 'COMPLETED');
 assert.equal(fullTask.percentComplete, 100);
 assert.equal(fullTask.completedAt, at(12, 30));
+assert.equal(fullTask.closedAt, at(12, 30));
+assert.equal(fullTask.outcomeNote, 'Learning: start earlier next time');
+assert.equal(fullTask.createdAt, at(8));
+assert.equal(fullTask.archivedAt, at(13));
+assert.equal(fullTask.listId, 'list-work');
 assert.equal(fullTask.sequence, 4);
 assert.equal(fullTask.sourceEventId, 'event-123');
 assert.equal(fullTask.attachments?.length, 1);

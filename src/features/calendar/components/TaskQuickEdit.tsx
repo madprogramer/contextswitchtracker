@@ -85,8 +85,8 @@ export function TaskQuickEdit({ task, onClose, onSaved, onMoveToEvent, timeTrack
         <Button type="button" onClick={() => void save()} disabled={busy || !title.trim()}>Save</Button>
         <Button type="button" variant="ghost" onClick={() => void toggleDone()} disabled={busy}>{done ? 'Reopen' : 'Mark done'}</Button>
         {onMoveToEvent && (
-          <Button type="button" variant="ghost" onClick={() => void onMoveToEvent()} disabled={busy} title="Move this task to the Calendar as an appointment (keeps notes and attachments)">
-            Move to event
+          <Button type="button" variant="ghost" onClick={() => void onMoveToEvent()} disabled={busy} title="Create a linked calendar entry and archive this task (keeps notes, attachments and outcome history)">
+            Convert to event
           </Button>
         )}
         <Button type="button" variant="ghost" onClick={onClose}>Close</Button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useCallback, useMemo, useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Button, Textarea, DateRangeButtons } from '@/components/ui';
 import { toLocalDateTimeInput, fromLocalDateTimeInput, formatDateTime, formatStamp } from '@/lib/utils/date';
@@ -22,8 +22,7 @@ import { StagedFilesPicker } from '@/features/attachments/components/StagedFiles
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
 import { EventQuickEdit } from '@/features/calendar/components/EventQuickEdit';
-import { insertTask } from '@/features/tasks/api';
-import { eventToTaskDraft } from '@/lib/utils/calendarConversion';
+import { convertEventToTaskLink } from '@/features/calendar/conversion';
 import { eventFromRow } from '@/lib/utils/schedule';
 import { DelegationsView } from '@/features/executions/components/DelegationsView';
 
@@ -124,9 +123,29 @@ export function TimelineView() {
   const [exportedText, setExportedText] = useState('');
   const [showExport, setShowExport] = useState(false);
   const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
+  const [linkedTasks, setLinkedTasks] = useState<Record<string, { id: string; title: string; status: string }[]>>({});
   const attachments = useAttachments();
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
+
+  const loadLinkedTasks = useCallback(async () => {
+    const { data } = await supabase
+      .from('tasks')
+      .select('id,title,status,source_event_id')
+      .not('source_event_id', 'is', null)
+      .limit(2000);
+    const map: Record<string, { id: string; title: string; status: string }[]> = {};
+    for (const row of (data ?? []) as { id: string; title: string; status: string; source_event_id: string | null }[]) {
+      if (!row.source_event_id) continue;
+      (map[row.source_event_id] ??= []).push({ id: row.id, title: row.title, status: row.status });
+    }
+    setLinkedTasks(map);
+  }, [supabase]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch linked task provenance after mount
+    void loadLinkedTasks();
+  }, [loadLinkedTasks]);
 
   const eventEntries = useMemo(() => {
     const query = textFilter.trim().toLowerCase();
@@ -321,39 +340,26 @@ export function TimelineView() {
     setEventTagMap((prev) => ({ ...prev, ...updated }));
   }
 
-  /** Move/convert a timeline entry to a task, preserving schedule, privacy and attachments. */
+  /**
+   * Non-destructive event → task conversion: creates a linked task (with
+   * inferred list suggestion from its tags) and keeps this timeline entry,
+   * its tags and its attachments as evidence.
+   */
   async function handleMoveEventToTask(event: Event) {
     if (movingTaskId) return;
     setMovingTaskId(event.id);
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) { setMovingTaskId(null); return; }
-    const { data: created, error } = await insertTask(supabase, userData.user.id, eventToTaskDraft(event));
-    if (error || !created) {
-      setAttachmentNotice([`Could not move to task: ${error?.message ?? 'unknown error'}`]);
+    const scheduleEvent = eventFromRow(event as unknown as Record<string, unknown>, 'event');
+    const res = await convertEventToTaskLink(supabase, userData.user.id, scheduleEvent, attachments);
+    if (res.error) {
+      setAttachmentNotice([`Could not create linked task: ${res.error}`]);
       setMovingTaskId(null);
       return;
     }
-    const rollback = async () => {
-      await attachments.removeForEntity({ type: 'task', id: created.id });
-      await supabase.from('tasks').delete().eq('id', created.id);
-    };
-    const copyErrs = await attachments.copyForEntity({ type: 'event', id: event.id }, { type: 'task', id: created.id });
-    if (copyErrs.length > 0) {
-      setAttachmentNotice(copyErrs.map((e) => `Move failed: ${e}`));
-      await rollback();
-      setMovingTaskId(null);
-      return;
-    }
-    const removeErrs = await attachments.removeForEntity({ type: 'event', id: event.id });
-    if (removeErrs.length > 0) {
-      setAttachmentNotice(removeErrs.map((e) => `Move failed: ${e}`));
-      await rollback();
-      setMovingTaskId(null);
-      return;
-    }
-    setAttachmentNotice([]);
-    await removeEvent(event.id);
+    setAttachmentNotice([res.listId ? 'Created linked task (list suggested from event tags); event kept as evidence.' : 'Created linked task; event kept as evidence.']);
     track('event.convert_to_task');
+    await loadLinkedTasks();
     setMovingTaskId(null);
   }
 
@@ -603,11 +609,26 @@ export function TimelineView() {
                   );
                 }
                 const tagsForEvent = eventTagMap[entry.item.id] ?? [];
+                const linkedForEvent = linkedTasks[entry.item.id] ?? [];
+                const fromTask = (entry.item as Event).source_task_id;
                 return (
-                  <li key={key} className="flex flex-wrap items-center gap-2 border-l-2 border-black pl-2">
+                  <li key={key} className={`flex flex-wrap items-center gap-2 border-l-2 pl-2 ${linkedForEvent.length > 0 ? 'border-emerald-600' : 'border-black'}`}>
                     <input type="checkbox" checked={selectedIds.has(entry.item.id)} onChange={() => toggleSelect(entry.item.id)} />
                     <span className="text-xs text-gray-500">{formatDateTime(entry.at)}</span>
                     <span className="whitespace-pre-wrap break-words">{(entry.item as Event).title}</span>
+                    {linkedForEvent.length > 0 && (
+                      <span
+                        className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-800"
+                        title={`Linked task(s) from this evidence: ${linkedForEvent.map((t) => t.title).join(', ')}`}
+                      >
+                        promoted → task ({linkedForEvent.map((t) => t.title).join(', ')})
+                      </span>
+                    )}
+                    {fromTask && (
+                      <Link href="/outcomes" className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800" title="Converted from a task; task history lives under Outcomes & capacity">
+                        from task
+                      </Link>
+                    )}
                     <div className="flex flex-wrap items-center gap-1">
                       {tagsForEvent.map((t) => (
                         <span key={t.id} className="rounded bg-gray-200 px-2 py-0.5 text-xs flex items-center gap-1">
@@ -638,8 +659,8 @@ export function TimelineView() {
                         })()}
                       </select>
                     </div>
-                    <Button variant="ghost" onClick={() => void handleMoveEventToTask(entry.item as Event)} disabled={movingTaskId === entry.item.id} className="ml-auto" title="Move this entry to Tasks (keeps schedule, privacy and attachments)">
-                      {movingTaskId === entry.item.id ? 'Moving…' : 'Move to task'}
+                    <Button variant="ghost" onClick={() => void handleMoveEventToTask(entry.item as Event)} disabled={movingTaskId === entry.item.id} className="ml-auto" title="Create a linked task from this entry (keeps the event, tags and attachments as evidence)">
+                      {movingTaskId === entry.item.id ? 'Creating…' : linkedForEvent.length > 0 ? 'Add another linked task' : 'Create linked task'}
                     </Button>
                     <Button variant="ghost" onClick={() => {
                       const e = entry.item as Event;

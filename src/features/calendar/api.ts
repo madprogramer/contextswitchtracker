@@ -13,6 +13,8 @@ export type CalendarEventDraft = {
   location?: string | null;
   recurrence?: EventRecurrence | null;
   privacy?: PrivacyLevel;
+  /** Provenance: task this entry was converted from (non-destructive task → event). */
+  source_task_id?: string | null;
 };
 
 export type CalendarEventPatch = Partial<CalendarEventDraft>;
@@ -31,6 +33,7 @@ export async function insertCalendarEvent(supabase: Supabase, userId: string, dr
       location: draft.location?.trim() || null,
       recurrence: draft.recurrence ?? null,
       privacy: draft.privacy ?? 'full',
+      source_task_id: draft.source_task_id ?? null,
     })
     .select()
     .single();
@@ -47,6 +50,7 @@ export async function updateCalendarEvent(supabase: Supabase, id: string, patch:
   if (patch.location !== undefined) row.location = patch.location?.trim() || null;
   if (patch.recurrence !== undefined) row.recurrence = patch.recurrence;
   if (patch.privacy !== undefined) row.privacy = patch.privacy;
+  if (patch.source_task_id !== undefined) row.source_task_id = patch.source_task_id;
   return supabase.from('events').update(row).eq('id', id).select().single();
 }
 

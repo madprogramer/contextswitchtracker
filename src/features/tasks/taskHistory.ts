@@ -5,6 +5,17 @@ export interface TaskHistoryInput {
   completed_at: string | null;
   status: string;
   updated_at?: string | null;
+  /** Explicit close moment (success or failure); stable after later edits. */
+  closed_at?: string | null;
+  /** Archived/converted tasks stop counting as outstanding from this moment (not a closure). */
+  archived_at?: string | null;
+}
+
+export interface TaskOutcomeInput {
+  task_id?: string;
+  outcome: 'success' | 'failed';
+  /** Durable close timestamp; archived/re-opened tasks keep their outcome rows. */
+  closed_at: string;
 }
 
 export interface TaskHistoryPoint {
@@ -53,31 +64,41 @@ export function daysFromEarliest(tasks: TaskHistoryInput[], now: Date = new Date
 }
 
 /**
- * Retrospective daily task history from current task rows.
+ * Retrospective daily task history.
  *
- * - `closedSuccess` counts COMPLETED tasks by `completed_at` (fallback
- *   `updated_at`/`created_at` if a completed row has no timestamp).
- * - `closedFailed` counts CANCELLED/failed tasks by the failure update time
- *   (`updated_at`, with `completed_at`/`created_at` as fallbacks). Failed
- *   tasks are closes too, so they stop counting as outstanding from that day.
+ * - When durable `outcomes` rows are supplied (append-only `task_outcomes`),
+ *   `closedSuccess` / `closedFailed` count every recorded closure by its
+ *   `closed_at` local day. Re-opening, archiving or later edits never erase a
+ *   closure from history.
+ * - Without outcomes (legacy callers), closes are derived from current task
+ *   rows: COMPLETED by `completed_at`, CANCELLED by `updated_at` (with
+ *   `closed_at` / `completed_at` / `created_at` fallbacks).
  * - `outstanding` at the end of a day counts tasks created on/before that day
- *   and not yet closed (successfully or failed) then.
- * - Re-opened tasks lose `completed_at` and status, and deleted tasks
- *   disappear, so past days reflect the current rows.
+ *   and not currently closed then; failed tasks stop counting from their close
+ *   day. Deleted tasks and their cascaded outcomes disappear.
  */
-export function computeTaskHistory(tasks: TaskHistoryInput[], dayKeys: string[]): TaskHistoryPoint[] {
+export function computeTaskHistory(
+  tasks: TaskHistoryInput[],
+  dayKeys: string[],
+  outcomes?: TaskOutcomeInput[],
+): TaskHistoryPoint[] {
   const rows = tasks.map((t) => {
     const created = new Date(t.created_at).getTime();
     let closed: number | null = null;
     let outcome: 'success' | 'failed' | null = null;
     if (t.status === 'COMPLETED') {
-      const stamp = t.completed_at ?? t.updated_at ?? t.created_at;
+      const stamp = t.closed_at ?? t.completed_at ?? t.updated_at ?? t.created_at;
       closed = new Date(stamp).getTime();
       outcome = 'success';
     } else if (t.status === 'CANCELLED') {
-      const stamp = t.updated_at ?? t.completed_at ?? t.created_at;
+      const stamp = t.closed_at ?? t.updated_at ?? t.completed_at ?? t.created_at;
       closed = new Date(stamp).getTime();
       outcome = 'failed';
+    } else if (t.archived_at) {
+      // Archived/converted open task: no longer outstanding, but not a closure
+      // (it has no outcome row and does not increment success/failure counts).
+      const archived = new Date(t.archived_at).getTime();
+      if (Number.isFinite(archived)) closed = archived;
     }
     return {
       created,
@@ -88,6 +109,16 @@ export function computeTaskHistory(tasks: TaskHistoryInput[], dayKeys: string[])
     };
   });
 
+  const durable = outcomes
+    ? outcomes
+        .map((o) => ({
+          outcome: o.outcome,
+          closedAt: new Date(o.closed_at).getTime(),
+          dayKey: toLocalDateString(new Date(o.closed_at)),
+        }))
+        .filter((o) => Number.isFinite(o.closedAt))
+    : null;
+
   return dayKeys.map((date) => {
     const [y, m, d] = date.split('-').map(Number);
     const endMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
@@ -97,11 +128,18 @@ export function computeTaskHistory(tasks: TaskHistoryInput[], dayKeys: string[])
     let outstanding = 0;
     for (const r of rows) {
       if (r.createdKey === date) created += 1;
-      if (r.closedKey === date) {
+      if (durable === null && r.closedKey === date) {
         if (r.outcome === 'success') closedSuccess += 1;
         else if (r.outcome === 'failed') closedFailed += 1;
       }
       if (r.created <= endMs && (r.closed == null || r.closed > endMs)) outstanding += 1;
+    }
+    if (durable !== null) {
+      for (const o of durable) {
+        if (o.dayKey !== date) continue;
+        if (o.outcome === 'success') closedSuccess += 1;
+        else closedFailed += 1;
+      }
     }
     return { date, created, closed: closedSuccess + closedFailed, closedSuccess, closedFailed, outstanding };
   });

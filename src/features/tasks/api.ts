@@ -8,7 +8,10 @@ export function newTaskUid() {
 }
 
 /** Columns added by later migrations; dropped and retried if the DB doesn't have them yet. */
-export const OPTIONAL_COLUMNS = ['due_all_day', 'dtstart_all_day', 'privacy'] as const;
+export const OPTIONAL_COLUMNS = [
+  'due_all_day', 'dtstart_all_day', 'privacy',
+  'closed_at', 'outcome_note', 'archived_at', 'source_task_id',
+] as const;
 
 export function isMissingColumnError(error: { code?: string; message: string } | null) {
   if (!error) return false;
@@ -33,6 +36,9 @@ export type TaskDraft = {
   status?: TaskStatus;
   percent_complete?: number;
   completed_at?: string | null;
+  closed_at?: string | null;
+  outcome_note?: string | null;
+  archived_at?: string | null;
   source_event_id?: string | null;
   uid?: string;
   parent_id?: string | null;
@@ -51,6 +57,9 @@ export async function insertTask(supabase: Supabase, userId: string, input: Task
     status: input.status ?? 'NEEDS-ACTION',
     percent_complete: input.percent_complete ?? 0,
     completed_at: input.completed_at ?? null,
+    closed_at: input.closed_at ?? null,
+    outcome_note: input.outcome_note ?? null,
+    archived_at: input.archived_at ?? null,
     list_id: input.list_id ?? null,
     parent_id: input.parent_id ?? null,
     source_event_id: input.source_event_id ?? sourceEventId ?? null,
@@ -67,19 +76,47 @@ export async function insertTask(supabase: Supabase, userId: string, input: Task
   return { data: data as Task | null, error };
 }
 
-/** Marks a task completed (or re-opens it), keeping done/percent/completed_at/sequence consistent. */
+/**
+ * Marks a task completed (or re-opens it), keeping done/percent/completed_at/
+ * closed_at/sequence consistent. `closed_at` is the explicit durable close
+ * moment; reopen clears it (the append-only outcome row remains in history).
+ */
 export async function setTaskCompleted(supabase: Supabase, task: Pick<Task, 'id' | 'sequence'>, completed: boolean) {
   const status: TaskStatus = completed ? 'COMPLETED' : 'NEEDS-ACTION';
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    done: completed,
+    status,
+    completed_at: completed ? now : null,
+    closed_at: completed ? now : null,
+    percent_complete: completed ? 100 : 0,
+    sequence: (task.sequence ?? 0) + 1,
+  };
+  if (!completed) patch.outcome_note = null;
   return supabase
     .from('tasks')
-    .update({
-      done: completed,
-      status,
-      completed_at: completed ? new Date().toISOString() : null,
-      percent_complete: completed ? 100 : 0,
-      sequence: (task.sequence ?? 0) + 1,
-    })
+    .update(patch)
     .eq('id', task.id)
+    .select()
+    .single();
+}
+
+/** Archive (hide from active lists/Calendars after conversion) or restore a task. */
+export async function setTaskArchived(supabase: Supabase, id: string, archived: boolean) {
+  return supabase
+    .from('tasks')
+    .update({ archived_at: archived ? new Date().toISOString() : null })
+    .eq('id', id)
+    .select()
+    .single();
+}
+
+/** Optional closure/learning note for a closed task (task-outcome metadata, never a Timeline event). */
+export async function setTaskOutcomeNote(supabase: Supabase, id: string, note: string | null) {
+  return supabase
+    .from('tasks')
+    .update({ outcome_note: note?.trim() || null })
+    .eq('id', id)
     .select()
     .single();
 }

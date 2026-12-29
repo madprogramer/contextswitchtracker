@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { toLocalDateString } from '@/lib/utils/date';
 import { track } from '@/lib/telemetry/client';
-import { PRIVACY_LEVELS, applyPrivacy, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
+import { PRIVACY_LEVELS, applyPrivacy, logicalScheduleItems, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { useCalendarShares, type CalendarShare } from '../hooks/useCalendarShares';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
@@ -40,7 +40,8 @@ function SharePreview({ share }: { share: CalendarShare }) {
   const mergeMinutes = sharing.settings?.mergeWindowMinutes;
 
   const text = useMemo(() => {
-    const redacted = applyPrivacy(items, {
+    // Mirrors the server: linked task↔event pairs coalesce and archived tasks are hidden.
+    const redacted = applyPrivacy(logicalScheduleItems(items), {
       linkLevel: share.level,
       dayLevels: levels,
       timeZone: browserTimeZone(),

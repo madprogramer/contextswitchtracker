@@ -21,6 +21,7 @@ import { updateCalendarEvent } from '../api';
 import { track } from '@/lib/telemetry/client';
 
 /** Editor for a calendar entry (appointment, key date or timeline log event). */
+
 export function EventQuickEdit({ event, onClose, onSaved, onDelete, onMoveToTask, attachments }: {
   event: ScheduleEvent;
   onClose: () => void;
@@ -167,7 +168,7 @@ export function EventQuickEdit({ event, onClose, onSaved, onDelete, onMoveToTask
       {error && <p className="text-xs text-red-700">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => void save()} disabled={busy || !title.trim()}>Save</Button>
-        <Button type="button" variant="ghost" onClick={() => void onMoveToTask()} disabled={busy}>Move to task</Button>
+        <Button type="button" variant="ghost" onClick={() => void onMoveToTask()} disabled={busy} title="Create a linked task and keep this event/evidence intact">Create linked task</Button>
         <Button type="button" variant="danger" onClick={() => void onDelete()} disabled={busy}>Delete</Button>
         <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
         <Link href="/tasks" className="ml-auto text-xs underline">Open Tasks</Link>

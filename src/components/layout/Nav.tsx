@@ -20,6 +20,7 @@ function useOverdueCount() {
       const { count: n } = await supabase
         .from('tasks')
         .select('id', { count: 'exact', head: true })
+        .is('archived_at', null)
         .lt('due_at', new Date().toISOString())
         .in('status', ['NEEDS-ACTION', 'IN-PROCESS']);
       if (!cancelled) setCount(n ?? 0);
@@ -61,6 +62,7 @@ export function Nav() {
         )}
       </Link>
       <Link href="/calendar">Calendar</Link>
+      <Link href="/outcomes">Outcomes</Link>
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>
       <Link href="/data">Data</Link>

@@ -51,6 +51,47 @@ assert.deepEqual(beforeAndAfter.map((p) => [p.outstanding, p.closedSuccess, p.cl
   [0, 0, 0],
 ]);
 
+// Durable outcomes survive re-opens, later edits and archive; closed_at wins over updated_at.
+const reopened: TaskHistoryInput[] = [
+  {
+    status: 'NEEDS-ACTION', created_at: local(2026, 12, 1, 9), completed_at: null,
+    closed_at: null, updated_at: local(2026, 12, 5, 9),
+  },
+  {
+    status: 'COMPLETED', created_at: local(2026, 12, 1, 10),
+    completed_at: local(2026, 12, 2, 11), closed_at: local(2026, 12, 2, 11),
+    updated_at: local(2026, 12, 20, 11),
+  },
+];
+const durable = computeTaskHistory(reopened, ['2026-12-01', '2026-12-02', '2026-12-03'], [
+  { task_id: 'a', outcome: 'success', closed_at: local(2026, 12, 2, 11) },
+  { task_id: 'a', outcome: 'failed', closed_at: local(2026, 12, 3, 9) },
+  { task_id: 'b', outcome: 'success', closed_at: local(2026, 12, 2, 11) },
+]);
+assert.deepEqual(durable.map((p) => [p.closedSuccess, p.closedFailed, p.closed]), [
+  [0, 0, 0],
+  [2, 0, 2],
+  [0, 1, 1],
+]);
+// closed_at takes precedence over a later updated_at for outstanding calculations.
+const beforeEdit = computeTaskHistory([
+  { status: 'COMPLETED', created_at: local(2026, 12, 1, 9), completed_at: local(2026, 12, 1, 10), closed_at: local(2026, 12, 1, 10), updated_at: local(2026, 12, 3, 10) },
+], ['2026-12-01', '2026-12-02', '2026-12-03']);
+assert.deepEqual(beforeEdit.map((p) => p.outstanding), [0, 0, 0]);
+
+// Archiving an open task stops it counting as outstanding without recording a closure.
+const archivedOpen = computeTaskHistory([
+  {
+    status: 'NEEDS-ACTION', created_at: local(2026, 12, 1, 9), completed_at: null,
+    archived_at: local(2026, 12, 2, 15), updated_at: local(2026, 12, 2, 15),
+  },
+], ['2026-12-01', '2026-12-02', '2026-12-03'], []);
+assert.deepEqual(archivedOpen.map((p) => [p.outstanding, p.closed, p.closedSuccess, p.closedFailed]), [
+  [1, 0, 0, 0],
+  [0, 0, 0, 0],
+  [0, 0, 0, 0],
+]);
+
 // No tasks still yields zero points for requested days.
 assert.deepEqual(computeTaskHistory([], ['2026-12-01']), [{
   date: '2026-12-01', created: 0, closed: 0, closedSuccess: 0, closedFailed: 0, outstanding: 0,

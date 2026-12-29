@@ -449,6 +449,11 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
       status: 'NEEDS-ACTION',
       percentComplete: null,
       completedAt: null,
+      closedAt: null,
+      outcomeNote: null,
+      createdAt: null,
+      archivedAt: null,
+      listId: null,
       sequence: null,
       attachments: undefined,
     };
@@ -471,6 +476,7 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
       location: null,
       recurrence: null,
       seriesRecurrence: null,
+      sourceTaskId: null,
       eventKind: item.kind === 'event' ? undefined : item.eventKind,
       attachments: undefined,
     };
@@ -484,6 +490,7 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
     location: null,
     recurrence: null,
     seriesRecurrence: null,
+    sourceTaskId: null,
     eventKind: item.kind === 'event' ? undefined : item.eventKind,
     resolvedAt: null,
     attachments: undefined,
@@ -624,6 +631,8 @@ export type ScheduleEvent = {
   privacy?: PrivacyLevel | null;
   /** Interruptions only. */
   resolvedAt?: string | null;
+  /** Provenance: task this event was converted from (tasks → event). */
+  sourceTaskId?: string | null;
   /** Share-link attachment URLs (only present at full transparency). */
   attachments?: ScheduleAttachment[];
   /** Set by `applyPrivacy`. */
@@ -643,7 +652,16 @@ export type ScheduleTask = {
   percentComplete: number | null;
   completedAt: string | null;
   sequence: number | null;
+  /** Provenance: event/calendar entry this task was created from (event → task). */
   sourceEventId?: string | null;
+  createdAt?: string | null;
+  /** Explicit durable close moment (success or failure); unrelated to later edits. */
+  closedAt?: string | null;
+  /** Optional closure/learning note (task-outcome metadata, never a Timeline entry by itself). */
+  outcomeNote?: string | null;
+  /** Set when converted to a calendar event and hidden from active lists/calendars. */
+  archivedAt?: string | null;
+  listId?: string | null;
   updatedAt?: string | null;
   /** The task's own traffic light. */
   privacy?: PrivacyLevel | null;
@@ -665,10 +683,10 @@ const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 export const EVENT_COLUMNS =
-  'id,title,notes,occurred_at,updated_at,kind,ends_at,all_day,location,recurrence,privacy';
+  'id,title,notes,occurred_at,updated_at,kind,ends_at,all_day,location,recurrence,privacy,source_task_id';
 export const INTERRUPTION_COLUMNS = 'id,title,notes,occurred_at,updated_at,resolved_at';
 export const TASK_COLUMNS =
-  'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,updated_at';
+  'id,uid,title,notes,dtstart_at,due_at,priority,status,percent_complete,completed_at,sequence,source_event_id,created_at,closed_at,outcome_note,archived_at,list_id,updated_at';
 /** Task columns incl. the traffic light (needs migration 20261213160000_calendar_privacy). */
 export const TASK_COLUMNS_WITH_PRIVACY = `${TASK_COLUMNS},privacy`;
 /**
@@ -697,6 +715,7 @@ export function eventFromRow(row: Row, kind: 'event' | 'interruption' = 'event')
     location: str(row.location),
     recurrence: isEventRecurrence(row.recurrence) ? row.recurrence : null,
     privacy: isPrivacyLevel(row.privacy) ? row.privacy : null,
+    sourceTaskId: str(row.source_task_id),
   };
 }
 
@@ -716,11 +735,81 @@ export function taskFromRow(row: Row): ScheduleTask {
     completedAt,
     sequence: num(row.sequence),
     sourceEventId: str(row.source_event_id),
+    createdAt: str(row.created_at),
+    closedAt: str(row.closed_at),
+    outcomeNote: str(row.outcome_note),
+    archivedAt: str(row.archived_at),
+    listId: str(row.list_id),
     updatedAt: str(row.updated_at),
     privacy: isPrivacyLevel(row.privacy) ? row.privacy : null,
     dueAllDay: typeof row.due_all_day === 'boolean' ? row.due_all_day : null,
     dtstartAllDay: typeof row.dtstart_all_day === 'boolean' ? row.dtstart_all_day : null,
   };
+}
+
+export function isArchivedTask(t: ScheduleTask): boolean {
+  return typeof t.archivedAt === 'string' && t.archivedAt.length > 0;
+}
+
+/**
+ * Calendar/schedule projection: linked task ↔ event pairs coalesce to one
+ * logical item, and archived tasks (converted to events) are hidden.
+ * - Archived task → event is primary; the task is dropped (its outcome/milestones
+ *   are attached by the Calendar projection separately).
+ * - Active task linked from an event → task is primary; the duplicate event is dropped.
+ * Storage is untouched: both rows and their provenance remain available.
+ */
+export function logicalScheduleItems(items: ScheduleItem[]): ScheduleItem[] {
+  const eventsById = new Map<string, ScheduleEvent>();
+  const eventsBySeriesId = new Map<string, ScheduleEvent[]>();
+  const eventsBySourceTaskId = new Map<string, ScheduleEvent[]>();
+  for (const item of items) {
+    if (item.kind !== 'event') continue;
+    eventsById.set(item.id, item);
+    if (item.seriesId) {
+      const list = eventsBySeriesId.get(item.seriesId);
+      if (list) list.push(item);
+      else eventsBySeriesId.set(item.seriesId, [item]);
+    }
+    if (item.sourceTaskId) {
+      const list = eventsBySourceTaskId.get(item.sourceTaskId);
+      if (list) list.push(item);
+      else eventsBySourceTaskId.set(item.sourceTaskId, [item]);
+    }
+  }
+  const archivedTaskIds = new Set<string>();
+  const droppedEventIds = new Set<string>();
+  const droppedSeriesIds = new Set<string>();
+
+  for (const item of items) {
+    if (item.kind !== 'task') continue;
+    if (isArchivedTask(item)) {
+      archivedTaskIds.add(item.id);
+      continue;
+    }
+    // Active task is primary: hide every matching event occurrence (including
+    // recurring occurrences keyed by their master `seriesId`).
+    const matches = new Set<ScheduleEvent>();
+    if (item.sourceEventId) {
+      const byId = eventsById.get(item.sourceEventId);
+      if (byId) matches.add(byId);
+      for (const e of eventsBySeriesId.get(item.sourceEventId) ?? []) matches.add(e);
+    }
+    for (const e of eventsBySourceTaskId.get(item.id) ?? []) matches.add(e);
+    for (const e of matches) {
+      droppedEventIds.add(e.id);
+      if (e.seriesId) droppedSeriesIds.add(e.seriesId);
+    }
+  }
+
+  return items.filter((item) => {
+    if (item.kind === 'task' && archivedTaskIds.has(item.id)) return false;
+    if (item.kind === 'event') {
+      if (droppedEventIds.has(item.id)) return false;
+      if (item.seriesId && droppedSeriesIds.has(item.seriesId)) return false;
+    }
+    return true;
+  });
 }
 
 export function isOpenTask(t: ScheduleTask) {

@@ -75,7 +75,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 
 | Feature name | When tracked |
 |---|---|
-| `page.dashboard`, `page.tasks`, `page.timeline`, `page.goals`, `page.commitments`, `page.interruptions`, `page.calendar`, `page.share`, `page.data`, `page.usage` | Page mounted |
+| `page.dashboard`, `page.tasks`, `page.timeline`, `page.goals`, `page.commitments`, `page.interruptions`, `page.calendar`, `page.outcomes`, `page.share`, `page.data`, `page.usage` | Page mounted |
 | `calendar.view.agenda`, `calendar.view.week` | Switching calendar view mode |
 | `calendar.task.quick_create` | Task created from a calendar slot |
 | `calendar.task.edit` | Quick edit saved |
@@ -86,7 +86,8 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `task.bulk_schedule` | Start/due assigned to selected tasks from the scheduling reminder |
 | `task.overdue_badge_click` | Nav overdue badge opened |
 | `task.carryover`, `task.fail`, `task.reset` | Goal-style task lifecycle actions (carry overdue to today, mark failed = VTODO CANCELLED, reset) |
-| `task.link`, `task.unlink`, `task.convert_to_goal`, `task.convert_to_event`, `event.convert_to_task` | Linking/unlinking a task to a goal; task→goal, task→calendar-entry and calendar-entry→task conversions |
+| `task.link`, `task.unlink`, `task.convert_to_goal`, `task.convert_to_event`, `event.convert_to_task` | Linking/unlinking a task to a goal; task→goal; task→linked calendar entry (archived) and event→linked task (evidence kept) conversions |
+| `task.outcome.note`, `task.outcome.record_evidence`, `task.outcome.restore`, `task.outcome.hard_delete` | Outcome/learning note saved; outcome explicitly recorded as Timeline evidence; archived task restored; archived task hard-deleted with outcome history |
 | `task.execution.start`, `task.execution.log`, `task.execution.stop`, `task.execution.edit`, `task.execution.delete` | Manual execution ledger actions on tasks (counts only — never labels, notes, task titles or times) |
 | `automation.token.create`, `automation.token.rotate`, `automation.token.delete` | Automation API token lifecycle on Tasks (never token values) |
 | `timeline.event.create`, `timeline.interruption.create`, `timeline.metric.log` | Capture actions (also Interruptions page add) |

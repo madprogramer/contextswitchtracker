@@ -141,6 +141,8 @@ export async function checkShareAttachmentAccess(
         .maybeSingle();
       if (error || !data) return { ok: false, reason: 'task not found' };
       const task = taskFromRow(data as unknown as Record<string, unknown>);
+      // Archived/converted tasks are hidden from shared schedules and their feeds.
+      if (task.archivedAt) return { ok: false, reason: 'task is archived' };
       const day = dayOf(task, timeZone);
       const dayLevel = await loadDayLevel(admin, share.user_id, day);
       const level = leastTransparent(share.level, dayLevel, task.privacy);

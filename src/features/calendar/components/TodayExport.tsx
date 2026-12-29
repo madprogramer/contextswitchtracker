@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
-import { PRIVACY_LEVELS, scheduleToICS, scheduleToText, type PrivacyLevel, type ScheduleItem } from '@/lib/utils/schedule';
+import { PRIVACY_LEVELS, logicalScheduleItems, scheduleToICS, scheduleToText, type PrivacyLevel, type ScheduleItem } from '@/lib/utils/schedule';
 import { track } from '@/lib/telemetry/client';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSchedule } from '../hooks/useSchedule';
@@ -91,13 +91,15 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
     () => ({ ownerLabel: sharedName, mergeWindowMinutes: mergeMinutes }),
     [sharedName, mergeMinutes],
   );
+  const todayLogical = useMemo(() => logicalScheduleItems(todaySchedule.items), [todaySchedule.items]);
+  const tomorrowLogical = useMemo(() => logicalScheduleItems(tomorrowSchedule.items), [tomorrowSchedule.items]);
   const todayItems = useMemo(
-    () => todayExportItems(todaySchedule.items, level, dayLevels, timeZone, privacyOptions),
-    [todaySchedule.items, level, dayLevels, timeZone, privacyOptions],
+    () => todayExportItems(todayLogical, level, dayLevels, timeZone, privacyOptions),
+    [todayLogical, level, dayLevels, timeZone, privacyOptions],
   );
   const tomorrowItems = useMemo(
-    () => tomorrowExportItems(tomorrowSchedule.items, level, dayLevels, timeZone, privacyOptions),
-    [tomorrowSchedule.items, level, dayLevels, timeZone, privacyOptions],
+    () => tomorrowExportItems(tomorrowLogical, level, dayLevels, timeZone, privacyOptions),
+    [tomorrowLogical, level, dayLevels, timeZone, privacyOptions],
   );
   const days: Record<ExportDay, DayInfo> = {
     today: {
@@ -107,7 +109,7 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
       title: todayTitle,
       shareHref: exportDayShareHref('today', effectiveSources),
       items: todayItems,
-      rawCount: todaySchedule.items.length,
+      rawCount: todayLogical.length,
       loading: todaySchedule.loading,
       error: todaySchedule.error,
     },
@@ -118,7 +120,7 @@ export function TodayExport({ sources }: { sources?: Partial<ExportDaySources> }
       title: tomorrowTitle,
       shareHref: exportDayShareHref('tomorrow', effectiveSources),
       items: tomorrowItems,
-      rawCount: tomorrowSchedule.items.length,
+      rawCount: tomorrowLogical.length,
       loading: tomorrowSchedule.loading,
       error: tomorrowSchedule.error,
     },

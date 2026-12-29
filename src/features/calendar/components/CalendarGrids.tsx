@@ -2,12 +2,60 @@
 
 import type { ReactNode } from 'react';
 import { TrafficLight } from '@/components/ui/TrafficLight';
-import type { EventKind, PrivacyLevel } from '@/lib/utils/schedule';
+import type { EventKind, PrivacyLevel, ScheduleTask } from '@/lib/utils/schedule';
+import { taskMilestones, type TaskMilestone } from '@/features/tasks/taskMilestones';
 import { layoutDay, type CalItem } from '../calendarItems';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function milestoneDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function milestonesFor(task: ScheduleTask | undefined): TaskMilestone[] {
+  if (!task) return [];
+  return taskMilestones({
+    created_at: task.createdAt,
+    dtstart_at: task.dtstart,
+    status: task.status,
+    completed_at: task.completedAt,
+    closed_at: task.closedAt,
+    updated_at: task.updatedAt,
+  });
+}
+
+function milestoneSummary(task: ScheduleTask | undefined): string {
+  return milestonesFor(task)
+    .map((m) => `${m.label} ${milestoneDate(m.at)}`)
+    .join(' · ');
+}
+
+function milestoneTextClass(m: TaskMilestone) {
+  if (m.outcome === 'success') return 'text-emerald-700';
+  if (m.outcome === 'failed') return 'text-red-700';
+  return 'text-gray-500';
+}
+
+/** Inline lifecycle milestones rendered on the Calendar task item (no separate day rows). */
+function InlineMilestones({ task, showNote = false }: { task: ScheduleTask; showNote?: boolean }) {
+  const milestones = milestonesFor(task);
+  const note = task.outcomeNote?.trim();
+  if (milestones.length === 0 && !note) return null;
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+      {milestones.map((m) => (
+        <span key={m.kind} className={milestoneTextClass(m)} title={`${m.label} ${new Date(m.at).toLocaleString()}`}>
+          {m.outcome === 'success' ? '✓' : m.outcome === 'failed' ? '✕' : '•'} {m.label} {milestoneDate(m.at)}
+        </span>
+      ))}
+      {note && showNote && <span className="text-gray-600 break-words">note: {note}</span>}
+    </div>
+  );
+}
 
 export type KindStyle = { box: string; dot: string; label: string };
 
@@ -56,6 +104,7 @@ function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
 }) {
   const style = styleFor(item);
   const task = item.kind === 'task' ? item.task : undefined;
+  const milestoneTask = item.kind === 'task' ? item.task : item.linkedTask;
   const editable = item.kind === 'task' || item.kind === 'event';
   return (
     <li className="text-sm">
@@ -79,6 +128,16 @@ function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
           {item.title}
           {item.recurrence && <span className="ml-1 text-xs text-sky-700" title={`Repeats ${item.recurrence}`}>↻</span>}
           {item.location && <span className="ml-1 text-xs text-gray-500">@ {item.location}</span>}
+          {item.linkedEvent && (
+            <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] text-sky-800" title={`Linked timeline event: ${item.linkedEvent.title}`}>
+              linked event
+            </span>
+          )}
+          {item.linkedTask && (
+            <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] text-amber-800" title={`Archived task: ${item.linkedTask.title} (outcome and provenance kept)`}>
+              from task
+            </span>
+          )}
           {item.source && <span className="ml-1 text-xs text-violet-700">· {item.source}</span>}
           {item.conflicts && (
             <span className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700" title={`Overlaps: ${item.conflicts.join(', ')}`}>
@@ -88,6 +147,7 @@ function ItemLine({ item, onSelect, onToggleDone, renderTaskTime }: {
         </button>
         {item.task && <TrafficLight value={item.task.privacy ?? 'full'} label={item.title} />}
       </div>
+      {milestoneTask && <div className="ml-6"><InlineMilestones task={milestoneTask} showNote /></div>}
       {task && renderTaskTime && (
         <div className="mt-1.5 ml-6">
           {renderTaskTime(task.id, task.title)}
@@ -149,21 +209,28 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
                 <TrafficLight value={levelFor(day)} onChange={(l) => onDayLevel(day, l)} label={`${day} shared as`} />
               </div>
               <ul className="mt-1 space-y-0.5">
-                {(byDay.get(day) ?? []).filter((i) => i.allDay).map((item) => (
-                  <li key={item.key} className={`flex items-center gap-1 rounded border px-1 ${styleFor(item).box} ${item.done ? 'opacity-50 line-through' : ''}`}>
-                    {item.kind === 'task' && (
-                      <input type="checkbox" checked={!!item.done} onChange={() => onToggleDone(item)} aria-label={`Mark “${item.title}” done`} />
-                    )}
-                    <button
-                      type="button"
-                      className={`truncate text-left ${item.kind === 'task' || item.kind === 'event' ? 'hover:underline' : ''}`}
-                      onClick={() => onSelect(item)}
-                      title={item.location ? `${item.title} @ ${item.location}` : item.title}
-                    >
-                      {item.label ? `${item.label}: ` : ''}{item.title}{item.recurrence ? ' ↻' : ''}
-                    </button>
-                  </li>
-                ))}
+                {(byDay.get(day) ?? []).filter((i) => i.allDay).map((item) => {
+                  const milestoneTask = item.kind === 'task' ? item.task : item.linkedTask;
+                  const milestones = milestoneSummary(milestoneTask);
+                  return (
+                    <li key={item.key} className={`flex items-center gap-1 rounded border px-1 ${styleFor(item).box} ${item.done ? 'opacity-50 line-through' : ''}`}>
+                      {item.kind === 'task' && (
+                        <input type="checkbox" checked={!!item.done} onChange={() => onToggleDone(item)} aria-label={`Mark “${item.title}” done`} />
+                      )}
+                      <button
+                        type="button"
+                        className={`truncate text-left ${item.kind === 'task' || item.kind === 'event' ? 'hover:underline' : ''}`}
+                        onClick={() => onSelect(item)}
+                        title={`${item.location ? `${item.title} @ ${item.location}` : item.title}${item.linkedTask ? ' (from task)' : ''}${item.linkedEvent ? ' (linked event)' : ''}${milestones ? ` — ${milestones}` : ''}`}
+                      >
+                        {item.label ? `${item.label}: ` : ''}{item.title}{item.recurrence ? ' ↻' : ''}
+                        {item.linkedTask && <span className="ml-1 text-[9px]">· from task</span>}
+                        {item.linkedEvent && <span className="ml-1 text-[9px]">· linked event</span>}
+                        {milestones && <span className="block truncate text-[9px] opacity-75">{milestones}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
               <button type="button" className="mt-0.5 text-[11px] underline text-gray-500" onClick={() => onNew(day, null)}>+ all day</button>
             </div>
@@ -194,6 +261,8 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
               {layoutDay(byDay.get(day) ?? []).map(({ item, lane, lanes }) => {
                 const top = topFor(item.start);
                 const bottom = topFor(item.end);
+                const milestoneTask = item.kind === 'task' ? item.task : item.linkedTask;
+                const milestones = milestoneSummary(milestoneTask);
                 return (
                   <button
                     key={item.key}
@@ -206,9 +275,12 @@ export function WeekGrid({ days, byDay, today, levelFor, onDayLevel, onSelect, o
                       left: `calc(${(lane / lanes) * 100}% + 1px)`,
                       width: `calc(${100 / lanes}% - 2px)`,
                     }}
-                    title={`${hhmm(item.start)} ${item.title}${item.location ? ` @ ${item.location}` : ''}${item.recurrence ? ` (repeats ${item.recurrence})` : ''}${item.source ? ` (${item.source})` : ''}${item.conflicts ? ` – clashes with ${item.conflicts.join(', ')}` : ''}`}
+                    title={`${hhmm(item.start)} ${item.title}${item.location ? ` @ ${item.location}` : ''}${item.recurrence ? ` (repeats ${item.recurrence})` : ''}${item.source ? ` (${item.source})` : ''}${item.linkedTask ? ' (from task)' : ''}${item.linkedEvent ? ' (linked event)' : ''}${item.conflicts ? ` – clashes with ${item.conflicts.join(', ')}` : ''}${milestones ? ` — ${milestones}` : ''}`}
                   >
                     <span className="font-medium">{hhmm(item.start)}</span> {item.title}
+                    {item.linkedTask && <span className="ml-1 text-[9px] opacity-80">· from task</span>}
+                    {item.linkedEvent && <span className="ml-1 text-[9px] opacity-80">· linked event</span>}
+                    {milestones && <span className="block truncate text-[9px] opacity-75">{milestones}</span>}
                   </button>
                 );
               })}

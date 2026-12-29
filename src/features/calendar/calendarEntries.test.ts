@@ -3,6 +3,7 @@ import {
   applyPrivacy,
   deriveEventEnds,
   expandRecurringEvents,
+  logicalScheduleItems,
   scheduleToICS,
   scheduleToText,
   type ScheduleEvent,
@@ -100,6 +101,21 @@ assert.equal(busy.eventKind, undefined);
 const busyIcs = scheduleToICS([busy], { includeNotes: true, timeZone: tz });
 assert.doesNotMatch(busyIcs, /LOCATION:|RRULE:|DESCRIPTION:/);
 assert.match(busyIcs, /CLASS:PRIVATE/);
+
+// Provenance metadata is owner-only: yellow/red shares strip event → task links.
+const sourcedEvent: ScheduleEvent = { ...appointment, sourceTaskId: 'task-origin' };
+const fullSourced = applyPrivacy([sourcedEvent], {
+  linkLevel: 'full', dayLevels: new Map(), timeZone: tz, ownerLabel: owner,
+})[0] as ScheduleEvent;
+assert.equal(fullSourced.sourceTaskId, 'task-origin');
+const partialSourced = applyPrivacy([sourcedEvent], {
+  linkLevel: 'partial', dayLevels: new Map(), timeZone: tz, ownerLabel: owner,
+})[0] as ScheduleEvent;
+assert.equal(partialSourced.sourceTaskId, null);
+const busySourced = applyPrivacy([sourcedEvent], {
+  linkLevel: 'busy', dayLevels: new Map(), timeZone: tz, ownerLabel: owner,
+})[0] as ScheduleEvent;
+assert.equal(busySourced.sourceTaskId, null);
 
 // Event's own light caps a green link; redaction strips context just like a partial day.
 const ownLight = applyPrivacy([{ ...appointment, privacy: 'partial' }], {
@@ -201,6 +217,112 @@ const singleDayItems = toCalItems([singleAllDay], []);
 assert.equal(singleDayItems.length, 1);
 assert.equal(singleDayItems[0].day, '2026-12-30');
 assert.equal(singleDayItems[0].eventKind, 'key_date');
+
+// ---- Calendar coalescing: linked task ↔ event pairs are one logical item ----
+const linkedTask = {
+  kind: 'task' as const,
+  id: 'task-1',
+  uid: 'task-1@cst',
+  title: 'Prepare demo',
+  notes: null,
+  dtstart: appointment.start,
+  due: appointment.end ?? null,
+  dtstartAllDay: false,
+  dueAllDay: false,
+  priority: 0,
+  status: 'NEEDS-ACTION' as const,
+  percentComplete: 0,
+  completedAt: null,
+  closedAt: null,
+  sequence: 0,
+  sourceEventId: appointment.id,
+  createdAt: '2026-12-20T09:00:00.000Z',
+  archivedAt: null,
+};
+// Event → task: active task is primary; duplicate event is suppressed.
+const coalescedFromEvent = toCalItems([linkedTask, appointment], []);
+assert.equal(coalescedFromEvent.length, 1);
+assert.equal(coalescedFromEvent[0].kind, 'task');
+assert.equal(coalescedFromEvent[0].task?.id, 'task-1');
+assert.equal(coalescedFromEvent[0].linkedEvent?.id, appointment.id);
+assert.equal(coalescedFromEvent[0].linkedKind, 'task-from-event');
+
+// If the Tasks source is unchecked the event must stay visible (no invisible suppressors).
+const eventsOnly = toCalItems([appointment], [], { linkedTasks: [linkedTask] });
+assert.equal(eventsOnly.length, 1);
+assert.equal(eventsOnly[0].kind, 'event');
+assert.equal(eventsOnly[0].linkedTask, undefined);
+
+// Task → event: archived task is hidden; the event carries the linked task/milestones.
+const archivedTask = { ...linkedTask, id: 'task-2', sourceEventId: null, archivedAt: '2026-12-29T10:00:00.000Z', status: 'COMPLETED' as const, closedAt: '2026-12-28T10:00:00.000Z' };
+const linkedEvent = { ...appointment, id: 'ev-2', sourceTaskId: 'task-2' };
+const coalescedFromTask = toCalItems([linkedEvent], [], { linkedTasks: [archivedTask] });
+assert.equal(coalescedFromTask.length, 1);
+assert.equal(coalescedFromTask[0].kind, 'event');
+assert.equal(coalescedFromTask[0].linkedTask?.id, 'task-2');
+assert.equal(coalescedFromTask[0].linkedKind, 'event-from-task');
+// Archived task rows in items never render as tasks themselves.
+const archivedInItems = toCalItems([{ ...archivedTask, kind: 'task' }, linkedEvent], []);
+assert.equal(archivedInItems.length, 1);
+assert.equal(archivedInItems[0].kind, 'event');
+assert.equal(archivedInItems[0].linkedKind, 'event-from-task');
+
+// Feed/export coalescing (logicalScheduleItems): same rules for linked pairs + archive.
+const archivedLinkedEvent = { ...appointment, id: 'ev-2', sourceTaskId: 'task-2' };
+const logicalArchived = logicalScheduleItems([archivedTask, archivedLinkedEvent]);
+assert.deepEqual(logicalArchived.map((i) => `${i.kind}:${i.id}`), ['event:ev-2']);
+const logicalActive = logicalScheduleItems([linkedTask, appointment]);
+assert.deepEqual(logicalActive.map((i) => `${i.kind}:${i.id}`), ['task:task-1']);
+
+// Recurring linked pairs: after expansion every occurrence must coalesce too.
+const recurringMaster: ScheduleEvent = {
+  ...appointment,
+  id: 'rec-1',
+  title: 'Weekly review',
+  recurrence: 'weekly',
+  start: localIso(2026, 12, 30, 8, 0),
+  end: localIso(2026, 12, 30, 8, 30),
+};
+const recurringOccurrences = expandRecurringEvents(
+  [recurringMaster],
+  localIso(2026, 12, 29, 0, 0),
+  localIso(2027, 1, 15, 23, 59),
+  tz,
+) as ScheduleEvent[];
+assert.equal(recurringOccurrences.length, 3);
+const taskFromRecurring = {
+  ...linkedTask,
+  id: 'task-rec',
+  sourceEventId: 'rec-1',
+  dtstart: recurringOccurrences[0].start,
+  due: recurringOccurrences[0].end ?? null,
+};
+assert.deepEqual(
+  logicalScheduleItems([taskFromRecurring, ...recurringOccurrences]).map((i) => `${i.kind}:${i.id}`),
+  ['task:task-rec'],
+);
+const calRecurring = toCalItems([taskFromRecurring, ...recurringOccurrences], []);
+assert.equal(calRecurring.length, 1);
+assert.equal(calRecurring[0].kind, 'task');
+assert.equal(calRecurring[0].linkedEvent?.seriesId, 'rec-1');
+assert.equal(calRecurring[0].linkedKind, 'task-from-event');
+
+// Archived task → recurring event: all occurrences stay visible and carry the linked task.
+const recurringFromTask: ScheduleEvent = { ...recurringMaster, id: 'rec-2', sourceTaskId: archivedTask.id };
+const taskOccurrences = expandRecurringEvents(
+  [recurringFromTask],
+  localIso(2026, 12, 29, 0, 0),
+  localIso(2027, 1, 15, 23, 59),
+  tz,
+) as ScheduleEvent[];
+assert.equal(taskOccurrences.length, 3);
+assert.deepEqual(
+  logicalScheduleItems([archivedTask, ...taskOccurrences]).map((i) => `${i.kind}:${i.id}`),
+  taskOccurrences.map((o) => `event:${o.id}`),
+);
+const calTaskOccurrences = toCalItems(taskOccurrences, [], { linkedTasks: [archivedTask] });
+assert.equal(calTaskOccurrences.length, 3);
+assert.ok(calTaskOccurrences.every((i) => i.kind === 'event' && i.linkedTask?.id === archivedTask.id && i.linkedKind === 'event-from-task'));
 
 // ---- Task ↔ event conversion builders ----
 const timedTask = {

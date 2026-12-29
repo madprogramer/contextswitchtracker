@@ -5,12 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { createClient } from '@/lib/supabase/client';
 import { toLocalDateString } from '@/lib/utils/date';
-import { scheduleToText, type ScheduleEvent, type ScheduleTask } from '@/lib/utils/schedule';
-import { insertTask, setTaskCompleted } from '@/features/tasks/api';
-import { taskToEventDraft, eventToTaskDraft } from '@/lib/utils/calendarConversion';
+import { logicalScheduleItems, scheduleToText, type ScheduleEvent, type ScheduleTask } from '@/lib/utils/schedule';
+import { setTaskCompleted } from '@/features/tasks/api';
 import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
-import { deleteCalendarEvent, insertCalendarEvent } from '../api';
+import { deleteCalendarEvent } from '../api';
+import { convertEventToTaskLink, convertTaskToEventLink } from '../conversion';
 import { EventQuickEdit } from './EventQuickEdit';
 import { useSchedule } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
@@ -108,7 +108,7 @@ export function CalendarView() {
     () => ({ tasks: sources.tasks, events: sources.events, interruptions: sources.interruptions, unscheduledTasks: false }),
     [sources.tasks, sources.events, sources.interruptions],
   );
-  const { items, loading, error, reload } = useSchedule(from, to, scheduleSources);
+  const { items, linkedTasks, loading, error, reload } = useSchedule(from, to, scheduleSources);
   const external = useExternalEvents(sources.external, from, to);
   const lights = useDayPrivacy(days[0], days[days.length - 1]);
   const executionsApi = useExecutions();
@@ -129,7 +129,7 @@ export function CalendarView() {
     );
   }
 
-  const calItems = useMemo(() => toCalItems(items, external.events), [items, external.events]);
+  const calItems = useMemo(() => toCalItems(items, external.events, { linkedTasks }), [items, external.events, linkedTasks]);
   const byDay = useMemo(() => groupByDay(calItems), [calItems]);
 
   const refresh = useCallback(async () => {
@@ -148,17 +148,18 @@ export function CalendarView() {
   }
 
   async function copyText() {
-    const text = scheduleToText(items, { format: 'text', title: `Schedule ${rangeLabel(from, to)}` });
+    const text = scheduleToText(logicalScheduleItems(items), { format: 'text', title: `Schedule ${rangeLabel(from, to)}` });
     await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
 
-  /** The editor edits the series master for expanded recurring occurrences. */
+  /** The editor edits (and conversions link to) the series master for expanded recurring occurrences. */
   function editableEvent(event: ScheduleEvent): ScheduleEvent {
     if (!event.seriesId) return event;
     return {
       ...event,
+      id: event.seriesId,
       start: event.seriesStart ?? event.start,
       end: event.seriesEnd === undefined ? event.end : event.seriesEnd,
       recurrence: event.seriesRecurrence ?? event.recurrence,
@@ -176,63 +177,24 @@ export function CalendarView() {
     await refresh();
   }
 
+  /** Non-destructive: creates a linked event and archives the task (history/provenance kept). */
   async function moveTaskToEvent(task: ScheduleTask) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
-    const draft = taskToEventDraft({
-      title: task.title,
-      notes: task.notes,
-      dtstart_at: task.dtstart,
-      dtstart_all_day: task.dtstartAllDay,
-      due_at: task.due,
-      due_all_day: task.dueAllDay,
-      privacy: task.privacy,
-      completed_at: task.completedAt,
-    });
-    const { data: created, error: err } = await insertCalendarEvent(supabase, userData.user.id, draft);
-    if (err || !created) { setNotice(err?.message ?? 'Could not move the task.'); return; }
-    const eventId = (created as { id: string }).id;
-    const copyErrs = await attachments.copyForEntity({ type: 'task', id: task.id }, { type: 'event', id: eventId });
-    if (copyErrs.length > 0) {
-      setNotice(`Could not move attachments: ${copyErrs.join(' · ')}`);
-      await attachments.removeForEntity({ type: 'event', id: eventId });
-      await deleteCalendarEvent(supabase, eventId);
-      return;
-    }
-    const removeErrs = await attachments.removeForEntity({ type: 'task', id: task.id });
-    await supabase.from('tasks').delete().eq('id', task.id);
-    if (removeErrs.length > 0) setNotice(`Moved to Calendar, but old task attachments could not be deleted: ${removeErrs.join(' · ')}`);
-    else setNotice(null);
+    const res = await convertTaskToEventLink(supabase, userData.user.id, task, attachments);
+    if (res.error) { setNotice(res.error); return; }
+    setNotice(`Created linked calendar entry; task archived (restore from Outcomes & capacity).`);
     track('task.convert_to_event');
     await refresh();
   }
 
+  /** Non-destructive: creates a linked task and keeps the calendar entry/evidence intact. */
   async function moveEventToTask(event: ScheduleEvent) {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
-    const master = editableEvent(event);
-    const draft = eventToTaskDraft({
-      title: master.title,
-      notes: master.notes,
-      occurred_at: master.start,
-      ends_at: master.end ?? null,
-      all_day: master.allDay,
-      privacy: master.privacy,
-    });
-    const { data: created, error: err } = await insertTask(supabase, userData.user.id, draft);
-    if (err || !created) { setNotice(err?.message ?? 'Could not move the entry.'); return; }
-    const eventId = event.seriesId ?? event.id;
-    const copyErrs = await attachments.copyForEntity({ type: 'event', id: eventId }, { type: 'task', id: created.id });
-    if (copyErrs.length > 0) {
-      setNotice(`Could not move attachments: ${copyErrs.join(' · ')}`);
-      await attachments.removeForEntity({ type: 'task', id: created.id });
-      await supabase.from('tasks').delete().eq('id', created.id);
-      return;
-    }
-    const removeErrs = await attachments.removeForEntity({ type: 'event', id: eventId });
-    await deleteCalendarEvent(supabase, eventId);
-    if (removeErrs.length > 0) setNotice(`Moved to Tasks, but old event attachments could not be deleted: ${removeErrs.join(' · ')}`);
-    else setNotice(null);
+    const res = await convertEventToTaskLink(supabase, userData.user.id, editableEvent(event), attachments);
+    if (res.error) { setNotice(res.error); return; }
+    setNotice('Created linked task; the calendar entry and its timeline evidence remain.');
     track('event.convert_to_task');
     await refresh();
   }
@@ -365,8 +327,10 @@ export function CalendarView() {
 
       <p className="text-xs text-gray-500">
         Add tasks, appointments or key dates from a day/slot or the buttons above; click any task or event to edit it.
-        Tasks can be moved to events and events to tasks from their editors (notes, dates, privacy and attachments
-        follow). Timeline and Heatmap only count timeline log events; Calendar, shares and exports include all kinds.
+        Conversions are non-destructive: task → event creates a linked entry and archives the task (history stays under{' '}
+        <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link>); event → task creates a linked task and keeps
+        the event/evidence. Linked pairs coalesce to one Calendar item with inline lifecycle milestones
+        (created → started → completed/failed). Timeline and Heatmap only count timeline log events; Calendar, shares and exports include all kinds.
         The light next to each day sets how much share links show for that day; task and event lights are set per entry.{' '}
         Export today / Export tomorrow and Share / export follow the Tasks / Events / Interruptions checkboxes above
         (so unchecking Events gives a tasks-only export; external calendars are not exported). Send a schedule and new

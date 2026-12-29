@@ -7,7 +7,7 @@ import { TrafficLight } from '@/components/ui/TrafficLight';
 import { downloadICS } from '@/lib/utils/ics';
 import { toLocalDateString } from '@/lib/utils/date';
 import { track } from '@/lib/telemetry/client';
-import { applyPrivacy, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
+import { applyPrivacy, logicalScheduleItems, scheduleToICS, scheduleToText, type PrivacyLevel } from '@/lib/utils/schedule';
 import { useSchedule, type ScheduleSources } from '../hooks/useSchedule';
 import { useDayPrivacy } from '../hooks/useDayPrivacy';
 import { useSharingSettings } from '../hooks/useSharingSettings';
@@ -44,8 +44,9 @@ export function ScheduleExport({
   const label = rangeLabel(from, to);
 
   // Same rules as share links: export light × day light × task light.
+  // Coalesce linked task↔event pairs and hide archived tasks first.
   const items = useMemo(
-    () => applyPrivacy(rawItems, {
+    () => applyPrivacy(logicalScheduleItems(rawItems), {
       linkLevel: level,
       dayLevels,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',

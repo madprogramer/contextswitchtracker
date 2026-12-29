@@ -117,10 +117,11 @@ export default function GuidePage() {
         <div>
           <h2 className="text-xl font-semibold">Add appointments, key dates and change category</h2>
           <p className="text-sm text-gray-600">
-            Calendar holds three event categories alongside tasks: <strong>Timeline log</strong> (activity markers),
+            Calendar holds three event categories alongside tasks: <strong>Timeline log</strong> (activity markers),{' '}
             <strong>Appointment</strong> and <strong>Key date</strong> (renewals, deadlines). Click any task or event on{' '}
-            <Link href="/calendar" className="underline">Calendar</Link> to edit it, and move tasks or events between
-            categories from their editors.
+            <Link href="/calendar" className="underline">Calendar</Link> to edit it. Task ↔ event conversions are
+            non-destructive and keep provenance on both sides; converted tasks are archived (not deleted) under{' '}
+            <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link>.
           </p>
         </div>
 
@@ -139,8 +140,8 @@ export default function GuidePage() {
             </li>
             <li>
               Click <strong>Add</strong>. Click any event on Agenda or Week to open its editor: edit title, category,
-              privacy, all-day/dates, location, recurrence, notes, attachments, delete or move to a task. Editing or
-              deleting a recurring occurrence applies to the whole series.
+              privacy, all-day/dates, location, recurrence, notes, attachments, delete or <strong>Create linked task</strong>.
+              Editing, deleting or converting a recurring occurrence applies to the whole series.
             </li>
           </ol>
         </section>
@@ -168,25 +169,99 @@ export default function GuidePage() {
         </section>
 
         <section className="space-y-2">
-          <h3 className="font-medium">Change category / move historical tasks</h3>
+          <h3 className="font-medium">Convert between tasks and events (non-destructive)</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             <li>
               <strong>Task → event:</strong> on <Link href="/tasks" className="underline">Tasks</Link> click{' '}
-              <strong>Move to event</strong> on any row — including <strong>Done / failed</strong> historical tasks (or
-              in a Calendar task&apos;s editor). CST creates an appointment keeping title, notes, dates (date-only
-              becomes all-day) and privacy, copies attachments, and removes the task. Undated historical tasks use{' '}
+              <strong>Convert to event</strong> on any row — including <strong>Done / failed</strong> historical tasks
+              (or in a Calendar task&apos;s editor). CST creates a linked appointment keeping title, notes, dates
+              (date-only becomes all-day) and privacy, copies attachments, and archives the task
+              (<code>archived_at</code>) instead of deleting it. Undated historical tasks use{' '}
               <code>completed_at</code>, else <code>created_at</code>, else now.
             </li>
             <li>
-              <strong>Event → task:</strong> in the Calendar or Timeline event editor click <strong>Move to task</strong>.
-              Schedule (including all-day/multi-day spans), notes, privacy and attachments carry over; the event is
-              removed.
+              <strong>Event → task:</strong> in the Calendar or Timeline editor click <strong>Create linked task</strong>.
+              Schedule (including all-day/multi-day spans), notes, privacy and attachments carry over, and a task list is
+              suggested from the event&apos;s tags using the inferred category ↔ tag mapping. The event, its tags and
+              attachments stay as evidence.
+            </li>
+            <li>
+              <strong>Provenance &amp; coalescing:</strong> links persist both ways (<code>events.source_task_id</code>{' '}
+              and <code>tasks.source_event_id</code>). Calendar, feeds and exports show a linked task ↔ event pair as one
+              logical item. Task lifecycle milestones (created → started → completed/failed) render inline on the
+              Calendar item instead of creating duplicate timeline rows.
             </li>
             <li>
               <strong>Event category:</strong> edit an event on Calendar and change <strong>Entry category</strong>{' '}
               between <strong>Timeline log</strong>, <strong>Appointment</strong> and <strong>Key date</strong>. Moving
               to Timeline log adds it to Timeline/Heatmap; moving a log out removes it from Timeline while keeping it on
               Calendar.
+            </li>
+          </ol>
+        </section>
+      </article>
+
+      <article id="outcomes" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Outcomes, capacity and archived tasks</h2>
+          <p className="text-sm text-gray-600">
+            Tasks are falsifiable commitments: successful and failed closures are durable evidence of your execution
+            capacity. Open <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link> to review them.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Durable outcomes and optional notes</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              Completing or failing a task writes an append-only <code>task_outcomes</code> row with the explicit{' '}
+              <code>closed_at</code> moment and outcome (<strong>success</strong> / <strong>failed</strong>). Re-opening,
+              editing or archiving the task never erases that history.
+            </li>
+            <li>
+              On <Link href="/tasks" className="underline">Tasks</Link> or <strong>Outcomes &amp; capacity</strong>, add
+              an optional closure/learning note to a closed task. Notes are task-outcome metadata only — they never
+              block completion/failure and never auto-create Timeline entries.
+            </li>
+            <li>
+              To keep a lesson as evidence, click <strong>Record as Timeline evidence</strong> on an outcome row. This
+              explicitly creates a <code>kind=&apos;log&apos;</code> Timeline event with the task&apos;s privacy and any
+              inferred list tags attached.
+            </li>
+            <li>
+              The Calendar shows inline lifecycle milestones (created → started → completed/failed) on task items, and
+              the Task history chart on Tasks reads closes from the durable outcome ledger.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Inferred category ↔ tag rollups</h3>
+          <p className="text-sm">
+            Tasks keep one category/list; timeline evidence keeps many tags. Outcomes &amp; capacity rolls outcomes up
+            by inferred related tags using normalized name/category overlap and linked task→event provenance. There is
+            no manual matrix editor — links are inferred and advisory, and tag rollups are secondary context, not
+            timeline activity.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Archive, restore and hard delete</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Tasks converted to events are <strong>archived</strong>: hidden from active task lists, Calendar task
+              queries, feeds and shares, but still stored and listed under <strong>Archived &amp; converted tasks</strong>.
+            </li>
+            <li>
+              Click <strong>Restore to active</strong> to return an archived task to active lists. Storage is preserved.
+            </li>
+            <li>
+              <strong>Hard delete…</strong> requires a second click and permanently removes the task, its attachments and
+              its outcome rows (cascading the history). Archive is not delete.
+            </li>
+            <li>
+              Shared/exported schedules omit archived tasks and strip outcome/provenance metadata at yellow/red; shared
+              attachment downloads reject archived tasks.
             </li>
           </ol>
         </section>

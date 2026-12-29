@@ -34,6 +34,8 @@ const DATASETS = {
   day_privacy: { table: 'day_privacy', time: 'date', order: { column: 'date', ascending: true } },
   // Delegated/machine execution ledger (#33). Automation token hashes are secrets and never exported.
   task_executions: { table: 'task_executions', time: 'started_at', order: { column: 'started_at', ascending: false } },
+  // Append-only closure history; hard-deleting a task removes its outcome rows.
+  task_outcomes: { table: 'task_outcomes', time: 'closed_at', order: { column: 'closed_at', ascending: false } },
 } as const;
 
 type DatasetKey = keyof typeof DATASETS;

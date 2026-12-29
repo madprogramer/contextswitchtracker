@@ -10,6 +10,7 @@ import {
   clampMergeWindowMinutes,
   eventFromRow,
   isPrivacyLevel,
+  logicalScheduleItems,
   taskFromRow,
   type PrivacyLevel,
   type ScheduleItem,
@@ -109,6 +110,7 @@ export async function loadFeedItems(
         .from('tasks')
         .select(taskColumns)
         .eq('user_id', userId)
+        .is('archived_at', null)
         .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
         .order('due_at', { ascending: true, nullsFirst: false })
         .limit(ROW_LIMIT),
@@ -116,9 +118,11 @@ export async function loadFeedItems(
         .from('tasks')
         .select(taskColumns)
         .eq('user_id', userId)
+        .is('archived_at', null)
         .in('status', ['COMPLETED', 'CANCELLED'])
-        .gte('updated_at', since)
-        .order('updated_at', { ascending: false })
+        // Explicit durable close moment, not mutable `updated_at`.
+        .gte('closed_at', since)
+        .order('closed_at', { ascending: false })
         .limit(ROW_LIMIT),
     ]);
     if (open.error) errors.push(`tasks: ${open.error.message}`);
@@ -133,7 +137,9 @@ export async function loadFeedItems(
     sources.tasks ? tasks() : Promise.resolve([]),
     sources.interruptions ? interruptions() : Promise.resolve([]),
   ]);
-  return { items: parts.flat(), errors };
+  // Linked task ↔ event pairs coalesce to one logical feed item; archived tasks
+  // stay hidden while their converted events remain. Storage is untouched.
+  return { items: logicalScheduleItems(parts.flat()), errors };
 }
 
 export async function loadDayLevels(

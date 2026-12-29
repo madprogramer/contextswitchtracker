@@ -4,28 +4,41 @@ Click-by-click recipes for common CST tasks. The same guide is available in the 
 
 ## Add calendar entries and change their category
 
-Use this for appointments and key dates (renewals, deadlines) that belong on the Calendar without cluttering the Timeline, and to move historical tasks into Calendar or events back to Tasks.
+Use this for appointments and key dates (renewals, deadlines) that belong on the Calendar without cluttering the Timeline, and to convert historical tasks into Calendar entries or events into Tasks without losing provenance or history.
 
 ### Create an appointment or key date
 
 1. Open **Calendar** (`/calendar`) and click **+ Task**, **+ Appointment** or **+ Key date** in the header, or click a day/slot's **+ new** / **+ task** area. In the form choose the category (**Task**, **Appointment** or **Key date**).
 2. For an appointment/key date enter the title, pick its privacy light (**Shared as**), choose **All day** or a start/end date+time (an all-day end date is inclusive and spans multiple days), optionally add a **Location**, a repeat (**Daily / Weekly / Monthly / Yearly**) and notes. Recurring entries appear on every occurrence in the visible range.
 3. Click **Add**. Tasks keep the quick-add syntax (`!high`, `due:fri`) and the slot's date/time.
-4. Click any event on Agenda or Week to open its editor: change category (**Timeline log / Appointment / Key date**), title, privacy, all-day/dates, location, recurrence, notes, attachments or delete it. Editing/deleting/moving a recurring occurrence updates the whole series (the editor notes this).
+4. Click any event on Agenda or Week to open its editor: change category (**Timeline log / Appointment / Key date**), title, privacy, all-day/dates, location, recurrence, notes, attachments, delete it or **Create linked task**. Editing/deleting/converting a recurring occurrence updates the whole series (the editor notes this).
 
 ### What each category affects
 
 - **Timeline log** events appear on Timeline, Heatmap, Dashboard timeline, Delegations context and tag time logs, as well as Calendar.
 - **Appointment** and **Key date** entries appear on Calendar, share links, feeds, `.ics` and text exports, but **not** in Timeline or Heatmap. Key dates are marked in the editor/cards; appointments and key dates have distinct colours.
 - **Privacy:** each event has its own traffic light. Share links and exports use the least transparent of link × day light(s) × event light; yellow/red strips category, location, recurrence and attachment links. A red/yellow day inside a multi-day span (or a recurring occurrence's day) also caps that entry.
-- **Feed/export details:** all-day/multi-day events export as `VALUE=DATE` with an exclusive `DTEND`, timed events keep their explicit end, locations export as `LOCATION`, and recurrence exports as `RRULE` in the personal feed. Share links expand recurring entries within the feed window so every occurrence is privacy-checked.
+- **Feed/export details:** all-day/multi-day events export as `VALUE=DATE` with an exclusive `DTEND`, timed events keep their explicit end, locations export as `LOCATION`, and recurrence exports as `RRULE` in the personal feed. Share links expand recurring entries within the feed window so every occurrence is privacy-checked. Archived tasks are omitted from feeds/shares/exports; linked task ↔ event pairs coalesce to one logical item.
 
-### Move between tasks and events
+### Convert between tasks and events (non-destructive)
 
-1. **Task → event (incl. historical tasks):** on **Tasks** (`/tasks`), click **Move to event** on any task row — open, or under **Done / failed**. CST creates a calendar appointment preserving title, notes, dates (date-only becomes all-day) and privacy, copies attachments, then removes the task. Undated historical tasks use `completed_at`, else `created_at`, else now.
-2. **Event → task:** in the Calendar or Timeline event editor click **Move to task**. CST creates a task preserving title, notes, schedule (all-day/multi-day spans become start+due all-day; single-day all-day becomes date-only due) and privacy, copies attachments, then removes the event.
-3. **Change event category:** click the event in Calendar, then change **Entry category** between **Timeline log**, **Appointment** and **Key date** and save. Moving it to **Timeline log** makes it appear in Timeline/Heatmap; moving a log to Appointment/Key date moves it out of Timeline while keeping it on Calendar.
-4. You can also open a task from Calendar and click **Move to event** there. Conversions are also available from the event editor in Timeline via **Move to task**.
+1. **Task → event (incl. historical tasks):** on **Tasks** (`/tasks`), click **Convert to event** on any task row — open, or under **Done / failed**. CST creates a linked calendar appointment preserving title, notes, dates (date-only becomes all-day) and privacy, copies attachments, and **archives** the task (`archived_at`) instead of deleting it. Undated historical tasks use `completed_at`, else `created_at`, else now. The task stays restorable with its outcome history under **Outcomes & capacity**.
+2. **Event → task:** in the Calendar or Timeline editor click **Create linked task**. CST creates a task preserving title, notes, schedule (all-day/multi-day spans become start+due all-day; single-day all-day becomes date-only due) and privacy, copies attachments, suggests a task list from the event's tags via the inferred category ↔ tag mapping, and **keeps the event, tags and attachments** as evidence.
+3. **Provenance & coalescing:** conversions persist links both ways (`events.source_task_id` / `tasks.source_event_id`). Calendar, feeds, shares and exports show a linked pair as one logical item; task lifecycle milestones (created → started → completed/failed) render inline on the Calendar item instead of creating duplicate timeline rows. Timeline entries promoted from tasks show a linked-task badge.
+4. **Change event category:** click the event in Calendar, then change **Entry category** between **Timeline log**, **Appointment** and **Key date** and save. Moving it to **Timeline log** makes it appear in Timeline/Heatmap; moving a log to Appointment/Key date moves it out of Timeline while keeping it on Calendar.
+5. You can also open a task from Calendar and click **Convert to event** there; event → task is available from the Calendar and Timeline event editors.
+
+## Outcomes, capacity and archived tasks
+
+Use this to review durable success/failure history, capture optional closure/learning notes, and restore or hard-delete archived tasks.
+
+1. Open **Outcomes & capacity** (`/outcomes`) from the nav bar or the Task history chart link.
+2. **Durable outcomes:** completing or failing a task records an append-only `task_outcomes` row with explicit `closed_at` and outcome (**success** / **failed**). Re-opening, editing or archiving a task never erases past closures; Task history on `/tasks` reads closes from this ledger and Calendar task items render inline lifecycle milestones (created → started → completed/failed).
+3. **Optional closure notes:** on a closed task (Tasks page or Outcomes) enter an outcome/learning note and click **Save note**. Notes are optional task-outcome metadata — never required to close, never an automatic Timeline entry. They sync to the latest outcome row.
+4. **Record as Timeline evidence:** on an outcome row click **Record as Timeline evidence**, edit the title/notes if desired, then **Record evidence**. This explicitly creates a `kind='log'` Timeline event at the outcome's `closed_at`, with privacy following the task and inferred list tags attached.
+5. **Inferred category ↔ tag rollups:** the lower section maps task lists to timeline tags from normalized name/category overlap and linked task→event provenance, and rolls outcomes up by tag as secondary context. No manual matrix editor.
+6. **Archived & converted tasks:** tasks converted to events are listed here with provenance links. Click **Restore to active** to return one to active lists (storage kept). Click **Hard delete…** then confirm to permanently remove the task, attachments and outcome history — archive is not delete.
+7. **Privacy/share behavior:** archived tasks are excluded from shared/exported schedules and their attachment downloads fail closed; yellow/red shares/exports strip outcome/provenance metadata (`closed_at`, `outcome_note`, `source_event_id`, `source_task_id`), and the personal feed windows closed tasks by `closed_at`.
 
 
 ## Link tasks and daily goals

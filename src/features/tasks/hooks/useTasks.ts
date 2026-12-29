@@ -5,7 +5,8 @@ import { nextTaskDueToday, taskStatusPatch, taskStatusToGoalStatus } from '@/lib
 import type { ParsedVTodo } from '@/lib/utils/vtodo';
 import type { Goal, GoalTaskLink } from '@/features/goals/types';
 import type { Task, TaskList } from '../types';
-import { insertTask, isMissingColumnError, withoutOptional, type TaskDraft } from '../api';
+import { insertTask, isMissingColumnError, setTaskArchived as apiSetTaskArchived, withoutOptional, type TaskDraft } from '../api';
+import type { DurableOutcome } from '../taskOutcomes';
 import { track } from '@/lib/telemetry/client';
 
 export type { TaskDraft };
@@ -28,7 +29,17 @@ export function useTasks() {
   const [lists, setLists] = useState<TaskList[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [links, setLinks] = useState<GoalTaskLink[]>([]);
+  const [outcomes, setOutcomes] = useState<DurableOutcome[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const loadOutcomes = useCallback(async () => {
+    const { data } = await supabase
+      .from('task_outcomes')
+      .select('id,task_id,outcome,closed_at,note')
+      .order('closed_at', { ascending: false })
+      .limit(5000);
+    setOutcomes((data ?? []) as DurableOutcome[]);
+  }, [supabase]);
 
   const load = useCallback(async () => {
     const [{ data: rows }, { data: listRows }, { data: goalRows }, { data: linkRows }] = await Promise.all([
@@ -41,8 +52,9 @@ export function useTasks() {
     setLists((listRows ?? []) as TaskList[]);
     setGoals((goalRows ?? []) as Goal[]);
     setLinks((linkRows ?? []) as GoalTaskLink[]);
+    await loadOutcomes();
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, loadOutcomes]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -76,17 +88,19 @@ export function useTasks() {
 
   async function toggleDone(task: Task) {
     const completing = task.status !== 'COMPLETED';
+    const now = new Date().toISOString();
     const patch = completing
-      ? { done: true, status: 'COMPLETED' as const, completed_at: new Date().toISOString(), percent_complete: 100, sequence: (task.sequence ?? 0) + 1 }
-      : { done: false, status: 'NEEDS-ACTION' as const, completed_at: null, percent_complete: 0, sequence: (task.sequence ?? 0) + 1 };
+      ? { done: true, status: 'COMPLETED' as const, completed_at: now, closed_at: now, percent_complete: 100, sequence: (task.sequence ?? 0) + 1 }
+      : { done: false, status: 'NEEDS-ACTION' as const, completed_at: null, closed_at: null, outcome_note: null, percent_complete: 0, sequence: (task.sequence ?? 0) + 1 };
     const { data } = await supabase.from('tasks').update(patch).eq('id', task.id).select().single();
     if (data) {
       setTasks((prev) => prev.map((t) => (t.id === task.id ? (data as Task) : t)));
       if (completing) track('task.complete');
+      void loadOutcomes();
     }
   }
 
-  /** Keeps `done`/`percent_complete`/`completed_at` consistent with `status`. */
+  /** Keeps `done`/`percent_complete`/`completed_at`/`closed_at` consistent with `status`. */
   function normalizeStatusPatch(patch: Partial<Task>, current: Task): Partial<Task> {
     const next = { ...patch };
     if (patch.status && patch.status !== current.status) {
@@ -94,10 +108,18 @@ export function useTasks() {
         next.done = true;
         next.percent_complete = 100;
         next.completed_at = patch.completed_at ?? new Date().toISOString();
+        next.closed_at = patch.closed_at ?? new Date().toISOString();
+      } else if (patch.status === 'CANCELLED') {
+        next.done = false;
+        next.percent_complete = 0;
+        next.completed_at = null;
+        next.closed_at = patch.closed_at ?? new Date().toISOString();
       } else {
         next.done = false;
         next.percent_complete = patch.percent_complete ?? 0;
         next.completed_at = null;
+        next.closed_at = null;
+        if (current.status === 'COMPLETED' || current.status === 'CANCELLED') next.outcome_note = null;
       }
     }
     return next;
@@ -121,12 +143,23 @@ export function useTasks() {
     }
     if (error) { console.error('updateTask:', error.message); return null; }
     if (data) setTasks((prev) => prev.map((x) => (x.id === id ? (data as Task) : x)));
+    if (patch.status !== undefined && patch.status !== current.status) void loadOutcomes();
+    if ('outcome_note' in patch) void loadOutcomes();
     return (data as Task) ?? null;
   }
 
   async function removeTask(id: string) {
     await supabase.from('tasks').delete().eq('id', id);
     setTasks((prev) => prev.filter((t) => t.id !== id));
+    setOutcomes((prev) => prev.filter((o) => o.task_id !== id));
+  }
+
+  /** Archive/restore a task (archive is not delete; outcome history is retained). */
+  async function setTaskArchived(id: string, archived: boolean) {
+    const { data, error } = await apiSetTaskArchived(supabase, id, archived);
+    if (error) { console.error('setTaskArchived:', error.message); return null; }
+    if (data) setTasks((prev) => prev.map((x) => (x.id === id ? (data as Task) : x)));
+    return (data as Task) ?? null;
   }
 
   /**
@@ -265,12 +298,15 @@ export function useTasks() {
     lists,
     goals,
     links,
+    outcomes,
     loading,
     addTask,
     createList,
     toggleDone,
     updateTask,
     removeTask,
+    setTaskArchived,
+    loadOutcomes,
     importVTodos,
     linkTaskToGoal,
     unlinkTaskFromGoal,

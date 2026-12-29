@@ -25,6 +25,7 @@ export function useUpcomingTasks(days: 1 | 7 = 7) {
     const { data } = await supabase
       .from('tasks')
       .select(CLIENT_TASK_COLUMNS)
+      .is('archived_at', null)
       .lt('due_at', new Date(at).toISOString())
       .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
       .order('due_at', { ascending: true })
@@ -37,6 +38,7 @@ export function useUpcomingTasks(days: 1 | 7 = 7) {
     const { data } = await supabase
       .from('tasks')
       .select(CLIENT_TASK_COLUMNS)
+      .is('archived_at', null)
       .is('due_at', null)
       .in('status', ['NEEDS-ACTION', 'IN-PROCESS'])
       .order('created_at', { ascending: false })

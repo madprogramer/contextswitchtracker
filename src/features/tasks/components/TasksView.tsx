@@ -22,8 +22,9 @@ import { AttachmentSection } from '@/features/attachments/components/AttachmentS
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
 import { useAttachments } from '@/features/attachments/hooks/useAttachments';
 import { TodayExport } from '@/features/calendar/components/TodayExport';
-import { deleteCalendarEvent, insertCalendarEvent } from '@/features/calendar/api';
-import { taskToEventDraft } from '@/lib/utils/calendarConversion';
+import { convertTaskToEventLink } from '@/features/calendar/conversion';
+import { taskFromRow } from '@/lib/utils/schedule';
+import { OutcomeNoteEditor } from './OutcomeNoteEditor';
 import { useExecutions } from '@/features/executions/hooks/useExecutions';
 import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
 import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
@@ -63,6 +64,7 @@ export function TasksView() {
     lists,
     goals,
     links,
+    outcomes,
     loading,
     addTask,
     createList,
@@ -76,6 +78,7 @@ export function TasksView() {
     failTask,
     resetTask,
     promoteToGoal,
+    reload,
   } = useTasks();
   const attachments = useAttachments();
   const executionsApi = useExecutions();
@@ -174,38 +177,29 @@ export function TasksView() {
     await removeTask(taskId);
   }
 
-  /** Move a task (including completed/failed historical ones) to the Calendar as an appointment. */
+  /**
+   * Non-destructive conversion: creates a linked calendar entry, copies
+   * attachments, archives the task (outcome history/provenance kept).
+   */
   async function moveTaskToEvent(task: Task) {
     if (movingEventId) return;
     setMovingEventId(task.id);
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) { setMovingEventId(null); return; }
-    const { data: created, error } = await insertCalendarEvent(supabase, userData.user.id, taskToEventDraft(task));
-    if (error || !created) {
-      setAttachmentNotice([`Could not move task to calendar: ${error?.message ?? 'unknown error'}`]);
+    const res = await convertTaskToEventLink(
+      supabase,
+      userData.user.id,
+      taskFromRow(task as unknown as Record<string, unknown>),
+      attachments,
+    );
+    if (res.error) {
+      setAttachmentNotice([`Could not convert task to event: ${res.error}`]);
       setMovingEventId(null);
       return;
     }
-    const eventId = created.id;
-    const copyErrs = await attachments.copyForEntity({ type: 'task', id: task.id }, { type: 'event', id: eventId });
-    if (copyErrs.length > 0) {
-      setAttachmentNotice(copyErrs.map((e) => `Move failed: ${e}`));
-      await attachments.removeForEntity({ type: 'event', id: eventId });
-      await deleteCalendarEvent(supabase, eventId);
-      setMovingEventId(null);
-      return;
-    }
-    const removeErrs = await attachments.removeForEntity({ type: 'task', id: task.id });
-    if (removeErrs.length > 0) {
-      setAttachmentNotice(removeErrs.map((e) => `Move failed: ${e}`));
-      await attachments.removeForEntity({ type: 'event', id: eventId });
-      await deleteCalendarEvent(supabase, eventId);
-      setMovingEventId(null);
-      return;
-    }
-    setAttachmentNotice([]);
-    await removeTask(task.id);
+    setAttachmentNotice(['Created linked calendar entry; task archived (restore/history under Outcomes & capacity).']);
     track('task.convert_to_event');
+    await reload();
     setMovingEventId(null);
   }
 
@@ -287,8 +281,10 @@ export function TasksView() {
 
   if (loading) return <p>Loading…</p>;
 
-  const open = tasks.filter((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED');
-  const done = tasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
+  // Archived/converted tasks live under Outcomes & capacity (storage is not deleted).
+  const activeTasks = tasks.filter((t) => !t.archived_at);
+  const open = activeTasks.filter((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED');
+  const done = activeTasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
   const matchesFilter = (t: Task) => !filterList || t.list_id === filterList;
   const visible = open.filter(matchesFilter);
   const nowDate = new Date(now);
@@ -391,6 +387,8 @@ export function TasksView() {
             Promises and responsibilities (CalDAV/VTODO-shaped: UID, status, priority, due date, lists map to standard fields).
             Tasks overdue from earlier days show as <strong>carried</strong> and can be carried over to today or marked failed (VTODO <code>CANCELLED</code>).
             Link tasks to daily goals (many-to-many) or convert between them; marking a goal done completes its linked open tasks.{' '}
+            Task ↔ event conversions are non-destructive (the task is archived with history under{' '}
+            <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link>; events/evidence stay linked).{' '}
             Track own vs delegated/machine time on each task, or feed runs via the Automation API.{' '}
             <Link href="/guide#tasks-goals" className="underline">Guide</Link> ·{' '}
             <Link href="/guide#task-time" className="underline">Time tracking guide</Link>.
@@ -493,7 +491,7 @@ export function TasksView() {
         )}
       </div>
 
-      <TaskHistoryChart tasks={tasks} />
+      <TaskHistoryChart tasks={tasks} outcomes={outcomes} />
 
       <form onSubmit={onAdd} className="space-y-2 rounded border p-3">
         <Textarea
@@ -687,8 +685,8 @@ export function TasksView() {
                   <Button type="button" variant="ghost" onClick={() => void onPromote(task)} disabled={convertingId === task.id}>
                     {convertingId === task.id ? 'Converting…' : 'Convert to today’s goal'}
                   </Button>
-                  <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Move to Calendar as an appointment (keeps notes, dates, privacy and attachments)">
-                    {movingEventId === task.id ? 'Moving…' : 'Move to event'}
+                  <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Create a linked calendar entry and archive this task (keeps notes, dates, privacy, attachments and outcome history)">
+                    {movingEventId === task.id ? 'Converting…' : 'Convert to event'}
                   </Button>
                   <TaskExecutionPanel
                     taskId={task.id}
@@ -718,7 +716,18 @@ export function TasksView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`whitespace-pre-wrap break-words ${task.status === 'COMPLETED' ? 'line-through' : ''}`}>{task.title}</span>
                     {statusBadge(task)}
+                    {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
+                    {task.closed_at && <span className="text-xs text-gray-400">closed {new Date(task.closed_at).toLocaleString()}</span>}
                   </div>
+                  <OutcomeNoteEditor
+                    key={`${task.id}:${task.outcome_note ?? ''}`}
+                    initialNote={task.outcome_note}
+                    onSave={async (note) => {
+                      const saved = await updateTask(task.id, { outcome_note: note });
+                      if (!saved) throw new Error('save failed');
+                      track('task.outcome.note');
+                    }}
+                  />
                   <AttachmentSection
                     entity={{ type: 'task', id: task.id }}
                     attachments={attachments.attachmentsFor('task', task.id)}
@@ -729,11 +738,10 @@ export function TasksView() {
                     label={task.title}
                   />
                 </div>
-                {task.completed_at && <span className="text-xs text-gray-400">completed {new Date(task.completed_at).toLocaleDateString()}</span>}
                 <Button type="button" variant="ghost" onClick={() => void resetTask(task)}>Reset</Button>
                 <Button type="button" variant="ghost" onClick={() => exportTask(task)}>export .ics</Button>
-                <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Move this historical task to Calendar as an appointment">
-                  {movingEventId === task.id ? 'Moving…' : 'Move to event'}
+                <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Create a linked calendar entry and archive this task (outcome history kept)">
+                  {movingEventId === task.id ? 'Converting…' : 'Convert to event'}
                 </Button>
                 <Button type="button" variant="danger" onClick={() => void removeTaskWithAttachments(task.id)}>delete</Button>
                 <TaskExecutionPanel
