@@ -1,3 +1,13 @@
+2026-12-29 14:36 +03
+
+Ahmet: "@pasted-image-1.png Cannot click on Linked task from Goals screen to jump to tasks :thinking:"
+
+[DeepSeek V4.1 Flash 1214 Free]: Made linked task titles on Goals clickable and added deep-link focus.
+- **Goals (`GoalsView.tsx`):** linked task titles are now links to `/tasks#task-<id>` (or `/outcomes#task-<id>` if archived) with underline/title affordance; status badge and unlink remain separate.
+- **Tasks (`TasksView.tsx`):** task rows in active and Done / failed lists have `id="task-<id>"` and scroll margin; a hash effect opens the Done / failed details section when targeting a completed/failed task, scrolls it into view, briefly highlights it, and redirects archived targets to Outcomes.
+- **Outcomes (`OutcomesView.tsx`):** archived task rows have `id="task-<id>"`; hash effect scrolls to and briefly highlights the linked archived task.
+- **Verification:** `npm run lint` and `npm run typecheck` clean.
+
 2026-12-29 14:32 +03
 
 Ahmet: "Implement the agreed task-artifact/evidence model: durable task outcomes projected into Calendar, non-destructive task↔event conversions with provenance, an inferred task-category ↔ timeline-tag relationship, and an archive/outcomes view."

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Button, Textarea, DateRangeButtons, LinkPicker } from '@/components/ui';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { today, type DateRange } from '@/lib/utils/date';
@@ -537,12 +538,13 @@ export function GoalsView() {
                         {linkedTasks.map((t) => (
                           <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
                             <StatusBadge status={taskLifecycleStatus(t)} title={`CalDAV STATUS:${t.status}`} />
-                            <span
-                              className={`max-w-[320px] truncate ${t.status === 'COMPLETED' ? 'line-through text-gray-400' : ''}`}
-                              title={t.title}
+                            <Link
+                              href={t.archived_at ? `/outcomes#task-${t.id}` : `/tasks#task-${t.id}`}
+                              className={`max-w-[320px] truncate underline decoration-gray-300 underline-offset-2 hover:decoration-gray-700 ${t.status === 'COMPLETED' ? 'line-through text-gray-400' : ''}`}
+                              title={`Open task: ${t.title}`}
                             >
                               {t.title}
-                            </span>
+                            </Link>
                             <Button
                               type="button"
                               variant="ghost"

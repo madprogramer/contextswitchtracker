@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { createClient } from '@/lib/supabase/client';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
@@ -47,6 +47,8 @@ export function OutcomesView() {
   const [evidenceNotes, setEvidenceNotes] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [highlightTaskId, setHighlightTaskId] = useState<string | null>(null);
+  const handledHashRef = useRef<string | null>(null);
 
   const loadProvenance = useCallback(async () => {
     const [{ data: et }, { data: ev }] = await Promise.all([
@@ -61,6 +63,26 @@ export function OutcomesView() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial provenance fetch after mount
     void loadProvenance();
   }, [loadProvenance]);
+
+  // Jump to an archived task linked from another view (/outcomes#task-<id>).
+  useEffect(() => {
+    if (loading) return;
+    const hash = window.location.hash;
+    if (!hash.startsWith('#task-') || handledHashRef.current === hash) return;
+    handledHashRef.current = hash;
+    const id = decodeURIComponent(hash.slice('#task-'.length));
+    if (!tasks.some((t) => t.id === id)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- respond to incoming deep-link hash
+    setHighlightTaskId(id);
+    const raf = requestAnimationFrame(() => {
+      document.getElementById(`task-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    const timer = window.setTimeout(() => setHighlightTaskId(null), 2400);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [loading, tasks]);
 
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const listName = useMemo(() => {
@@ -364,7 +386,11 @@ export function OutcomesView() {
             const linked = eventsByTask.get(task.id) ?? [];
             const sourceEvent = task.source_event_id ? events.find((e) => e.id === task.source_event_id) : undefined;
             return (
-              <li key={task.id} className="rounded border p-2 space-y-1 text-sm">
+              <li
+                key={task.id}
+                id={`task-${task.id}`}
+                className={`scroll-mt-4 rounded border p-2 space-y-1 text-sm ${highlightTaskId === task.id ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium break-words">{task.title}</span>
                   <span className="text-xs text-gray-500">archived {fmt(task.archived_at)}</span>

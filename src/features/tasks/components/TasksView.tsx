@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/Button';
 import { LinkPicker } from '@/components/ui/LinkPicker';
@@ -98,6 +98,9 @@ export function TasksView() {
 
   // list filter / editing
   const [filterList, setFilterList] = useState('');
+  const [highlightTaskId, setHighlightTaskId] = useState<string | null>(null);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const handledHashRef = useRef<string | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [movingEventId, setMovingEventId] = useState<string | null>(null);
   const [carryBusy, setCarryBusy] = useState(false);
@@ -128,6 +131,38 @@ export function TasksView() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- snapshot for overdue checks
     setNow(Date.now());
   }, []);
+
+  // Jump to a task linked from another view (/tasks#task-<id>), opening Done / failed when needed.
+  useEffect(() => {
+    if (loading) return;
+    const hash = window.location.hash;
+    if (!hash.startsWith('#task-') || handledHashRef.current === hash) return;
+    handledHashRef.current = hash;
+    const id = decodeURIComponent(hash.slice('#task-'.length));
+    const task = tasks.find((t) => t.id === id);
+    if (!task) return;
+    if (task.archived_at) {
+      window.location.replace(`/outcomes#task-${encodeURIComponent(id)}`);
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- respond to incoming deep-link hash
+    setHighlightTaskId(id);
+    if (task.status === 'COMPLETED' || task.status === 'CANCELLED') {
+      setDoneOpen(true);
+    }
+  }, [loading, tasks]);
+
+  useEffect(() => {
+    if (!highlightTaskId) return;
+    const raf = requestAnimationFrame(() => {
+      document.getElementById(`task-${highlightTaskId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    const timer = window.setTimeout(() => setHighlightTaskId(null), 2400);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [highlightTaskId, doneOpen]);
 
   const listName = useMemo(() => {
     const map = new Map(lists.map((l) => [l.id, l.name]));
@@ -558,7 +593,11 @@ export function TasksView() {
           const linkedGoalIds = new Set(linkedGoals.map((g) => g.id));
           const availableGoals = goals.filter((g) => !linkedGoalIds.has(g.id));
           return (
-            <li key={task.id} className={`flex flex-wrap items-start gap-2 border rounded px-3 py-2 ${selectedIds.has(task.id) ? 'border-black bg-gray-50' : ''}`}>
+            <li
+              key={task.id}
+              id={`task-${task.id}`}
+              className={`scroll-mt-4 flex flex-wrap items-start gap-2 border rounded px-3 py-2 ${selectedIds.has(task.id) ? 'border-black bg-gray-50' : ''} ${highlightTaskId === task.id ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+            >
               {selectMode && (
                 <input
                   type="checkbox"
@@ -706,11 +745,15 @@ export function TasksView() {
       </ul>
 
       {done.filter(matchesFilter).length > 0 && (
-        <details className="space-y-2">
+        <details className="space-y-2" open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)}>
           <summary className="cursor-pointer text-sm text-gray-600">Done / failed ({done.filter(matchesFilter).length})</summary>
           <ul className="space-y-2 mt-2">
             {done.filter(matchesFilter).map((task) => (
-              <li key={task.id} className="flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70">
+              <li
+                key={task.id}
+                id={`task-${task.id}`}
+                className={`scroll-mt-4 flex flex-wrap items-start gap-2 border rounded px-3 py-2 opacity-70 ${highlightTaskId === task.id ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+              >
                 <input type="checkbox" className="mt-1" checked={task.status === 'COMPLETED'} onChange={() => void toggleDone(task)} />
                 <div className="flex-1 min-w-[200px] space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
