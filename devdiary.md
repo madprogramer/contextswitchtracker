@@ -1,3 +1,16 @@
+2026-12-30 10:24 +03
+
+Ahmet: "Implement task dependencies in CST using standards-compliant VTODO/iCalendar semantics (RFC 5545, RFC 9253), keeping decomposition (parent_id), goal/contribution links (goal_tasks), and precedence dependencies distinct."
+
+[DeepSeek V4.1 Flash 1214 Free]: Implemented standards-based task precedence dependencies without overloading decomposition or goal links.
+- **Schema/migration (applied live on `scjjbcgsxyawzhfchqjf`):** `supabase/migrations/20261229152000_task_dependencies.sql` adds `task_dependencies` (`task_id` blocked → `depends_on_task_id` prerequisite, `kind` hard/soft, optional note, `waived_at`, timestamps), unique pair, self-check, indexes on both endpoints, owner-only RLS, and `task_dependencies_validate` before insert/update trigger enforcing same-owner tasks and rejecting cycles via recursive CTE. Pushed with `supabase db push --remote --yes`; migration list confirms local/remote `20261229152000` matched.
+- **Pure helpers (`src/lib/utils/taskDependencies.ts` + test):** derived edge states (`satisfied` only for non-archived `COMPLETED`; failed/cancelled/archived/missing/waived never silently satisfy hard), blocked/ready summaries, cycle detection, RFC 9253 relation direction, RFC 9253 import decoding, and pure advisory scheduling warnings (after-the-fact edges never rewrite dates, `closed_at`, outcomes or history).
+- **UI/hooks:** `useTasks` loads/adds/updates/waives/removes edges with client pre-checks; new `TaskDependencyPanel` on open task rows offers **+ Waiting for** / **+ Blocks** searchable pickers, hard/soft selector, per-edge notes, waive/restore, unlink, warnings, delegation/running actor labels from executions, and standard-detail copy. Tasks rows show blocked/ready/soft-waiting/blocks badges; Tasks has a readiness filter (all/ready/blocked); header and `/guide#task-dependencies` explain the model.
+- **Standards ICS:** `vtodo.ts` builds/parses `RELATED-TO;RELTYPE=DEPENDS-ON` (blocked task → prerequisite) and hard `RELATED-TO;RELTYPE=FINISHTOSTART` (predecessor → successor per RFC 9253), preserving default `RELTYPE=PARENT` decomposition. `TasksView` exports per-task/bulk relations (bulk only between exported tasks); imports resolve both directions after all VTODOs exist (`DEPENDS-ON` → soft, `FINISHTOSTART` → hard, hard wins duplicates, cycles skipped).
+- **Feeds/privacy/export:** `calendar-feed.ts` and `useSchedule.ts` load owner dependency edges and project `RELATED-TO` between included tasks; `applyPrivacy` salts related UIDs at full share and strips dependency metadata at yellow/red; `scheduleToICS` drops relations whose endpoint is missing/redacted; `task_dependencies` added to `/api/export/<token>` and `/data` dataset list. Telemetry catalogue adds dependency add/update/waive/remove action names only.
+- **Docs:** README, `docs/ARCHITECTURE.md`, `docs/USER_GUIDES.md`, `docs/TELEMETRY.md`, and `/guide#task-dependencies`.
+- **Verification:** all jiti tests pass under both `TZ=Europe/Copenhagen` and `TZ=America/New_York`; `npm run typecheck`, `npm run lint`, and `npm run build` clean. Manual browser checks remain for Ahmet.
+
 2026-12-29 14:36 +03
 
 Ahmet: "@pasted-image-1.png Cannot click on Linked task from Goals screen to jump to tasks :thinking:"

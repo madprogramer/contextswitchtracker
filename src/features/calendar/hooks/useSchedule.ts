@@ -14,6 +14,7 @@ import {
   type ScheduleItem,
   type ScheduleTask,
 } from '@/lib/utils/schedule';
+import { dependencyFromRow, taskIcsRelations } from '@/lib/utils/taskDependencies';
 
 export type ScheduleSources = {
   tasks: boolean;
@@ -95,7 +96,11 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
         .lte(column, toIso)
         .limit(2000);
 
-    const [ev, evRecurring, intr, byDue, byStart, undated] = await Promise.all([
+    const dependencyQuery = tasks
+      ? supabase.from('task_dependencies').select('*').limit(5000)
+      : null;
+
+    const [ev, evRecurring, intr, byDue, byStart, undated, deps] = await Promise.all([
       eventsOverlapping,
       eventsRecurring,
       interruptionsQuery,
@@ -112,6 +117,7 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
             .order('created_at', { ascending: false })
             .limit(500)
         : null,
+      dependencyQuery,
     ]);
 
     const next: ScheduleItem[] = [];
@@ -148,6 +154,14 @@ export function useSchedule(from: Date, to: Date, sources: ScheduleSources) {
         // A task with a start date outside the range is placed by its start; skip it if only its due matched.
         if (res !== undated && t.dtstart && (t.dtstart < fromIso || t.dtstart > toIso)) continue;
         taskMap.set(t.id, t);
+      }
+    }
+    if (deps) {
+      const edges = collect(deps).map((row) => dependencyFromRow(row as Row));
+      const uidByTaskId = new Map(Array.from(taskMap.values()).map((t) => [t.id, t.uid]));
+      for (const task of taskMap.values()) {
+        const related = taskIcsRelations(task.id, edges, uidByTaskId);
+        if (related.length > 0) task.related = related;
       }
     }
     next.push(...taskMap.values());

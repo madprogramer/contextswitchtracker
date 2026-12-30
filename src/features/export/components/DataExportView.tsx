@@ -16,6 +16,7 @@ const DATASETS = [
   { key: 'metrics', label: 'Metrics (numeric observations)' },
   { key: 'tasks', label: 'Tasks (+ outcomes, archive/provenance links)' },
   { key: 'task_outcomes', label: 'Task outcomes (append-only success/failure history)' },
+  { key: 'task_dependencies', label: 'Task dependencies (precedence edges; hard/soft, waivers)' },
   { key: 'tags', label: 'Tags and categories' },
   { key: 'event_tags', label: 'Event ↔ tag links' },
   { key: 'metric_definitions', label: 'Metric definitions (taxonomy)' },

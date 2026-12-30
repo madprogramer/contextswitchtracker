@@ -7,6 +7,7 @@ import { LinkPicker } from '@/components/ui/LinkPicker';
 import { Textarea } from '@/components/ui/Textarea';
 import { downloadICS } from '@/lib/utils/ics';
 import { buildVTodoCalendar, parseVTodos, type ParsedVTodo, type VTodoInput } from '@/lib/utils/vtodo';
+import { taskDependencySummary, taskIcsRelations, type TaskIcsRelation } from '@/lib/utils/taskDependencies';
 import Link from 'next/link';
 import { TrafficLight } from '@/components/ui/TrafficLight';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -29,10 +30,11 @@ import { useExecutions } from '@/features/executions/hooks/useExecutions';
 import { TaskExecutionPanel } from '@/features/executions/components/TaskExecutionPanel';
 import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
 import { groupExecutionsByTask } from '@/features/executions/group';
+import { TaskDependencyPanel } from './TaskDependencyPanel';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
-function toVTodo(task: Task, lists: TaskList[]): VTodoInput {
+function toVTodo(task: Task, lists: TaskList[], related?: TaskIcsRelation[]): VTodoInput {
   const list = lists.find((l) => l.id === task.list_id);
   return {
     uid: task.uid,
@@ -48,6 +50,7 @@ function toVTodo(task: Task, lists: TaskList[]): VTodoInput {
     percentComplete: task.percent_complete,
     completedAt: task.completed_at,
     categories: list ? [list.name] : [],
+    related,
     sequence: task.sequence,
   };
 }
@@ -65,6 +68,7 @@ export function TasksView() {
     goals,
     links,
     outcomes,
+    dependencies,
     loading,
     addTask,
     createList,
@@ -72,6 +76,9 @@ export function TasksView() {
     updateTask,
     removeTask,
     importVTodos,
+    addDependency,
+    updateDependency,
+    removeDependency,
     linkTaskToGoal,
     unlinkTaskFromGoal,
     carryOverTask,
@@ -98,6 +105,7 @@ export function TasksView() {
 
   // list filter / editing
   const [filterList, setFilterList] = useState('');
+  const [filterDependency, setFilterDependency] = useState<'all' | 'ready' | 'blocked'>('all');
   const [highlightTaskId, setHighlightTaskId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
   const handledHashRef = useRef<string | null>(null);
@@ -283,12 +291,27 @@ export function TasksView() {
   }
 
   function exportTask(task: Task) {
-    downloadICS(`cst-task-${task.uid.slice(-8)}`, buildVTodoCalendar([toVTodo(task, lists)]));
+    const uidByTaskId = new Map(tasks.map((t) => [t.id, t.uid]));
+    const related = taskIcsRelations(task.id, dependencies, uidByTaskId);
+    downloadICS(`cst-task-${task.uid.slice(-8)}`, buildVTodoCalendar([toVTodo(task, lists, related)]));
     track('task.export_ics');
   }
 
   function exportAll() {
-    downloadICS('cst-tasks', buildVTodoCalendar(visible.map((t) => toVTodo(t, lists))));
+    const uidByTaskId = new Map(tasks.map((t) => [t.id, t.uid]));
+    const visibleUids = new Set(visible.map((t) => t.uid));
+    downloadICS(
+      'cst-tasks',
+      buildVTodoCalendar(
+        visible.map((t) =>
+          toVTodo(
+            t,
+            lists,
+            taskIcsRelations(t.id, dependencies, uidByTaskId).filter((r) => visibleUids.has(r.uid)),
+          ),
+        ),
+      ),
+    );
     track('task.export_ics');
   }
 
@@ -307,9 +330,11 @@ export function TasksView() {
 
   async function confirmImport() {
     if (!importPreview) return;
-    const { imported, skipped } = await importVTodos(importPreview.todos);
+    const { imported, skipped, dependenciesImported } = await importVTodos(importPreview.todos);
     if (imported > 0) track('task.import');
-    setImportResult(`Imported ${imported} task(s); skipped ${skipped} (already present or incomplete).`);
+    setImportResult(
+      `Imported ${imported} task(s) and ${dependenciesImported} dependency edge(s); skipped ${skipped} (already present or incomplete).`,
+    );
     setImportPreview(null);
     setPasteIcs('');
   }
@@ -320,8 +345,20 @@ export function TasksView() {
   const activeTasks = tasks.filter((t) => !t.archived_at);
   const open = activeTasks.filter((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED');
   const done = activeTasks.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
-  const matchesFilter = (t: Task) => !filterList || t.list_id === filterList;
+  const tasksById = new Map(tasks.map((t) => [t.id, t]));
+  const dependencySummaryById = new Map(
+    tasks.map((t) => [t.id, taskDependencySummary(t, dependencies, tasksById)]),
+  );
+  const matchesFilter = (t: Task) => {
+    if (filterList && t.list_id !== filterList) return false;
+    const dep = dependencySummaryById.get(t.id);
+    if (filterDependency === 'blocked') return Boolean(dep?.blocked);
+    if (filterDependency === 'ready') return Boolean(dep?.ready);
+    return true;
+  };
   const visible = open.filter(matchesFilter);
+  const readyOpenCount = open.filter((t) => dependencySummaryById.get(t.id)?.ready).length;
+  const blockedOpenCount = open.filter((t) => dependencySummaryById.get(t.id)?.blocked).length;
   const nowDate = new Date(now);
   const carriedOpen = visible.filter((t) => isTaskCarried(t, nowDate));
   const goalsById = new Map(goals.map((g) => [g.id, g]));
@@ -424,8 +461,12 @@ export function TasksView() {
             Link tasks to daily goals (many-to-many) or convert between them; marking a goal done completes its linked open tasks.{' '}
             Task ↔ event conversions are non-destructive (the task is archived with history under{' '}
             <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link>; events/evidence stay linked).{' '}
+            Precedence dependencies (“Waiting for”) are distinct from decomposition and goal links; hard blockers gate
+            derived ready/blocked state until a successful <code>COMPLETED</code> prerequisite, and export as RFC 9253{' '}
+            <code>RELATED-TO;RELTYPE=DEPENDS-ON</code> / <code>FINISHTOSTART</code>.{' '}
             Track own vs delegated/machine time on each task, or feed runs via the Automation API.{' '}
             <Link href="/guide#tasks-goals" className="underline">Guide</Link> ·{' '}
+            <Link href="/guide#task-dependencies" className="underline">Dependencies guide</Link> ·{' '}
             <Link href="/guide#task-time" className="underline">Time tracking guide</Link>.
             The traffic light on each task caps what share links show (green = full, yellow = shortened title + excerpt with task metadata stripped, red = busy).
           </p>
@@ -434,6 +475,16 @@ export function TasksView() {
           <select className="rounded border px-2 py-1 text-sm" value={filterList} onChange={(e) => setFilterList(e.target.value)}>
             <option value="">All lists</option>
             {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <select
+            className="rounded border px-2 py-1 text-sm"
+            value={filterDependency}
+            onChange={(e) => setFilterDependency(e.target.value as 'all' | 'ready' | 'blocked')}
+            aria-label="Filter tasks by dependency readiness"
+          >
+            <option value="all">All readiness</option>
+            <option value="ready">Ready ({readyOpenCount})</option>
+            <option value="blocked">Blocked ({blockedOpenCount})</option>
           </select>
           <Button
             type="button"
@@ -659,6 +710,39 @@ export function TasksView() {
                       <span className="whitespace-pre-wrap break-words">{task.title}</span>
                       {task.priority > 0 && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{PRIORITY_LABEL[task.priority] ?? `P${task.priority}`}</span>}
                       {statusBadge(task)}
+                      {(() => {
+                        const dep = dependencySummaryById.get(task.id);
+                        if (!dep) return null;
+                        const activeIncoming = dep.incoming.filter((e) => e.active);
+                        const activeOutgoing = dep.blocks;
+                        return (
+                          <>
+                            {dep.blocked && (
+                              <span
+                                className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900"
+                                title="Derived blocked state: waiting for hard prerequisite(s) to be successfully COMPLETED"
+                              >
+                                blocked · {dep.blocking.length} waiting
+                              </span>
+                            )}
+                            {!dep.blocked && activeIncoming.some((e) => e.state !== 'satisfied') && (
+                              <span className="rounded bg-blue-50 px-2 py-0.5 text-xs text-blue-700" title="Soft dependency waiting; advisory only">
+                                waiting (soft)
+                              </span>
+                            )}
+                            {!dep.blocked && activeIncoming.length > 0 && activeIncoming.every((e) => e.state === 'satisfied') && (
+                              <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-800" title="All hard prerequisites are successfully completed">
+                                ready
+                              </span>
+                            )}
+                            {activeOutgoing.length > 0 && (
+                              <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600" title="Other tasks that depend on this one">
+                                blocks {activeOutgoing.length}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       {dueBadge(task)}
                       {listName(task.list_id) && <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{listName(task.list_id)}</span>}
                       {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
@@ -727,6 +811,15 @@ export function TasksView() {
                   <Button type="button" variant="ghost" onClick={() => void moveTaskToEvent(task)} disabled={movingEventId === task.id} title="Create a linked calendar entry and archive this task (keeps notes, dates, privacy, attachments and outcome history)">
                     {movingEventId === task.id ? 'Converting…' : 'Convert to event'}
                   </Button>
+                  <TaskDependencyPanel
+                    task={task}
+                    tasks={tasks}
+                    dependencies={dependencies}
+                    executionsByTask={executionsByTask}
+                    onAdd={addDependency}
+                    onUpdate={updateDependency}
+                    onRemove={removeDependency}
+                  />
                   <TaskExecutionPanel
                     taskId={task.id}
                     taskTitle={task.title}
@@ -741,7 +834,11 @@ export function TasksView() {
             </li>
           );
         })}
-        {visible.length === 0 && <li className="text-gray-500 text-sm">No open tasks.</li>}
+        {visible.length === 0 && (
+          <li className="text-gray-500 text-sm">
+            {open.length === 0 ? 'No open tasks.' : 'No open tasks match the current filters.'}
+          </li>
+        )}
       </ul>
 
       {done.filter(matchesFilter).length > 0 && (

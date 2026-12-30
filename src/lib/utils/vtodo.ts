@@ -5,6 +5,7 @@
  */
 
 import { escapeText, foldLine, formatUTC, localDateIn } from './ical';
+import type { ParsedRelatedTo, TaskIcsRelation } from './taskDependencies';
 
 export type VTodoStatus = 'NEEDS-ACTION' | 'IN-PROCESS' | 'COMPLETED' | 'CANCELLED';
 
@@ -20,6 +21,8 @@ export type VTodoInput = {
   completedAt?: string | Date | null;
   categories?: string[];
   parentUid?: string | null;
+  /** RFC 9253 dependency relations; direction must follow the relation type. */
+  related?: TaskIcsRelation[];
   sequence?: number;
   /** Stable DTSTAMP (e.g. row updated_at); defaults to now. */
   dtstamp?: string | Date | null;
@@ -44,6 +47,8 @@ export type ParsedVTodo = {
   completedAt?: string;
   categories: string[];
   parentUid?: string;
+  /** RFC 9253 dependency relations (DEPENDS-ON / FINISHTOSTART). */
+  related?: ParsedRelatedTo[];
   sequence?: number;
   dueAllDay?: boolean;
   dtstartAllDay?: boolean;
@@ -76,6 +81,10 @@ export function buildVTodo(todo: VTodoInput): string[] {
     lines.push(...toLines(`CATEGORIES:${todo.categories.map(escapeText).join(',')}`));
   }
   if (todo.parentUid) lines.push(...toLines(`RELATED-TO;RELTYPE=PARENT:${escapeText(todo.parentUid)}`));
+  for (const relation of todo.related ?? []) {
+    if (relation.reltype !== 'DEPENDS-ON' && relation.reltype !== 'FINISHTOSTART') continue;
+    lines.push(...toLines(`RELATED-TO;RELTYPE=${relation.reltype}:${escapeText(relation.uid)}`));
+  }
   if (todo.extra) lines.push(...toLines(...todo.extra));
   lines.push('END:VTODO');
   return lines;
@@ -261,9 +270,18 @@ export function parseVTodos(ics: string): ParsedVTodo[] {
       case 'CATEGORIES':
         current.categories = [...(current.categories ?? []), ...splitTextList(value)];
         break;
-      case 'RELATED-TO':
-        if (/RELTYPE=PARENT/i.test(params)) current.parentUid = unescapeText(value).trim();
+      case 'RELATED-TO': {
+        const reltypeParam = /(?:^|;)\s*RELTYPE\s*=\s*"?([^";]+)"?/i.exec(params);
+        // RFC 5545: when RELTYPE is absent the default relationship is PARENT.
+        const reltype = (reltypeParam?.[1] ?? 'PARENT').trim().toUpperCase();
+        const relatedUid = unescapeText(value).trim();
+        if (!relatedUid) break;
+        if (reltype === 'PARENT') current.parentUid = relatedUid;
+        else if (reltype === 'DEPENDS-ON' || reltype === 'FINISHTOSTART') {
+          current.related = [...(current.related ?? []), { reltype, uid: relatedUid }];
+        }
         break;
+      }
       case 'SEQUENCE': {
         const n = Number(value.trim());
         if (Number.isFinite(n)) current.sequence = Math.max(0, n);

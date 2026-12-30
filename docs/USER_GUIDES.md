@@ -74,6 +74,18 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 2. Resetting that goal clears the metric completion stamp, but **does not** re-open tasks.
 3. Completing tasks or logging metrics never changes a goal's status automatically — goals require your own assessment against the `done when…` criterion.
 
+## Task dependencies (precedence, waiting for, blocking)
+
+Use dependencies when one task cannot be considered ready until another task has successfully finished. Precedence is separate from decomposition (`tasks.parent_id`) and goal alignment (`goal_tasks`).
+
+1. On **Tasks** (`/tasks`), open a task row's **Dependencies** panel. Click **+ Waiting for** to add a prerequisite that must finish first, or **+ Blocks** to add another task that waits on this one.
+2. Choose **hard** (default) or **soft** before adding: hard gates derived **blocked** / **ready** state; soft is advisory. Each edge also supports an optional note, hard/soft switching, **waive** / **restore**, and **unlink**. Self-dependencies and cycles are rejected in the UI and by the database trigger; edges are owner-only RLS.
+3. **Blocked vs ready:** blocked/ready is derived, never a non-standard VTODO status. A task is blocked while an active hard prerequisite is not successfully `COMPLETED`. Only a non-archived `COMPLETED` task satisfies a hard dependency; failed/cancelled (`STATUS:CANCELLED`) and archived/missing prerequisites do not silently satisfy it — waive/unlink explicitly or restore the prerequisite. Task badges show blocked/waiting/ready/blocks counts, and the readiness filter next to the list filter can show only ready or blocked tasks.
+4. **Delegation visibility:** dependency rows show actor labels from the execution ledger when the prerequisite or dependent is running under (or has) a person/machine delegation.
+5. **After-the-fact discovery:** adding an edge never rewrites dates, `closed_at`, outcomes or timeline history. Instead, advisory warnings suggest rescheduling or delegating when the prerequisite is due later, unscheduled, failed or archived. You apply changes explicitly.
+6. **Standards export/import:** exports use RFC 5545/RFC 9253 `RELATED-TO` only: the blocked task carries `RELATED-TO;RELTYPE=DEPENDS-ON:<prerequisite UID>`; hard precedence also puts `RELATED-TO;RELTYPE=FINISHTOSTART:<blocked UID>` on the prerequisite (predecessor → successor direction). Existing `RELATED-TO;RELTYPE=PARENT` subtask handling stays unchanged. Import resolves both directions after all VTODOs exist: `DEPENDS-ON` → soft edge, `FINISHTOSTART` → hard edge (hard wins if both describe the same pair; cycles skipped).
+7. **Privacy/export:** feeds and full share links project relations only between included fully visible tasks; yellow/red redacted items strip dependency metadata and relations with a redacted endpoint are omitted. The owner JSON/ZIP export includes the `task_dependencies` dataset.
+
 ## Track own, machine and delegated task time
 
 Use this to keep your own working time separate from time spent by scripts, remote runners or other people on a task — and to see how a request was delegated.

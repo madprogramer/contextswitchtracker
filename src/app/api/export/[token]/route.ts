@@ -36,6 +36,8 @@ const DATASETS = {
   task_executions: { table: 'task_executions', time: 'started_at', order: { column: 'started_at', ascending: false } },
   // Append-only closure history; hard-deleting a task removes its outcome rows.
   task_outcomes: { table: 'task_outcomes', time: 'closed_at', order: { column: 'closed_at', ascending: false } },
+  // Precedence dependencies (distinct from tasks.parent_id decomposition and goal_tasks).
+  task_dependencies: { table: 'task_dependencies', time: null, order: { column: 'created_at', ascending: true } },
 } as const;
 
 type DatasetKey = keyof typeof DATASETS;

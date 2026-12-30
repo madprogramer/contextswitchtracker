@@ -113,6 +113,96 @@ export default function GuidePage() {
         </section>
       </article>
 
+      <article id="task-dependencies" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Task dependencies (precedence, waiting for, blocking)</h2>
+          <p className="text-sm text-gray-600">
+            Use dependencies when one task cannot be considered ready until another task has successfully finished.
+            Precedence is deliberately separate from decomposition (<code>tasks.parent_id</code>) and from goal alignment
+            (<code>goal_tasks</code>): a task can be a subtask, serve a goal, and also wait on another task.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Add a dependency on Tasks</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              On <Link href="/tasks" className="underline">Tasks</Link>, open a task row&apos;s{' '}
+              <strong>Dependencies</strong> panel and click <strong>+ Waiting for</strong> to choose the prerequisite
+              that must finish first, or <strong>+ Blocks</strong> to choose another task that waits on this one. The
+              searchable picker shows each candidate&apos;s status and due date.
+            </li>
+            <li>
+              Pick <strong>hard</strong> (default) or <strong>soft</strong> as the kind for new edges. Hard dependencies
+              gate the derived <strong>blocked</strong> / <strong>ready</strong> state; soft dependencies are advisory
+              only. Add an optional note per edge, switch hard/soft later, or use <strong>waive</strong> / <strong>restore</strong>{' '}
+              and <strong>unlink</strong>.
+            </li>
+            <li>
+              Cycles and self-dependencies are rejected in the UI and at the database trigger/RPC boundary. The database
+              enforces owner-only RLS and prevents cross-owner edges.
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">What blocked and ready mean</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              Blocked/ready is <strong>derived</strong>, never a new non-standard VTODO status. A task is blocked while an
+              active hard prerequisite is not successfully <code>COMPLETED</code>. Only a non-archived{' '}
+              <code>COMPLETED</code> task satisfies a hard dependency.
+            </li>
+            <li>
+              A failed/cancelled prerequisite (<code>STATUS:CANCELLED</code>) or an archived/missing prerequisite does
+              not silently satisfy the dependency. Waive or unlink the edge explicitly, or restore the prerequisite.
+            </li>
+            <li>
+              Task badges show <strong>blocked · n waiting</strong>, <strong>waiting (soft)</strong>,{' '}
+              <strong>ready</strong>, and <strong>blocks n</strong>. Use the readiness filter next to the list filter to
+              show only ready or blocked tasks.
+            </li>
+            <li>
+              Dependency rows show delegation awareness from the execution ledger: if a prerequisite (or dependent) is
+              currently running under a person/machine delegation, the row labels that actor.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">After-the-fact dependencies and history</h3>
+          <p className="text-sm">
+            Adding a dependency after dates or closures already exist never rewrites task dates, <code>closed_at</code>,
+            outcomes, or timeline history. Instead, the panel shows advisory scheduling warnings when a prerequisite is
+            due after this task, has no due date, failed, or is archived — suggesting a schedule change or delegating the
+            prerequisite. You decide explicitly; nothing is silently moved.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Standards, export, import and privacy</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              Export uses RFC 5545 / RFC 9253 <code>RELATED-TO</code> only (no custom dependency property): the blocked
+              task carries <code>RELATED-TO;RELTYPE=DEPENDS-ON:&lt;prerequisite UID&gt;</code>; for hard precedence the
+              prerequisite component carries <code>RELATED-TO;RELTYPE=FINISHTOSTART:&lt;blocked task UID&gt;</code> per
+              RFC 9253 direction (predecessor points to successor). Existing{' '}
+              <code>RELATED-TO;RELTYPE=PARENT</code> subtasks are unchanged.
+            </li>
+            <li>
+              VTODO import resolves both relation directions after all tasks exist: <code>DEPENDS-ON</code> becomes a
+              soft CST edge, and <code>FINISHTOSTART</code> becomes a hard edge (blocked successor depends on
+              predecessor). If both describe the same pair, hard wins; cycles are skipped.
+            </li>
+            <li>
+              Personal feeds and full share links project the standards relations between included fully visible tasks.
+              Yellow/red redacted items strip dependency metadata, and relations are dropped when either endpoint is
+              not fully visible. The owner JSON/ZIP data export includes the <code>task_dependencies</code> dataset.
+            </li>
+          </ul>
+        </section>
+      </article>
+
       <article id="calendar-entries" className="space-y-4 rounded border p-4 scroll-mt-4">
         <div>
           <h2 className="text-xl font-semibold">Add appointments, key dates and change category</h2>

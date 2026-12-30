@@ -19,7 +19,7 @@ Set goals, track progress, manage interruptions!
 
 ## Docs
 
-- [docs/USER_GUIDES.md](docs/USER_GUIDES.md) — click-by-click guides (calendar entries/conversions/outcomes; exporting just today's or tomorrow's events & tasks; linking tasks and daily goals; also in the app at **Guide** `/guide`).
+- [docs/USER_GUIDES.md](docs/USER_GUIDES.md) — click-by-click guides (calendar entries/conversions/outcomes; exporting just today's or tomorrow's events & tasks; linking tasks and daily goals; task dependencies; also in the app at **Guide** `/guide`).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — functionality reference with Mermaid flowcharts (routes, auth, data model, sharing/privacy, feeds, tasks/VTODO, external calendars, exports).
 - [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md) — photo/PDF attachments on tasks, events and goals: private Supabase Storage bucket + owner RLS + short-lived signed URLs, ZIP archive export with EXIF/GPS toggle, token-gated share-link attachments; migrations `20261220020000_attachments.sql` + `20261220030000_share_attachments.sql` applied, live 2026-12-20.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — optional, privacy-first feature-usage telemetry: off by default, opt in on the Data page; show hot/warm/languishing features at `/usage`. Stores only feature names, local dates and counts, owner-only via RLS; no content, tokens, IPs or third-party scripts. Migration `20261219150000_telemetry.sql` is applied and RLS-verified. User guides/training docs are planned in GitHub issue #17; operator-level aggregate analytics across users in #18.
@@ -54,7 +54,7 @@ Set goals, track progress, manage interruptions!
 
 Everything for broadcasting your schedule lives on the **sharing** page (Calendar → *Share / export*, or the **Share schedule** button in the nav / on the Dashboard / on Tasks).
 
-Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights), `20261225110000_sharing_preferences.sql` (`user_settings.display_name` / `merge_window_minutes`), `20261228220000_calendar_entries.sql` (`events.kind`, `ends_at`, `all_day`, `location`, `recurrence`, `privacy`) and `20261229120000_task_outcomes_and_links.sql` (`tasks.closed_at` / `outcome_note` / `archived_at`, `events.source_task_id`, append-only `task_outcomes`). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+Apply migrations first (`supabase db push`), including `20261213160000_calendar_privacy.sql` (share links, day lights, task lights), `20261225110000_sharing_preferences.sql` (`user_settings.display_name` / `merge_window_minutes`), `20261228220000_calendar_entries.sql` (`events.kind`, `ends_at`, `all_day`, `location`, `recurrence`, `privacy`), `20261229120000_task_outcomes_and_links.sql` (`tasks.closed_at` / `outcome_note` / `archived_at`, `events.source_task_id`, append-only `task_outcomes`) and `20261229152000_task_dependencies.sql` (task precedence edges + cycle guard). Env vars in `.env.local` (never commit): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY`.
 
 ### Sharing identity & privacy
 
@@ -158,7 +158,7 @@ Attach up to **10 MB/file** of JPEG, PNG, WebP, GIF or PDF to tasks, events and 
 Two ways to get your data out, both read-only.
 
 ### JSON bundle for scripts and AI
-`GET /api/export/<token>` returns one JSON document with your goals, `goal_tasks`, events, interruptions, metrics, tasks, `task_outcomes`, `task_executions`, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
+`GET /api/export/<token>` returns one JSON document with your goals, `goal_tasks`, events, interruptions, metrics, tasks, `task_outcomes`, `task_dependencies`, `task_executions`, tags, `event_tags`, metric definitions, commitments, commitment history, commitment edits and attachments (metadata only — no binaries).
 
 1. Run migrations (`supabase db push`) so `export_tokens` exists.
 2. Open **Data** in the nav → **Create export token**.
@@ -168,7 +168,7 @@ Query parameters:
 - `?days=90` — only time-based rows (events, interruptions, metrics, tasks, history) from the last N days; defaults to everything.
 - `?datasets=events,metrics,tasks` — subset of the bundle (`attachments` is also a valid dataset key).
 - `?format=zip` — return a ZIP archive: `contextswitchtracker.json` plus attachment originals under `attachments/<tasks|events|goals>/<entity-id>/<attachment-id>-<filename>`. Add `&strip_exif=1` to strip image EXIF/GPS server-side (PDFs unchanged; originals untouched by default). `&datasets=...` also limits which attached files are bundled.
-- Datasets also include `task_outcomes` (append-only durable closure/success/failure history; hard-deleting a task cascades its outcomes) and `task_executions` (execution ledger timings/actors; automation token hashes are never exported).
+- Datasets also include `task_outcomes` (append-only durable closure/success/failure history; hard-deleting a task cascades its outcomes), `task_dependencies` (precedence edges: blocked task → prerequisite, hard/soft, note, waiver timestamp) and `task_executions` (execution ledger timings/actors; automation token hashes are never exported).
 
 Response shape: `{ schema: "cst.export.v1", generated_at, filters, counts, data: { <dataset>: [...] } }`. Rows are raw table rows with ISO-8601 (UTC) timestamps, so you can join them by id.
 
@@ -203,18 +203,20 @@ CST tasks are shaped like CalDAV tasks (RFC 5545 `VTODO` + RFC 4791 collections)
 | `completed_at` / `percent_complete` | `COMPLETED` / `PERCENT-COMPLETE` |
 | `closed_at` / `outcome_note` / `archived_at` | CST outcome/archive metadata (not standard VTODO; `closed_at` is the durable success/failure moment, `archived_at` hides converted tasks from active views) |
 | `list_id` (`task_lists`) | collection / `CATEGORIES` |
-| `parent_id` | `RELATED-TO;RELTYPE=PARENT` (subtasks) |
+| `parent_id` | `RELATED-TO;RELTYPE=PARENT` (decomposition / subtasks) |
+| `task_dependencies` | `RELATED-TO;RELTYPE=DEPENDS-ON` on blocked task → prerequisite; hard precedence also `RELATED-TO;RELTYPE=FINISHTOSTART` on prerequisite → blocked task (RFC 9253 direction) |
 | `sequence` | `SEQUENCE` |
 
-- **Export**: per-task `export .ics` and **Export visible (.ics)** emit real `VTODO` components (not `VEVENT`), importable by Nextcloud Tasks, Vikunja, Tasks.org, Thunderbird, etc.
-- **Import**: **Import tasks (.ics / VTODO)** accepts a file or pasted iCalendar; existing `UID`s are skipped, so re-import is idempotent, and `RELATED-TO` parents are linked after insert.
-- **Feed**: the calendar feed (`/api/calendar/feed/[token]`) publishes tasks as `VTODO` with their UID/status/priority/start/due date plus a `VEVENT` mirror for scheduled tasks (all open tasks, plus tasks closed within the feed window).
+- **Export**: per-task `export .ics` and **Export visible (.ics)** emit real `VTODO` components (not `VEVENT`), importable by Nextcloud Tasks, Vikunja, Tasks.org, Thunderbird, etc. Dependency edges use standard RFC 5545/RFC 9253 `RELATED-TO` relations only (no custom ICS fields); inactive/waived edges are omitted and bulk exports only include relations between exported tasks.
+- **Import**: **Import tasks (.ics / VTODO)** accepts a file or pasted iCalendar; existing `UID`s are skipped, so re-import is idempotent, `RELATED-TO` parents are linked after insert, and `DEPENDS-ON`/`FINISHTOSTART` relations are resolved into `task_dependencies` after all tasks exist (`DEPENDS-ON` → soft, `FINISHTOSTART` → hard, hard wins on duplicates, cycles skipped).
+- **Feed**: the calendar feed (`/api/calendar/feed/[token]`) publishes tasks as `VTODO` with their UID/status/priority/start/due date plus a `VEVENT` mirror for scheduled tasks (all open tasks, plus tasks closed within the feed window), projecting active dependency relations between included tasks.
 - **Times**: start and due each take a date plus an optional time. Leaving the time empty makes it date-only (stored as 23:59 local for due, 00:00 local for start, with the `*_all_day` flag). `VALUE=DATE` needs the owner's zone: the browser's for downloads, `calendar_feeds.time_zone` (synced when you open the Calendar page) for the personal feed, `calendar_shares.time_zone` for share links.
 - **SEQUENCE** increases on every edit that calendar clients care about (title, notes, dates, priority, status, done), so subscribed apps pick up changes.
 - **Quick add** (Dashboard card, Timeline → *Tasks today*): `Send report due:fri@14 start:tomorrow !high +Work`
   - `due:` / `start:` accept `today`, `tomorrow`/`tmr`, weekday names (next occurrence, today included), `+3d`, `+2w`, `YYYY-MM-DD`, optionally `@14`, `@9:30`, `@14:00`.
   - `!1`…`!9` or `!high` / `!med` / `!low` set the RFC 5545 priority; `+List` picks (or creates) a task list. Anything not understood stays in the title and is flagged.
 - **Overdue**: the nav shows a red count on **Tasks**; the Dashboard card lists overdue + next 7 days with a done checkbox.
+- **Dependencies / precedence (`task_dependencies`):** distinct from decomposition (`parent_id`) and goal alignment (`goal_tasks`). On Tasks, use **+ Waiting for** (prerequisite) and **+ Blocks** (dependent) in a task's Dependencies panel; edges are hard (default) or soft, optional note, unique pair, no self/cross-owner/cycles (DB trigger), owner RLS, indexed both endpoints. Blocked/ready is derived only (no non-standard VTODO status): active hard prerequisites must be non-archived `COMPLETED`; failed/cancelled/archived/missing prerequisites do not silently satisfy — **waive**/restore or **unlink** explicitly. Badges and the readiness filter show blocked/ready/soft-waiting/blocks, dependency rows surface running/delegated actors from `task_executions`, and after-the-fact edges never rewrite dates/`closed_at`/outcomes/history — the panel only warns and suggests rescheduling/delegation. Waived edges stay as audit metadata and are omitted from ICS export.
 - **Task history** (`/tasks#history`): outstanding-tasks line plus stacked close bars per local day — green = successful completion, red = failure — with separate today/range success and failed counts. Closes come from the append-only `task_outcomes` ledger (backfilled from existing closed tasks), so they survive re-opens, later edits and archive; `tasks.closed_at` is the explicit close moment while `updated_at` stays last-modified. The chart links to **Outcomes & capacity** (`/outcomes`).
 - **Outcomes & capacity** (`/outcomes`): durable success/failure counts and success rate, last-30-day capacity, outcome history with optional closure/learning notes (`tasks.outcome_note`, synced to the latest outcome row — never an automatic Timeline entry), explicit **Record as Timeline evidence** (creates a `kind='log'` event with task privacy and inferred list tags), inferred task-list category ↔ timeline-tag rollups (from name/category overlap and linked task↔event provenance; no manual matrix), archived/converted tasks with provenance, **Restore to active** and explicit **Hard delete** (removes task, attachments and outcome history).
 - **Goal-style lifecycle (#29):** tasks stay CalDAV `VTODO` rows but gain the same daily vocabulary shown on goals via a shared badge (`StatusBadge` + `src/lib/utils/lifecycle.ts`): overdue open tasks show **carried**; **Carry over** moves the due date to today at the same local time (all-day stays 23:59), while **Failed** maps to `STATUS:CANCELLED`, and **Reset** returns to `NEEDS-ACTION`. Tasks have no manual drag ordering — taxonomy/lists stay primary.
@@ -236,7 +238,7 @@ Tasks carry an additive **execution ledger** (`task_executions`, migration `2026
 - **Privacy/export:** executions belong only to the owner (RLS). They are included in the owner-only JSON/ZIP data export (`task_executions`) but **never** in share links, personal feeds, ICS/text exports or attachment bundles. Automation token hashes are never exported. Telemetry counts action names only (no labels/notes/ids).
 - **Stacked delegation timeline (#35):** Timeline → **Delegations** (`DelegationsView`) shows a read-only stacked layout: owner lane at top (own time + events/interruptions as context) and actor lanes grouped by `actor_type + actor_label`, ordered by tree depth then label; same-task parent→child runs are connected, lineage is highlighted when selecting a block, running runs pulse, filters cover actor types/running/text, range follows the timeline presets, and a keyboard/screen-reader-friendly list fallback is available.
 
-Apply migration `20261225130000_goal_task_links.sql` for `goal_tasks`, the goal-completion trigger and `metrics.goal_completed_at`. Live verification passed 27/27 checks on 2026-12-25 (owner RLS isolation, link cascade, one-way propagation).
+Apply migration `20261225130000_goal_task_links.sql` for `goal_tasks`, the goal-completion trigger and `metrics.goal_completed_at`. Live verification passed 27/27 checks on 2026-12-25 (owner RLS isolation, link cascade, one-way propagation). Apply `20261229152000_task_dependencies.sql` for `task_dependencies` (owner RLS, cycle/self/same-owner trigger).
 
 Apply the migrations (`supabase db push`): `20261210190000_tasks_caldav.sql` backfills UIDs/status; `20261213170000_task_scheduling.sql` adds the all-day flags (backfilling 23:59 Copenhagen due dates as date-only) and `calendar_feeds.time_zone`. Until it is pushed, task writes retry without the new columns, so the app keeps working.
 

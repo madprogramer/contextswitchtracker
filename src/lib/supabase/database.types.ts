@@ -605,6 +605,48 @@ export interface Database {
           referencedColumns: string[];
         }[];
       };
+      task_dependencies: {
+        Row: {
+          id: string;
+          user_id: string;
+          task_id: string;
+          depends_on_task_id: string;
+          kind: 'hard' | 'soft';
+          note: string | null;
+          waived_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          task_id: string;
+          depends_on_task_id: string;
+          kind?: 'hard' | 'soft';
+          note?: string | null;
+          waived_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          task_id?: string;
+          depends_on_task_id?: string;
+          kind?: 'hard' | 'soft';
+          note?: string | null;
+          waived_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: {
+          foreignKeyName: string;
+          columns: string[];
+          isOneToOne?: boolean;
+          referencedRelation: string;
+          referencedColumns: string[];
+        }[];
+      };
       task_outcomes: {
         Row: {
           id: string;

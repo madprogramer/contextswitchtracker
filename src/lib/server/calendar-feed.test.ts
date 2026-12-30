@@ -129,6 +129,37 @@ const taskRow = (over: Record<string, unknown>) => ({
   );
 }
 
+// Server feed projects RFC 9253 dependency relations between included tasks only.
+{
+  const taskA = taskRow({ id: 'task-a', uid: 'uid-a', title: 'Task A' });
+  const taskB = taskRow({ id: 'task-b', uid: 'uid-b', title: 'Task B' });
+  const dependency = {
+    id: 'dep-1', user_id: 'user-1', task_id: 'task-b', depends_on_task_id: 'task-a',
+    kind: 'hard', note: null, waived_at: null, created_at: '2026-12-10T08:00:00.000Z',
+  };
+  const { admin, logs } = mockAdmin((table) => {
+    if (table === 'tasks') return { data: [taskA, taskB], error: null };
+    if (table === 'task_dependencies') return { data: [dependency], error: null };
+    return { data: [], error: null };
+  });
+  const { items, errors } = await loadFeedItems(
+    admin,
+    'user-1',
+    { since, until },
+    { events: false, tasks: true, interruptions: false },
+  );
+  assert.deepEqual(errors, []);
+  const a = items.find((i) => i.kind === 'task' && i.id === 'task-a');
+  const b = items.find((i) => i.kind === 'task' && i.id === 'task-b');
+  assert.ok(a && a.kind === 'task');
+  assert.ok(b && b.kind === 'task');
+  assert.deepEqual(a.related, [{ reltype: 'FINISHTOSTART', uid: 'uid-b' }]);
+  assert.deepEqual(b.related, [{ reltype: 'DEPENDS-ON', uid: 'uid-a' }]);
+  const depQuery = logs.find((l) => l.table === 'task_dependencies');
+  assert.ok(depQuery, 'feed must load the owner dependency graph');
+  assert.ok(depQuery.ops.some((o) => o.method === 'eq' && o.args[0] === 'user_id' && o.args[1] === 'user-1'));
+}
+
 // Share attachment check fails closed for archived tasks (and keeps working for active ones).
 {
   const share = {

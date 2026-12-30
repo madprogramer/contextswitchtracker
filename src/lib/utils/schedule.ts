@@ -10,6 +10,7 @@ import { buildCalendar, buildVEvent, escapeText, localDateIn, zonedParts, zonedT
 
 export { localDateIn };
 import { buildVTodo, type VTodoStatus } from './vtodo';
+import type { TaskIcsRelation } from './taskDependencies';
 
 /** Events/interruptions are point-in-time; until they get real durations (#5) they are exported as fixed blocks. */
 export const EVENT_DEFAULT_MINUTES = 30;
@@ -434,10 +435,16 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
   if (item.kind === 'task') {
     const uid = ctx.uidSalt ? shareUid(ctx.uidSalt, item.uid) : item.uid;
     if (level === 'full') {
-      return { ...item, uid, level, title: titleFor(item.title), notes };
+      const related = item.related && item.related.length > 0
+        ? item.related.map((relation) => ({
+            ...relation,
+            uid: ctx.uidSalt ? shareUid(ctx.uidSalt, relation.uid) : relation.uid,
+          }))
+        : undefined;
+      return { ...item, uid, level, title: titleFor(item.title), notes, related };
     }
     // Yellow/red tasks expose only title (shortened at yellow), description excerpt and timing;
-    // completion outcome/priority/progress/source-event/attachments are stripped.
+    // completion outcome/priority/progress/source-event/attachments/dependencies are stripped.
     return {
       ...item,
       uid,
@@ -456,6 +463,7 @@ function redactItem(item: ScheduleItem, level: PrivacyLevel, ctx: PrivacyContext
       listId: null,
       sequence: null,
       attachments: undefined,
+      related: undefined,
     };
   }
 
@@ -670,6 +678,8 @@ export type ScheduleTask = {
   dtstartAllDay?: boolean | null;
   /** Share-link attachment URLs (only present at full transparency). */
   attachments?: ScheduleAttachment[];
+  /** RFC 9253 RELATED-TO dependency projection, stripped on redacted items. */
+  related?: TaskIcsRelation[];
   /** Set by `applyPrivacy`. */
   level?: PrivacyLevel;
 };
@@ -925,11 +935,22 @@ function taskCalendarEvent(task: ScheduleTask, opts: ScheduleICSOptions): Return
 
 export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = {}): string {
   const includeNotes = opts.includeNotes ?? true;
+  // Dependencies are emitted only between fully visible task components; a
+  // redacted/missing target must not leak a relationship or UID.
+  const metadataTaskUids = new Set<string>();
+  for (const item of items) {
+    if (item.kind === 'task' && (item.level === undefined || item.level === 'full')) {
+      metadataTaskUids.add(item.uid);
+    }
+  }
   const components: string[][] = [];
   for (const item of items) {
     if (item.kind === 'task') {
       const extra = [...classFor(item.level), ...attachmentLines(item.attachments)];
       if (item.sourceEventId) extra.push(`X-CST-SOURCE-EVENT:${escapeText(item.sourceEventId)}`);
+      const related = metadataTaskUids.has(item.uid)
+        ? item.related?.filter((relation) => metadataTaskUids.has(relation.uid))
+        : undefined;
       components.push(buildVTodo({
         uid: item.uid,
         title: item.title,
@@ -946,6 +967,7 @@ export function scheduleToICS(items: ScheduleItem[], opts: ScheduleICSOptions = 
         dueAllDay: item.dueAllDay,
         dtstartAllDay: item.dtstartAllDay,
         timeZone: opts.timeZone,
+        related: related && related.length > 0 ? related : undefined,
       }));
       const calendarEvent = taskCalendarEvent(item, opts);
       if (calendarEvent) components.push(calendarEvent);

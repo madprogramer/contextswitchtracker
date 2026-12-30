@@ -3,6 +3,13 @@ import { createClient } from '@/lib/supabase/client';
 import { today } from '@/lib/utils/date';
 import { nextTaskDueToday, taskStatusPatch, taskStatusToGoalStatus } from '@/lib/utils/lifecycle';
 import type { ParsedVTodo } from '@/lib/utils/vtodo';
+import {
+  createsDependencyCycle,
+  dependencyEdgesFromParsed,
+  dependencyFromRow,
+  type TaskDependency,
+  type TaskDependencyKind,
+} from '@/lib/utils/taskDependencies';
 import type { Goal, GoalTaskLink } from '@/features/goals/types';
 import type { Task, TaskList } from '../types';
 import { insertTask, isMissingColumnError, setTaskArchived as apiSetTaskArchived, withoutOptional, type TaskDraft } from '../api';
@@ -30,6 +37,7 @@ export function useTasks() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [links, setLinks] = useState<GoalTaskLink[]>([]);
   const [outcomes, setOutcomes] = useState<DurableOutcome[]>([]);
+  const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadOutcomes = useCallback(async () => {
@@ -42,16 +50,18 @@ export function useTasks() {
   }, [supabase]);
 
   const load = useCallback(async () => {
-    const [{ data: rows }, { data: listRows }, { data: goalRows }, { data: linkRows }] = await Promise.all([
+    const [{ data: rows }, { data: listRows }, { data: goalRows }, { data: linkRows }, { data: dependencyRows }] = await Promise.all([
       supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('task_lists').select('*').order('name', { ascending: true }),
       supabase.from('goals').select('*').order('date', { ascending: false }).order('position', { ascending: true }).limit(500),
       supabase.from('goal_tasks').select('*').limit(5000),
+      supabase.from('task_dependencies').select('*').order('created_at', { ascending: true }).limit(5000),
     ]);
     setTasks((rows ?? []) as Task[]);
     setLists((listRows ?? []) as TaskList[]);
     setGoals((goalRows ?? []) as Goal[]);
     setLinks((linkRows ?? []) as GoalTaskLink[]);
+    setDependencies(((dependencyRows ?? []) as Record<string, unknown>[]).map(dependencyFromRow));
     await loadOutcomes();
     setLoading(false);
   }, [supabase, loadOutcomes]);
@@ -152,6 +162,79 @@ export function useTasks() {
     await supabase.from('tasks').delete().eq('id', id);
     setTasks((prev) => prev.filter((t) => t.id !== id));
     setOutcomes((prev) => prev.filter((o) => o.task_id !== id));
+    setDependencies((prev) => prev.filter((d) => d.task_id !== id && d.depends_on_task_id !== id));
+  }
+
+  async function addDependency(
+    taskId: string,
+    dependsOnTaskId: string,
+    kind: TaskDependencyKind = 'hard',
+    note: string | null = null,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (taskId === dependsOnTaskId) return { ok: false, error: 'A task cannot depend on itself.' };
+    if (dependencies.some((d) => d.task_id === taskId && d.depends_on_task_id === dependsOnTaskId)) {
+      return { ok: false, error: 'That dependency already exists.' };
+    }
+    if (createsDependencyCycle(taskId, dependsOnTaskId, dependencies)) {
+      return { ok: false, error: 'That dependency would create a cycle.' };
+    }
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return { ok: false, error: 'Not signed in.' };
+    const { data, error } = await supabase
+      .from('task_dependencies')
+      .insert({
+        user_id: userData.user.id,
+        task_id: taskId,
+        depends_on_task_id: dependsOnTaskId,
+        kind,
+        note: note?.trim() || null,
+      })
+      .select()
+      .single();
+    if (error) {
+      console.error('addDependency:', error.message);
+      return { ok: false, error: error.message };
+    }
+    setDependencies((prev) => [...prev, dependencyFromRow(data as Record<string, unknown>)]);
+    track('task.dependency.add');
+    return { ok: true };
+  }
+
+  async function updateDependency(
+    id: string,
+    patch: { kind?: TaskDependencyKind; note?: string | null; waived?: boolean },
+  ): Promise<{ ok: boolean; error?: string }> {
+    const row: Record<string, unknown> = {};
+    if (patch.kind !== undefined) row.kind = patch.kind;
+    if ('note' in patch) row.note = patch.note?.trim() || null;
+    if (patch.waived !== undefined) row.waived_at = patch.waived ? new Date().toISOString() : null;
+    if (Object.keys(row).length === 0) return { ok: true };
+    const { data, error } = await supabase
+      .from('task_dependencies')
+      .update(row)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) {
+      console.error('updateDependency:', error.message);
+      return { ok: false, error: error.message };
+    }
+    const updated = dependencyFromRow(data as Record<string, unknown>);
+    setDependencies((prev) => prev.map((d) => (d.id === id ? updated : d)));
+    if (patch.waived !== undefined) track('task.dependency.waive');
+    else track('task.dependency.update');
+    return { ok: true };
+  }
+
+  async function removeDependency(id: string): Promise<{ ok: boolean; error?: string }> {
+    const { error } = await supabase.from('task_dependencies').delete().eq('id', id);
+    if (error) {
+      console.error('removeDependency:', error.message);
+      return { ok: false, error: error.message };
+    }
+    setDependencies((prev) => prev.filter((d) => d.id !== id));
+    track('task.dependency.remove');
+    return { ok: true };
   }
 
   /** Archive/restore a task (archive is not delete; outcome history is retained). */
@@ -168,14 +251,15 @@ export function useTasks() {
    */
   async function importVTodos(todos: ParsedVTodo[]) {
     const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return { imported: 0, skipped: todos.length };
+    if (!userData.user) return { imported: 0, skipped: todos.length, dependenciesImported: 0 };
 
-    const { data: existingRows } = await supabase.from('tasks').select('uid').limit(20000);
-    const existing = new Set(((existingRows ?? []) as { uid: string }[]).map((r) => r.uid));
+    const { data: existingRows } = await supabase.from('tasks').select('id,uid').limit(20000);
+    const uidToId = new Map<string, string>(
+      ((existingRows ?? []) as { id: string; uid: string }[]).map((r) => [r.uid, r.id]),
+    );
 
-    const fresh = todos.filter((t) => !existing.has(t.uid));
+    const fresh = todos.filter((t) => !uidToId.has(t.uid));
     let imported = 0;
-    const uidToId = new Map<string, string>();
 
     // Parents first, so subtasks can reference them.
     const sorted = [...fresh].sort((a, b) => Number(Boolean(a.parentUid)) - Number(Boolean(b.parentUid)));
@@ -201,7 +285,35 @@ export function useTasks() {
       }
     }
 
-    return { imported, skipped: todos.length - imported };
+    // Dependencies are resolved after every VTODO exists (including imported
+    // references to already-present tasks). Hard edges win when a file carries
+    // both DEPENDS-ON and FINISHTOSTART for the same pair.
+    let dependenciesImported = 0;
+    const planned = [...dependencies];
+    for (const edge of dependencyEdgesFromParsed(todos, uidToId)) {
+      if (planned.some((d) => d.task_id === edge.blockedId && d.depends_on_task_id === edge.prerequisiteId)) continue;
+      if (createsDependencyCycle(edge.blockedId, edge.prerequisiteId, planned)) continue;
+      const { data, error } = await supabase
+        .from('task_dependencies')
+        .insert({
+          user_id: userData.user.id,
+          task_id: edge.blockedId,
+          depends_on_task_id: edge.prerequisiteId,
+          kind: edge.kind,
+        })
+        .select()
+        .single();
+      if (error) {
+        console.error('importVTodos dependency:', error.message);
+        continue;
+      }
+      const row = dependencyFromRow(data as Record<string, unknown>);
+      planned.push(row);
+      setDependencies((prev) => [...prev, row]);
+      dependenciesImported++;
+    }
+
+    return { imported, skipped: todos.length - imported, dependenciesImported };
   }
 
   async function linkTaskToGoal(taskId: string, goalId: string): Promise<boolean> {
@@ -299,6 +411,7 @@ export function useTasks() {
     goals,
     links,
     outcomes,
+    dependencies,
     loading,
     addTask,
     createList,
@@ -308,6 +421,9 @@ export function useTasks() {
     setTaskArchived,
     loadOutcomes,
     importVTodos,
+    addDependency,
+    updateDependency,
+    removeDependency,
     linkTaskToGoal,
     unlinkTaskFromGoal,
     carryOverTask,

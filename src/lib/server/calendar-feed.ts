@@ -15,6 +15,7 @@ import {
   type PrivacyLevel,
   type ScheduleItem,
 } from '@/lib/utils/schedule';
+import { dependencyFromRow, taskIcsRelations, type TaskDependency } from '@/lib/utils/taskDependencies';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -105,7 +106,7 @@ export async function loadFeedItems(
   };
 
   const tasks = async () => {
-    const [open, closed] = await Promise.all([
+    const [open, closed, dependencies] = await Promise.all([
       admin
         .from('tasks')
         .select(taskColumns)
@@ -124,12 +125,25 @@ export async function loadFeedItems(
         .gte('closed_at', since)
         .order('closed_at', { ascending: false })
         .limit(ROW_LIMIT),
+      admin
+        .from('task_dependencies')
+        .select('*')
+        .eq('user_id', userId)
+        .limit(5000),
     ]);
     if (open.error) errors.push(`tasks: ${open.error.message}`);
     if (closed.error) errors.push(`tasks: ${closed.error.message}`);
+    if (dependencies.error) errors.push(`task_dependencies: ${dependencies.error.message}`);
     const rows = [...(open.data ?? []), ...(closed.data ?? [])] as Record<string, unknown>[];
     if (opts.withPrivacy && rows.some((r) => !('privacy' in r))) errors.push('tasks: privacy column missing (migration not applied)');
-    return rows.map((row) => taskFromRow(row as unknown as Record<string, unknown>));
+    const scheduleTasks = rows.map((row) => taskFromRow(row as unknown as Record<string, unknown>));
+    const uidByTaskId = new Map(scheduleTasks.map((task) => [task.id, task.uid]));
+    const edges = ((dependencies.data ?? []) as Record<string, unknown>[]).map(dependencyFromRow) as TaskDependency[];
+    for (const task of scheduleTasks) {
+      const related = taskIcsRelations(task.id, edges, uidByTaskId);
+      if (related.length > 0) task.related = related;
+    }
+    return scheduleTasks;
   };
 
   const parts = await Promise.all([
