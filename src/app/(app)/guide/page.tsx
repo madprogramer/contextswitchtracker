@@ -54,6 +54,14 @@ export default function GuidePage() {
               Remove a link with the <strong>×</strong> chip on Tasks or <strong>unlink</strong> on a goal row. Links
               are stored in <code>goal_tasks</code> (owner-only RLS) and survive only while both items exist.
             </li>
+            <li>
+              <strong>Carried-over goals are one logical goal.</strong> Each carry-over creates a new dated version
+              snapshot (shared <code>goals.lineage_id</code>) so edits to title, criterion or notes remain visible, but
+              Goals collapses the chain into one card at its latest visible version with an expandable{' '}
+              <strong>Goal history</strong> of earlier snapshots. Task links move to the logical goal once: a task shows
+              one <code>goal:</code> chip (labelled <code>carried N×</code> if applicable), the goal picker offers one
+              entry per lineage, and unlinking removes the association across the whole lineage.
+            </li>
           </ol>
         </section>
 
