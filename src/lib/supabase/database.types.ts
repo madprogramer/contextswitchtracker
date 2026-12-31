@@ -124,6 +124,7 @@ export interface Database {
           criterion: string | null;
           notes: string | null;
           carried_from: string | null;
+          lineage_id: string;
           position: number;
           created_at: string;
           updated_at: string;
@@ -137,6 +138,7 @@ export interface Database {
           criterion?: string | null;
           notes?: string | null;
           carried_from?: string | null;
+          lineage_id?: string;
           position?: number;
           created_at?: string;
           updated_at?: string;
@@ -150,6 +152,7 @@ export interface Database {
           criterion?: string | null;
           notes?: string | null;
           carried_from?: string | null;
+          lineage_id?: string;
           position?: number;
           created_at?: string;
           updated_at?: string;

@@ -7,8 +7,10 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { today, type DateRange } from '@/lib/utils/date';
 import { goalLifecycleStatus, taskLifecycleStatus } from '@/lib/utils/lifecycle';
 import type { Goal } from '../types';
+import type { GoalLineage } from '../lineage';
 import { useGoals, derivedStatus } from '../hooks/useGoals';
-import { groupGoalsByDate, orderIndexForDate, orderedIdsForDate } from '../order';
+import { collapseGoalLineages, type CollapsedGoalCard } from '../lineage';
+import { orderIndexForDate, orderedIdsForDate } from '../order';
 import { usePageView } from '@/features/telemetry/usePageView';
 import { AttachmentSection } from '@/features/attachments/components/AttachmentSection';
 import { StagedFilesPicker } from '@/features/attachments/components/StagedFilesPicker';
@@ -37,6 +39,7 @@ export function GoalsView() {
   const [range, setRange] = useState<DateRange>('today');
   const {
     goals,
+    allGoals,
     tasks,
     links,
     loading,
@@ -74,7 +77,16 @@ export function GoalsView() {
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
-  const groups = useMemo(() => groupGoalsByDate(goals), [goals]);
+  const cards = useMemo(() => collapseGoalLineages(allGoals, goals), [allGoals, goals]);
+  const groups = useMemo(() => {
+    const out: Array<{ date: string; cards: CollapsedGoalCard<Goal>[] }> = [];
+    for (const card of cards) {
+      const last = out[out.length - 1];
+      if (last && last.date === card.goal.date) last.cards.push(card);
+      else out.push({ date: card.goal.date, cards: [card] });
+    }
+    return out;
+  }, [cards]);
   const multiDay = groups.length > 1;
 
   const [dragging, setDragging] = useState<DragState | null>(null);
@@ -329,8 +341,9 @@ export function GoalsView() {
 
   const tasksById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  function linkedTaskIds(goalId: string): string[] {
-    return links.filter((l) => l.goal_id === goalId).map((l) => l.task_id);
+  function linkedTaskIds(lineage: GoalLineage<Goal>): string[] {
+    const versionIds = new Set(lineage.versions.map((v) => v.id));
+    return [...new Set(links.filter((l) => versionIds.has(l.goal_id)).map((l) => l.task_id))];
   }
 
   async function handleConvertGoal(goal: Goal) {
@@ -425,7 +438,8 @@ export function GoalsView() {
             </h2>
           )}
           <ul className="space-y-3">
-            {group.goals.map((g, index) => {
+            {group.cards.map((card, index) => {
+              const { goal: g, lineage, history } = card;
               const status = derivedStatus(g);
               if (editingId === g.id) {
                 return (
@@ -465,7 +479,7 @@ export function GoalsView() {
                 );
               }
 
-              const linkedIds = linkedTaskIds(g.id);
+              const linkedIds = linkedTaskIds(lineage);
               const linkedTasks = linkedIds.map((id) => tasksById.get(id)).filter((t): t is NonNullable<typeof t> => Boolean(t));
               const availableTasks = tasks.filter((t) => !linkedIds.includes(t.id));
               const isDragging = dragging?.active === true && dragging.id === g.id;
@@ -491,7 +505,7 @@ export function GoalsView() {
                     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
                     e.preventDefault();
                     const nextIndex = index + (e.key === 'ArrowUp' ? -1 : 1);
-                    void moveTo(g, nextIndex, group.goals.length);
+                    void moveTo(g, nextIndex, group.cards.length);
                   }}
                   className={`relative rounded border p-3 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                     isDragging ? 'opacity-50 ring-2 ring-blue-300' : ''
@@ -527,7 +541,38 @@ export function GoalsView() {
                   )}
                   {g.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-500">{g.notes}</p>}
                   {g.carried_from && (
-                    <p className="text-xs text-orange-600">carried over from previous goal</p>
+                    <p className="text-xs text-orange-600">
+                      carried over from previous goal
+                      {history.length > 0
+                        ? ` · ${history.length} earlier version${history.length === 1 ? '' : 's'} in history`
+                        : ''}
+                    </p>
+                  )}
+                  {history.length > 0 && (
+                    <details className="rounded border bg-gray-50 p-2 text-xs">
+                      <summary className="cursor-pointer font-medium text-gray-600">
+                        Goal history ({history.length} earlier version{history.length === 1 ? '' : 's'})
+                      </summary>
+                      <ol className="mt-2 space-y-2">
+                        {[...history].reverse().map((version) => (
+                          <li key={version.id} className="space-y-1 rounded border bg-white p-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusBadge status={goalLifecycleStatus(derivedStatus(version))} />
+                              <span className="font-medium">{version.title}</span>
+                              <span className="ml-auto text-gray-400">{version.date}</span>
+                            </div>
+                            {version.criterion && (
+                              <p className="whitespace-pre-wrap break-words text-gray-600">
+                                Done when: {version.criterion}
+                              </p>
+                            )}
+                            {version.notes && (
+                              <p className="whitespace-pre-wrap break-words text-gray-500">{version.notes}</p>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
                   )}
                   <div className="space-y-2 rounded border bg-gray-50 p-2">
                     <p className="text-xs font-medium text-gray-600">
@@ -549,7 +594,7 @@ export function GoalsView() {
                               type="button"
                               variant="ghost"
                               className="ml-auto"
-                              onClick={() => void unlinkGoalFromTask(g.id, t.id)}
+                              onClick={() => void unlinkGoalFromTask(lineage.tip.id, t.id)}
                               aria-label={`Unlink task ${t.title}`}
                             >
                               unlink
@@ -565,7 +610,7 @@ export function GoalsView() {
                           ariaLabel={`Link a task to ${g.title}`}
                           placeholder="Search tasks by title…"
                           items={availableTasks.map((t) => ({ id: t.id, label: t.title, meta: t.status === 'COMPLETED' ? 'done' : undefined }))}
-                          onPick={(taskId) => linkGoalToTask(g.id, taskId)}
+                          onPick={(taskId) => linkGoalToTask(lineage.tip.id, taskId)}
                         />
                       )}
                       <Button
@@ -592,7 +637,7 @@ export function GoalsView() {
                       type="button"
                       variant="ghost"
                       disabled={reordering || index === 0}
-                      onClick={() => void moveTo(g, index - 1, group.goals.length)}
+                      onClick={() => void moveTo(g, index - 1, group.cards.length)}
                       aria-label={`Move ${g.title} up`}
                       title="Move up"
                     >
@@ -601,8 +646,8 @@ export function GoalsView() {
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={reordering || index === group.goals.length - 1}
-                      onClick={() => void moveTo(g, index + 1, group.goals.length)}
+                      disabled={reordering || index === group.cards.length - 1}
+                      onClick={() => void moveTo(g, index + 1, group.cards.length)}
                       aria-label={`Move ${g.title} down`}
                       title="Move down"
                     >

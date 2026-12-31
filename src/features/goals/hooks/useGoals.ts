@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getDateBounds, toDateInputValue, today, toLocalDateString } from '@/lib/utils/date';
 import type { DateRange } from '@/lib/utils/date';
@@ -10,6 +10,11 @@ import {
 } from '@/lib/utils/lifecycle';
 import type { Goal, GoalStatus, GoalTaskLink } from '../types';
 import { moveGoalToIndex, sortGoals } from '../order';
+import {
+  canonicalGoalIdForLineage,
+  indexGoalLineages,
+  lineageVersionsForGoalId,
+} from '../lineage';
 import type { Task } from '@/features/tasks/types';
 import { insertTask } from '@/features/tasks/api';
 import { track } from '@/lib/telemetry/client';
@@ -25,7 +30,7 @@ export function derivedStatus(goal: Goal): GoalStatus {
 
 export function useGoals(range: DateRange = 'today') {
   const supabase = createClient();
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const [allGoals, setAllGoals] = useState<Goal[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [links, setLinks] = useState<GoalTaskLink[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,32 +45,38 @@ export function useGoals(range: DateRange = 'today') {
   const reorderInFlight = useRef(false);
 
   const load = useCallback(async () => {
-    const bounds = getDateBounds(range);
-    let query = supabase
-      .from('goals')
-      .select('*')
-      .order('date', { ascending: true })
-      .order('position', { ascending: true })
-      .order('created_at', { ascending: true });
-    if (bounds.from) query = query.gte('date', toDateInputValue(bounds.from));
-    if (bounds.to) query = query.lte('date', toDateInputValue(bounds.to));
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const yStr = toLocalDateString(yesterday);
+    // Load all goal versions so carried-over lineages expose complete history
+    // and resolve their current tip even when a range only shows yesterday.
     const [{ data }, { data: yData }, { data: taskRows }, { data: linkRows }] = await Promise.all([
-      query,
+      supabase
+        .from('goals')
+        .select('*')
+        .order('date', { ascending: true })
+        .order('position', { ascending: true })
+        .order('created_at', { ascending: true })
+        .limit(5000),
       supabase.from('goals').select('*').eq('date', yStr).eq('status', 'pending'),
       supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('goal_tasks').select('*').limit(5000),
     ]);
-    setGoals(sortGoals((data ?? []) as Goal[]));
+    setAllGoals(sortGoals((data ?? []) as Goal[]));
     setYesterdayPending((yData ?? []) as Goal[]);
     setTasks((taskRows ?? []) as Task[]);
     setLinks((linkRows ?? []) as GoalTaskLink[]);
     setSelectedCarry(new Set());
     setError(null);
     setLoading(false);
-  }, [supabase, range, setError]);
+  }, [supabase, setError]);
+
+  const goals = useMemo(() => {
+    const bounds = getDateBounds(range);
+    const from = bounds.from ? toDateInputValue(bounds.from) : null;
+    const to = bounds.to ? toDateInputValue(bounds.to) : null;
+    return allGoals.filter((g) => (!from || g.date >= from) && (!to || g.date <= to));
+  }, [allGoals, range]);
 
   useEffect(() => {
     void load();
@@ -112,7 +123,7 @@ export function useGoals(range: DateRange = 'today') {
         .single();
       if (error) { setError(error.message); setTitle(savedTitle); setCriterion(savedCriterion); setNotes(savedNotes); return null; }
       if (data) {
-        setGoals((g) => sortGoals([...g, data as Goal]));
+        setAllGoals((g) => sortGoals([...g, data as Goal]));
         setError(null);
         track('goal.create');
         return data as Goal;
@@ -140,7 +151,7 @@ export function useGoals(range: DateRange = 'today') {
       return;
     }
     if (data) {
-      setGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
+      setAllGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
       track('goal.status');
       if (status === 'done') {
         // The DB trigger completed linked tasks + stamped linked metrics; refresh tasks.
@@ -157,10 +168,11 @@ export function useGoals(range: DateRange = 'today') {
   async function linkGoalToTask(goalId: string, taskId: string): Promise<boolean> {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return false;
+    const targetGoalId = canonicalGoalIdForLineage(goalId, indexGoalLineages(allGoals));
     const { error } = await supabase
       .from('goal_tasks')
       .upsert(
-        { user_id: userData.user.id, goal_id: goalId, task_id: taskId },
+        { user_id: userData.user.id, goal_id: targetGoalId, task_id: taskId },
         { onConflict: 'goal_id,task_id', ignoreDuplicates: true },
       );
     if (error) {
@@ -169,22 +181,29 @@ export function useGoals(range: DateRange = 'today') {
       return false;
     }
     setLinks((prev) =>
-      prev.some((l) => l.goal_id === goalId && l.task_id === taskId)
+      prev.some((l) => l.goal_id === targetGoalId && l.task_id === taskId)
         ? prev
-        : [...prev, { user_id: userData.user.id, goal_id: goalId, task_id: taskId, created_at: new Date().toISOString() }],
+        : [...prev, { user_id: userData.user.id, goal_id: targetGoalId, task_id: taskId, created_at: new Date().toISOString() }],
     );
     track('goal.link');
     return true;
   }
 
   async function unlinkGoalFromTask(goalId: string, taskId: string): Promise<boolean> {
-    const { error } = await supabase.from('goal_tasks').delete().eq('goal_id', goalId).eq('task_id', taskId);
+    const versions = lineageVersionsForGoalId(goalId, indexGoalLineages(allGoals));
+    const versionIds = versions.length > 0 ? versions.map((g) => g.id) : [goalId];
+    const versionSet = new Set(versionIds);
+    const { error } = await supabase
+      .from('goal_tasks')
+      .delete()
+      .in('goal_id', versionIds)
+      .eq('task_id', taskId);
     if (error) {
       console.error('unlinkGoalFromTask:', error.message);
       setError(error.message);
       return false;
     }
-    setLinks((prev) => prev.filter((l) => !(l.goal_id === goalId && l.task_id === taskId)));
+    setLinks((prev) => prev.filter((l) => !(versionSet.has(l.goal_id) && l.task_id === taskId)));
     track('goal.unlink');
     return true;
   }
@@ -217,16 +236,17 @@ export function useGoals(range: DateRange = 'today') {
     }
     const task = data as Task;
     setTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)]);
+    const targetGoalId = canonicalGoalIdForLineage(goal.id, indexGoalLineages(allGoals));
     const { error: linkError } = await supabase
       .from('goal_tasks')
-      .insert({ user_id: userData.user.id, goal_id: goal.id, task_id: task.id });
+      .insert({ user_id: userData.user.id, goal_id: targetGoalId, task_id: task.id });
     if (linkError) {
       console.error('convertGoalToTask link:', linkError.message);
       setError(linkError.message);
     } else {
       setLinks((prev) => [
-        ...prev.filter((l) => !(l.goal_id === goal.id && l.task_id === task.id)),
-        { user_id: userData.user.id, goal_id: goal.id, task_id: task.id, created_at: new Date().toISOString() },
+        ...prev.filter((l) => !(l.goal_id === targetGoalId && l.task_id === task.id)),
+        { user_id: userData.user.id, goal_id: targetGoalId, task_id: task.id, created_at: new Date().toISOString() },
       ]);
     }
     track('goal.convert_to_task');
@@ -240,7 +260,7 @@ export function useGoals(range: DateRange = 'today') {
       setError(error.message);
       return;
     }
-    if (data) setGoals((g) => g.map((x) => (x.id === id ? (data as Goal) : x)));
+    if (data) setAllGoals((g) => g.map((x) => (x.id === id ? (data as Goal) : x)));
   }
 
   async function carryOver(goal: Goal) {
@@ -261,28 +281,66 @@ export function useGoals(range: DateRange = 'today') {
         notes: goal.notes,
         status: 'pending',
         carried_from: goal.id,
+        lineage_id: goal.lineage_id,
         position,
       })
       .select()
       .single();
     if (data) {
       const carried = data as Goal;
-      const previousLinks = links.filter((l) => l.goal_id === goal.id);
+      // A carry-over is a new version of the same logical goal. Move the
+      // lineage's canonical task links onto the new tip instead of copying
+      // them (which used to repeat every task link on every carried day).
+      const lineageIndex = indexGoalLineages(allGoals);
+      const sourceGoalId = canonicalGoalIdForLineage(goal.id, lineageIndex);
+      const { data: sourceLinkRows, error: sourceLinkError } = await supabase
+        .from('goal_tasks')
+        .select('*')
+        .eq('goal_id', sourceGoalId);
+      if (sourceLinkError) console.error('carryOver source links:', sourceLinkError.message);
+      const previousLinks = sourceLinkError
+        ? links.filter((l) => l.goal_id === sourceGoalId)
+        : ((sourceLinkRows ?? []) as GoalTaskLink[]);
       if (previousLinks.length > 0) {
         const copied = previousLinks.map((l) => ({
           user_id: userData.user.id,
           goal_id: carried.id,
           task_id: l.task_id,
         }));
-        const { data: copiedRows, error: linkError } = await supabase.from('goal_tasks').insert(copied).select();
+        const { data: copiedRows, error: linkError } = await supabase
+          .from('goal_tasks')
+          .upsert(copied, { onConflict: 'goal_id,task_id', ignoreDuplicates: true })
+          .select();
         if (linkError) {
           console.error('carryOver links:', linkError.message);
-        } else if (copiedRows) {
-          setLinks((prev) => [...prev, ...(copiedRows as GoalTaskLink[])]);
+          setError(`Goal carried over, but linking its tasks failed: ${linkError.message}`);
+        } else {
+          const inserted = (copiedRows ?? []) as GoalTaskLink[];
+          const taskIds = previousLinks.map((l) => l.task_id);
+          const { error: detachError } = await supabase
+            .from('goal_tasks')
+            .delete()
+            .eq('goal_id', sourceGoalId)
+            .in('task_id', taskIds);
+          if (detachError) {
+            console.error('carryOver detach links:', detachError.message);
+            setError(`Goal carried over, but old task links stayed attached: ${detachError.message}`);
+          }
+          const moved = new Set(taskIds);
+          setLinks((prev) => {
+            const kept = detachError
+              ? prev
+              : prev.filter((l) => !(l.goal_id === sourceGoalId && moved.has(l.task_id)));
+            const seen = new Set(kept.map((l) => `${l.goal_id}:${l.task_id}`));
+            return [
+              ...kept,
+              ...inserted.filter((l) => !seen.has(`${l.goal_id}:${l.task_id}`)),
+            ];
+          });
         }
       }
       track('goal.carryover');
-      setGoals((g) =>
+      setAllGoals((g) =>
         sortGoals(g.map((x) => (x.id === goal.id ? { ...x, status: 'carried' } : x)).concat(carried)),
       );
       setYesterdayPending((prev) => prev.filter((g) => g.id !== goal.id));
@@ -326,6 +384,7 @@ export function useGoals(range: DateRange = 'today') {
       return;
     }
     if (data) {
+      setAllGoals((g) => g.map((x) => (x.id === goal.id ? (data as Goal) : x)));
       setYesterdayPending((prev) => prev.filter((g) => g.id !== goal.id));
       setSelectedCarry((prev) => {
         const next = new Set(prev);
@@ -338,13 +397,13 @@ export function useGoals(range: DateRange = 'today') {
   /** Optimistically move a goal within its own date; roll back if the RPC fails. */
   async function reorderGoal(id: string, targetIndex: number): Promise<boolean> {
     if (reorderInFlight.current) return false;
-    const previous = goals;
+    const previous = allGoals;
     const outcome = moveGoalToIndex(previous, id, targetIndex);
     if (!outcome.changed || !outcome.date) return false;
 
     reorderInFlight.current = true;
     setReordering(true);
-    setGoals(outcome.goals);
+    setAllGoals(outcome.goals);
 
     const { error } = await supabase.rpc('reorder_goals', {
       p_date: outcome.date,
@@ -352,7 +411,7 @@ export function useGoals(range: DateRange = 'today') {
     });
 
     if (error) {
-      setGoals(previous);
+      setAllGoals(previous);
       setError(`Could not save goal order: ${error.message}`);
       reorderInFlight.current = false;
       setReordering(false);
@@ -368,13 +427,15 @@ export function useGoals(range: DateRange = 'today') {
 
   async function remove(id: string) {
     await supabase.from('goals').delete().eq('id', id);
-    setGoals((g) => g.filter((x) => x.id !== id));
+    setAllGoals((g) => g.filter((x) => x.id !== id));
+    setLinks((prev) => prev.filter((l) => l.goal_id !== id));
   }
 
-  const pendingYesterday = goals.filter((g) => g.date < today() && g.status === 'pending').length;
+  const pendingYesterday = allGoals.filter((g) => g.date < today() && g.status === 'pending').length;
 
   return {
     goals,
+    allGoals,
     tasks,
     links,
     loading,

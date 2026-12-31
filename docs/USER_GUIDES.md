@@ -52,9 +52,10 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 
 ### Link an existing task and goal
 
-1. On **Tasks** (`/tasks`), click **+ Link goal** on a task row. Type in the searchable picker to filter goals by title or date, then pick one (or press Enter for the first match). Repeat to link the task to more than one goal; linked goals appear as truncated chips.
+1. On **Tasks** (`/tasks`), click **+ Link goal** on a task row. Type in the searchable picker to filter goals by title or date, then pick one (or press Enter for the first match). Repeat to link the task to more than one logical goal; linked goals appear as truncated chips.
 2. Or on **Goals** (`/goals`), open a goal row's **Linked tasks** box and click **+ Link task**. Search by title and pick a task; linked tasks show as truncated chips.
 3. Remove a link with the **×** chip on Tasks or **unlink** on a goal row. Links are saved in `goal_tasks` (owner-only RLS) and survive only while both items exist.
+4. **Carried-over goals stay one logical goal.** Each carry-over creates a new dated version snapshot (`goals.lineage_id`) so changes in title, criterion or notes remain in history, but the Goals page shows only one collapsed card at the latest visible version with an expandable **Goal history** of earlier snapshots. Task links belong to the logical goal and move to the new version once: a task shows a single `goal:` chip (with `carried N×` when carried) and the goal picker offers one entry per lineage. Unlinking removes the link across the whole lineage.
 
 ### Convert between a task and a goal
 
@@ -73,6 +74,7 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 1. Marking a goal **done** automatically completes its linked open tasks (cancelled/already-completed tasks are left alone) and stamps `goal_completed_at` on linked metric observations without inventing values.
 2. Resetting that goal clears the metric completion stamp, but **does not** re-open tasks.
 3. Completing tasks or logging metrics never changes a goal's status automatically — goals require your own assessment against the `done when…` criterion.
+4. Completing any version of a carried-over goal resolves the whole logical lineage, so tasks linked to the current tip complete normally; links are never repeated per carried day.
 
 ## Task dependencies (precedence, waiting for, blocking)
 

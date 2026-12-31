@@ -1,3 +1,16 @@
+2026-12-31 09:46 +03
+
+Ahmet: "@pasted-image-1.png Carried over goals are linked to task again, and again, and again..."
+Ahmet clarification: "I mean GOALS CAN change over time, but we need a representation that collapses a carried over goal accordingly in the task link and ALSO the GOAL history"
+
+[DeepSeek V4.1 Flash 1214 Free]: Collapsed carried-over goal chains into one logical goal lineage while keeping every version snapshot as history.
+- **Schema/migration (applied live on `scjjbcgsxyawzhfchqjf`):** `supabase/migrations/20261231100000_goal_lineage.sql` adds `goals.lineage_id` (backfilled from each `carried_from` chain; insert trigger inherits parent lineage or starts a new one). Existing `goal_tasks` duplicates are consolidated to one canonical row per logical goal/task on the latest ("tip") version. `propagate_goal_completion()` now resolves tasks linked to any version in the new goal's lineage; metrics still stamp the specific goal row. Pushed with `supabase db push --remote --yes`; migration list confirms `20261231100000` local/remote matched.
+- **Pure lineage helpers (`src/features/goals/lineage.ts` + test):** indexes versions by lineage/tip with fallback lineage derivation for unmigrated rows, collapses visible goals to their latest version plus earlier history snapshots, collapses task links to one goal per lineage (canonical tip), and filters link pickers to one entry per lineage.
+- **Task links:** `useGoals`/`useTasks` link new associations to the lineage tip and unlink across every version in the lineage; task goal chips show one chip per logical goal using the latest title with a `carried N×` label instead of repeated chips; the goal picker shows one latest entry per lineage with carried count.
+- **Goal history/UI:** `GoalsView` renders each lineage once at its latest visible version; carried goals show an expandable native **Goal history** listing earlier dated snapshots (status, title, criterion, notes) so goal changes over time remain visible without duplicate cards. `useGoals` loads all goal versions for history/tip resolution while still filtering the displayed range.
+- **Docs:** README, `docs/ARCHITECTURE.md`, `docs/USER_GUIDES.md`, and `/guide#tasks-goals` updated for logical goal lineage, single task chip, Goal history, and lineage-aware completion propagation.
+- **Verification:** all jiti tests pass under both `TZ=Europe/Copenhagen` and `TZ=America/New_York` (including new `lineage.test.ts`); `npm run typecheck`, `npm run lint`, and `npm run build` clean. Manual browser/iPhone checks remain for Ahmet.
+
 2026-12-30 10:24 +03
 
 Ahmet: "Implement task dependencies in CST using standards-compliant VTODO/iCalendar semantics (RFC 5545, RFC 9253), keeping decomposition (parent_id), goal/contribution links (goal_tasks), and precedence dependencies distinct."

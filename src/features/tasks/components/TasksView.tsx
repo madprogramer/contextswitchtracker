@@ -31,6 +31,11 @@ import { TaskExecutionPanel } from '@/features/executions/components/TaskExecuti
 import { AutomationTokensCard } from '@/features/executions/components/AutomationTokensCard';
 import { groupExecutionsByTask } from '@/features/executions/group';
 import { TaskDependencyPanel } from './TaskDependencyPanel';
+import {
+  availableGoalLineages,
+  indexGoalLineages,
+  linkedGoalLineagesForTask,
+} from '@/features/goals/lineage';
 
 const BROWSER_TZ = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
@@ -90,6 +95,7 @@ export function TasksView() {
   const attachments = useAttachments();
   const executionsApi = useExecutions();
   const executionsByTask = useMemo(() => groupExecutionsByTask(executionsApi.executions), [executionsApi.executions]);
+  const goalLineageIndex = useMemo(() => indexGoalLineages(goals), [goals]);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string[]>([]);
 
@@ -361,7 +367,6 @@ export function TasksView() {
   const blockedOpenCount = open.filter((t) => dependencySummaryById.get(t.id)?.blocked).length;
   const nowDate = new Date(now);
   const carriedOpen = visible.filter((t) => isTaskCarried(t, nowDate));
-  const goalsById = new Map(goals.map((g) => [g.id, g]));
   const overdueOpen = now > 0
     ? open.filter((t) => t.due_at && new Date(t.due_at).getTime() < now)
     : [];
@@ -637,12 +642,9 @@ export function TasksView() {
       <ul className="space-y-2">
         {visible.map((task) => {
           const isEditing = editingId === task.id;
-          const linkedGoals = links
-            .filter((l) => l.task_id === task.id)
-            .map((l) => goalsById.get(l.goal_id))
-            .filter((g): g is NonNullable<typeof g> => Boolean(g));
-          const linkedGoalIds = new Set(linkedGoals.map((g) => g.id));
-          const availableGoals = goals.filter((g) => !linkedGoalIds.has(g.id));
+          const linkedGoalLineages = linkedGoalLineagesForTask(task.id, links, goalLineageIndex);
+          const linkedLineageIds = new Set(linkedGoalLineages.map((lineage) => lineage.id));
+          const availableGoalOptions = availableGoalLineages(goalLineageIndex, linkedLineageIds);
           return (
             <li
               key={task.id}
@@ -748,31 +750,46 @@ export function TasksView() {
                       {task.source_event_id && <span className="text-xs text-gray-400">from event</span>}
                     </div>
                     {task.notes && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{task.notes}</p>}
-                    {(linkedGoals.length > 0 || availableGoals.length > 0) && (
+                    {(linkedGoalLineages.length > 0 || availableGoalOptions.length > 0) && (
                       <div className="flex flex-wrap items-center gap-1 text-xs">
-                        {linkedGoals.map((g) => (
-                          <span
-                            key={g.id}
-                            className="flex max-w-[280px] items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700"
-                            title={`${g.date} · ${g.title}`}
-                          >
-                            <span className="truncate">goal: {g.title}</span>
-                            <button
-                              type="button"
-                              className="shrink-0 text-gray-400 hover:text-red-600"
-                              aria-label={`Unlink goal ${g.title}`}
-                              onClick={() => void unlinkTaskFromGoal(task.id, g.id)}
+                        {linkedGoalLineages.map((lineage) => {
+                          const g = lineage.tip;
+                          const carriedTimes = lineage.versions.length - 1;
+                          return (
+                            <span
+                              key={lineage.id}
+                              className="flex max-w-[280px] items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700"
+                              title={`${g.date} · ${g.title}${carriedTimes > 0 ? ` · carried over ${carriedTimes}× (${lineage.versions.length} versions)` : ''}`}
                             >
-                              ×
-                            </button>
-                          </span>
-                        ))}
-                        {availableGoals.length > 0 && (
+                              <span className="truncate">goal: {g.title}</span>
+                              {carriedTimes > 0 && (
+                                <span className="shrink-0 text-[10px] text-orange-600">carried {carriedTimes}×</span>
+                              )}
+                              <button
+                                type="button"
+                                className="shrink-0 text-gray-400 hover:text-red-600"
+                                aria-label={`Unlink goal ${g.title}`}
+                                onClick={() => void unlinkTaskFromGoal(task.id, g.id)}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          );
+                        })}
+                        {availableGoalOptions.length > 0 && (
                           <LinkPicker
                             label="+ Link goal"
                             ariaLabel={`Link ${task.title} to a goal`}
                             placeholder="Search goals by title or date…"
-                            items={availableGoals.map((g) => ({ id: g.id, label: g.title, meta: g.date }))}
+                            items={availableGoalOptions.map((lineage) => {
+                              const g = lineage.tip;
+                              const carriedTimes = lineage.versions.length - 1;
+                              return {
+                                id: g.id,
+                                label: g.title,
+                                meta: carriedTimes > 0 ? `${g.date} · carried ${carriedTimes}×` : g.date,
+                              };
+                            })}
                             onPick={(goalId) => linkTaskToGoal(task.id, goalId)}
                           />
                         )}

@@ -11,6 +11,11 @@ import {
   type TaskDependencyKind,
 } from '@/lib/utils/taskDependencies';
 import type { Goal, GoalTaskLink } from '@/features/goals/types';
+import {
+  canonicalGoalIdForLineage,
+  indexGoalLineages,
+  lineageVersionsForGoalId,
+} from '@/features/goals/lineage';
 import type { Task, TaskList } from '../types';
 import { insertTask, isMissingColumnError, setTaskArchived as apiSetTaskArchived, withoutOptional, type TaskDraft } from '../api';
 import type { DurableOutcome } from '../taskOutcomes';
@@ -53,7 +58,7 @@ export function useTasks() {
     const [{ data: rows }, { data: listRows }, { data: goalRows }, { data: linkRows }, { data: dependencyRows }] = await Promise.all([
       supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('task_lists').select('*').order('name', { ascending: true }),
-      supabase.from('goals').select('*').order('date', { ascending: false }).order('position', { ascending: true }).limit(500),
+      supabase.from('goals').select('*').order('date', { ascending: false }).order('position', { ascending: true }).limit(5000),
       supabase.from('goal_tasks').select('*').limit(5000),
       supabase.from('task_dependencies').select('*').order('created_at', { ascending: true }).limit(5000),
     ]);
@@ -319,26 +324,34 @@ export function useTasks() {
   async function linkTaskToGoal(taskId: string, goalId: string): Promise<boolean> {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return false;
+    const targetGoalId = canonicalGoalIdForLineage(goalId, indexGoalLineages(goals));
     const { error } = await supabase
       .from('goal_tasks')
       .upsert(
-        { user_id: userData.user.id, goal_id: goalId, task_id: taskId },
+        { user_id: userData.user.id, goal_id: targetGoalId, task_id: taskId },
         { onConflict: 'goal_id,task_id', ignoreDuplicates: true },
       );
     if (error) { console.error('linkTaskToGoal:', error.message); return false; }
     setLinks((prev) =>
-      prev.some((l) => l.goal_id === goalId && l.task_id === taskId)
+      prev.some((l) => l.goal_id === targetGoalId && l.task_id === taskId)
         ? prev
-        : [...prev, { user_id: userData.user.id, goal_id: goalId, task_id: taskId, created_at: new Date().toISOString() }],
+        : [...prev, { user_id: userData.user.id, goal_id: targetGoalId, task_id: taskId, created_at: new Date().toISOString() }],
     );
     track('task.link');
     return true;
   }
 
   async function unlinkTaskFromGoal(taskId: string, goalId: string): Promise<boolean> {
-    const { error } = await supabase.from('goal_tasks').delete().eq('goal_id', goalId).eq('task_id', taskId);
+    const versions = lineageVersionsForGoalId(goalId, indexGoalLineages(goals));
+    const versionIds = versions.length > 0 ? versions.map((g) => g.id) : [goalId];
+    const versionSet = new Set(versionIds);
+    const { error } = await supabase
+      .from('goal_tasks')
+      .delete()
+      .in('goal_id', versionIds)
+      .eq('task_id', taskId);
     if (error) { console.error('unlinkTaskFromGoal:', error.message); return false; }
-    setLinks((prev) => prev.filter((l) => !(l.goal_id === goalId && l.task_id === taskId)));
+    setLinks((prev) => prev.filter((l) => !(versionSet.has(l.goal_id) && l.task_id === taskId)));
     track('task.unlink');
     return true;
   }
@@ -390,15 +403,16 @@ export function useTasks() {
     if (error) { console.error('promoteToGoal:', error.message); return null; }
     const goal = data as Goal;
     setGoals((prev) => [goal, ...prev.filter((g) => g.id !== goal.id)]);
+    const targetGoalId = canonicalGoalIdForLineage(goal.id, indexGoalLineages([goal, ...goals]));
     const { error: linkError } = await supabase
       .from('goal_tasks')
-      .insert({ user_id: userData.user.id, goal_id: goal.id, task_id: task.id });
+      .insert({ user_id: userData.user.id, goal_id: targetGoalId, task_id: task.id });
     if (linkError) {
       console.error('promoteToGoal link:', linkError.message);
     } else {
       setLinks((prev) => [
-        ...prev.filter((l) => !(l.goal_id === goal.id && l.task_id === task.id)),
-        { user_id: userData.user.id, goal_id: goal.id, task_id: task.id, created_at: new Date().toISOString() },
+        ...prev.filter((l) => !(l.goal_id === targetGoalId && l.task_id === task.id)),
+        { user_id: userData.user.id, goal_id: targetGoalId, task_id: task.id, created_at: new Date().toISOString() },
       ]);
     }
     track('task.convert_to_goal');
