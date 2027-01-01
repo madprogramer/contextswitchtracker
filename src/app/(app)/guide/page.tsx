@@ -121,6 +121,84 @@ export default function GuidePage() {
         </section>
       </article>
 
+      <article id="task-load" className="space-y-4 rounded border p-4 scroll-mt-4">
+        <div>
+          <h2 className="text-xl font-semibold">Day load and clutter management</h2>
+          <p className="text-sm text-gray-600">
+            Use <Link href="/load" className="underline">Load</Link> when several days feel packed with starting tasks,
+            ongoing work, deadlines and calendar events. It shows each upcoming day&apos;s intensity and lets you push or
+            split overloaded clusters with a preview — dates never change until you click <strong>Apply</strong>.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Read day intensity and clusters</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              Pick a 14, 21 or 30 day horizon. Each day counts open, non-archived tasks that <strong>start</strong> that
+              day, are <strong>due</strong> that day, or are <strong>ongoing</strong> (started earlier and due later),
+              plus calendar <strong>events</strong>. A task that starts and is due the same day counts once as starting.
+              Linked task ↔ event pairs are coalesced so a converted item does not count twice.
+            </li>
+            <li>
+              Score = active tasks occupying that day + events. Default levels: <strong>calm 0–2</strong>,{' '}
+              <strong>busy 3–4</strong>, <strong>cluttered 5+</strong>. Calm days are white/green, busy amber, cluttered
+              red. Each day card breaks the score down by starts, ongoing, due, events and blocked tasks.
+            </li>
+            <li>
+              Tasks that are blocked by an active hard prerequisite show a <strong>blocked by …</strong> badge and link
+              to the task row on <Link href="/tasks" className="underline">Tasks</Link>. Contiguous busy/cluttered days
+              form a <strong>cluster</strong>; cluster cards show the range, peak day and clustered day count.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Push or split a day or cluster</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              On a day with tasks: <strong>Push +1d</strong> shifts that day&apos;s tasks one day later;{' '}
+              <strong>Next calm day</strong> shifts them to the next day below the busy threshold; <strong>Split</strong>{' '}
+              spreads movable tasks onto later days with room until the source day is at or below the busy threshold.
+              On a cluster use <strong>Push cluster +1d</strong> or <strong>Split peak day</strong>.
+            </li>
+            <li>
+              Only whole open tasks whose start or due anchors them to the selected day move. Calendar events and
+              spanning ongoing tasks are not moved by push/split; split warns if events or unmovable items keep the day
+              overloaded, and if there is no room within the horizon.
+            </li>
+            <li>
+              A preview lists every move with old → new day and reason (push, split, or dependency cascade), shows each
+              affected day&apos;s before → after intensity, and lists warnings. Click <strong>Discard</strong>/
+              <strong>Cancel</strong> to leave everything untouched, or <strong>Apply N move(s)</strong> to update the
+              tasks&apos; start/due dates (and bump VTODO <code>SEQUENCE</code>).
+            </li>
+          </ol>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Dependencies, events and history</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>
+              Hard dependencies are never violated: when a prerequisite moves later, open hard dependents that would
+              start or finish before it cascade later (shown as <strong>dependency · after “…”</strong> in the preview).
+              Completed/archived tasks are left alone; waived edges are ignored. Soft dependencies are advisory only —
+              they produce a warning instead of being moved.
+            </li>
+            <li>
+              Push/split changes only start/due dates on tasks. Events, statuses, outcomes, notes, links and history are
+              untouched; dates are never rewritten silently. This builds on{' '}
+              <Link href="/guide#task-dependencies" className="underline">task dependencies</Link> and the same
+              display rules as Calendar.
+            </li>
+            <li>
+              <strong>Next calm day</strong> is always computed later than the selected day within the horizon. Moving a
+              task beyond the horizon still applies but is flagged in the preview.
+            </li>
+          </ul>
+        </section>
+      </article>
+
       <article id="task-dependencies" className="space-y-4 rounded border p-4 scroll-mt-4">
         <div>
           <h2 className="text-xl font-semibold">Task dependencies (precedence, waiting for, blocking)</h2>

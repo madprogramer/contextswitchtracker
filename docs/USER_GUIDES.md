@@ -76,6 +76,16 @@ Use this when a promise/responsibility (task) supports a daily hypothesis (goal)
 3. Completing tasks or logging metrics never changes a goal's status automatically — goals require your own assessment against the `done when…` criterion.
 4. Completing any version of a carried-over goal resolves the whole logical lineage, so tasks linked to the current tip complete normally; links are never repeated per carried day.
 
+## Day load and clutter management
+
+Use this when upcoming days feel packed with starting tasks, ongoing work, deadlines and calendar events — and you want to see intensity and explicitly push or split overloaded clusters without silently rewriting schedules.
+
+1. Open **Load** (`/load`) from the nav bar and choose a **14d**, **21d** or **30d** horizon.
+2. Each day card shows a score and level from open, non-archived tasks (a task counts once on a day it **starts**, is **due**, or is **ongoing** — started earlier and due later) plus calendar **events**. Linked task ↔ event pairs are coalesced. Defaults: **calm 0–2**, **busy 3–4**, **cluttered 5+**. Breakdowns show starts / ongoing / due / events and blocked counts; blocked tasks show their hard prerequisite. Completed/cancelled/archived tasks are excluded.
+3. Contiguous busy/cluttered days form **Clusters**. Cluster cards offer **Push cluster +1d** and **Split peak day**. Individual day cards offer **Push +1d** (shift anchored tasks one day later), **Next calm day** (shift to the next day below the busy threshold), and **Split** (spread movable tasks onto later days with room until the day is at or below the busy threshold).
+4. Nothing moves until you confirm. Every action opens a **preview** listing each task move (old → new day, shift amount, reason: `push`, `split`, or `dependency · after “…”`), the before → after intensity of affected days, and any warnings. Click **Discard**/**Cancel** or **Apply N move(s)**. Applying updates only `dtstart_at` / `due_at` (bumping VTODO `SEQUENCE`) — statuses, outcomes, notes, links, events and history stay untouched.
+5. **Dependency-aware:** when a moved prerequisite now finishes after a hard dependent would start or finish, that open hard dependent cascades later automatically so precedence holds, and the preview labels it. Hard dependents that are completed/archived are untouched; waived edges are ignored. Soft dependencies only warn. Events and spanning ongoing tasks are not moved by push/split; split warns when events/ongoing work or the horizon limit keep the day overloaded, and when a task lands beyond the horizon.
+
 ## Task dependencies (precedence, waiting for, blocking)
 
 Use dependencies when one task cannot be considered ready until another task has successfully finished. Precedence is separate from decomposition (`tasks.parent_id`) and goal alignment (`goal_tasks`).

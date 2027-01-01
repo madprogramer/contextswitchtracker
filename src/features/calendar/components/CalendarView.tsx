@@ -337,6 +337,8 @@ export function CalendarView() {
         share links start with the same sources.{' '}
         <Link href={`${calendarShareHref(dayExportSources(scheduleSources))}#share`} className="underline">Manage share links</Link>
         {' · '}
+        <Link href="/load" className="underline">Day load &amp; clutter</Link>
+        {' · '}
         <Link href="/guide#calendar-entries" className="underline">Calendar entries guide</Link>
       </p>
     </div>

@@ -468,7 +468,9 @@ export function TasksView() {
             <Link href="/outcomes" className="underline">Outcomes &amp; capacity</Link>; events/evidence stay linked).{' '}
             Precedence dependencies (“Waiting for”) are distinct from decomposition and goal links; hard blockers gate
             derived ready/blocked state until a successful <code>COMPLETED</code> prerequisite, and export as RFC 9253{' '}
-            <code>RELATED-TO;RELTYPE=DEPENDS-ON</code> / <code>FINISHTOSTART</code>.{' '}
+            <code>RELATED-TO;RELTYPE=DEPENDS-ON</code> / <code>FINISHTOSTART</code>. See{' '}
+            <Link href="/load" className="underline">Day load &amp; clutter</Link> to see intense days and push/split overloaded clusters
+            with dependency-aware previews.{' '}
             Track own vs delegated/machine time on each task, or feed runs via the Automation API.{' '}
             <Link href="/guide#tasks-goals" className="underline">Guide</Link> ·{' '}
             <Link href="/guide#task-dependencies" className="underline">Dependencies guide</Link> ·{' '}

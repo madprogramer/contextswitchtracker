@@ -62,6 +62,7 @@ export function Nav() {
         )}
       </Link>
       <Link href="/calendar">Calendar</Link>
+      <Link href="/load">Load</Link>
       <Link href="/outcomes">Outcomes</Link>
       <Link href="/commitments">Commitments</Link>
       <Link href="/interruptions">Interruptions</Link>
