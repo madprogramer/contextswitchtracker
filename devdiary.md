@@ -1,3 +1,13 @@
+2027-01-02 10:04 +03
+
+Ahmet: "Could not split 2027-01-04 still has load 66 (capacity 3); events/ongoing tasks or the horizon limit remain."
+
+[DeepSeek V4.1 Flash 1214 Free]: Fixed the day-load inflation that made split look broken on 2027-01-04 (reported load 66).
+- **Root cause:** the load score counted every open task whose start→due window spanned a day as "ongoing", even `NEEDS-ACTION` tasks. In production data, ~59 tasks with old start dates and a due date of 2027-01-05 inflated every day in between to 60+; split also skipped due-today tasks that had an earlier start, so it could not move the actual Jan 4/5 clutter. Timeline `log` events were also eligible to count as calendar events.
+- **Planner fixes (`src/lib/utils/dayLoad.ts` + tests):** `isOngoingLoadTask` limits ongoing spans to `status = 'IN-PROCESS'`; pending tasks with wide start→due windows now count only on their start and due days. `planPushDays` and `planSplitDay` treat any task starting or due that day as anchored (including pending tasks due that day with an earlier start; both dates shift together); in-process spans and in-process due tasks stay put because shifting them cannot reduce that day. Split warnings are aggregated: one count of movable tasks that did not fit in the horizon plus a breakdown of remaining events/ongoing/in-process-due load — no per-task title spam. `computeDayLoads` ignores `eventKind='log'`; `useLoadEvents` queries only `appointment`/`key_date` rows (recurring expanded).
+- **UI/docs:** LoadView header/footer, `/guide#task-load`, `docs/USER_GUIDES.md`, `docs/ARCHITECTURE.md`, and README now define ongoing (`IN-PROCESS` span), explain pending start→due windows and excluded timeline logs, and document split's horizon/unmovable breakdown. No schema migration or new telemetry events.
+- **Verification:** on the current production dataset the 2027-01-04 score drops from the reported 66 to 13 (6 ongoing in-process + 6 due + 1 start); split now moves 5 anchored tasks and reports the 6 ongoing + 2 in-process-due tasks remaining. Jan 5 (50 load) split moves 13 tasks across later days and reports 31 tasks unfitted in the 14-day horizon plus 2 ongoing/4 in-process-due remaining. All jiti tests pass under `TZ=Europe/Copenhagen` and `TZ=America/New_York`; `npm run lint`, `npm run typecheck`, and `npm run build` clean. Manual browser review remains for Ahmet.
+
 2027-01-01 23:00 +03
 
 Ahmet: "Managing tasks shoul dbe easier. Bulk schedule workrs UNTIL we hit a clugtter. More realistically we need to 'manage' clutters. Can we intorduce a view that shows how intense certain days are (ongoing/starting/events) and how to 'push/split' big clusters. Should also synergize with the dependencies syste,"

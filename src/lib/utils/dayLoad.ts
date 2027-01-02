@@ -134,6 +134,15 @@ export function isOpenLoadTask(task: Pick<LoadTask, 'status' | 'archived_at'>): 
   return task.status !== 'COMPLETED' && task.status !== 'CANCELLED';
 }
 
+/**
+ * A task only occupies days between its start and due when it is explicitly
+ * in progress (`IN-PROCESS`). Pending tasks with a wide start→due window are
+ * shown on their start and due days, not on every day in between.
+ */
+export function isOngoingLoadTask(task: Pick<LoadTask, 'status'>): boolean {
+  return task.status === 'IN-PROCESS';
+}
+
 function toDependencyTask(task: LoadTask): DependencyTask {
   return {
     id: task.id,
@@ -184,7 +193,9 @@ export function computeDayLoads(input: {
       let role: LoadTaskRole | null = null;
       if (starts) role = 'starting';
       else if (dueToday) role = 'due';
-      else if (startDay && dueDay && startDay < day && day < dueDay) role = 'ongoing';
+      else if (isOngoingLoadTask(task) && startDay && startDay < day && (!dueDay || day < dueDay)) {
+        role = 'ongoing';
+      }
       if (!role) continue;
       tasksByDay.get(day)!.push({ task, role, starts, dueToday, blocked, blockingPrerequisiteIds });
     }
@@ -204,6 +215,9 @@ export function computeDayLoads(input: {
   }
 
   for (const event of events) {
+    // Timeline logs are activity/evidence, not a scheduled obligation; only
+    // appointments and key dates add to day load.
+    if (event.eventKind === 'log') continue;
     const startDay = localDayOf(event.start);
     if (!startDay) continue;
     if (event.allDay) {
@@ -564,11 +578,8 @@ export function planPushDays(
     const startDay = localDayOf(w.startIso);
     const dueDay = localDayOf(w.dueIso);
     const startsIn = Boolean(startDay && fromSet.has(startDay));
-    // Tasks that started before the selected day(s) span them as ongoing work;
-    // push/split only moves tasks anchored here (start here, or due here with
-    // no earlier start) so a start is never dragged backwards into the past.
-    const dueAnchoredIn = Boolean(!startDay && dueDay && fromSet.has(dueDay));
-    if (!startsIn && !dueAnchoredIn) continue;
+    const dueIn = Boolean(dueDay && fromSet.has(dueDay));
+    if (!startsIn && !dueIn) continue;
     directIds.push(taskId);
   }
   for (const taskId of directIds) {
@@ -578,7 +589,7 @@ export function planPushDays(
     shiftWithCascade(state, taskId, shiftDays, { reason: 'push' }, ctx.dependencies);
   }
   if (directIds.length === 0) {
-    state.warnings.push('No movable open tasks start or are due on the selected day(s) (events and ongoing spanning tasks stay put).');
+    state.warnings.push('No movable open tasks start or are due on the selected day(s) (events and ongoing tasks stay put).');
   }
   addPostMoveWarnings(state, ctx);
   const thresholds = ctx.thresholds ?? DEFAULT_LOAD_THRESHOLDS;
@@ -696,10 +707,13 @@ export function planSplitDay(
     .filter(([, w]) => {
       const startDay = localDayOf(w.startIso);
       const dueDay = localDayOf(w.dueIso);
-      // Only tasks anchored on this day whose whole-task shift removes them from the day:
-      // starts today, or due today with no earlier start.
       if (startDay === day) return true;
-      if (!startDay && dueDay === day) return true;
+      if (dueDay === day) {
+        // An IN-PROCESS task that started earlier stays ongoing on this day
+        // even after its due date moves later, so shifting it cannot reduce
+        // this day's load.
+        return !(isOngoingLoadTask(w.input) && startDay !== null && startDay < day);
+      }
       return false;
     })
     .map(([id]) => id);
@@ -708,7 +722,7 @@ export function planSplitDay(
       action: 'split',
       fromDays: [day],
       moves: [],
-      warnings: [`No movable tasks start on ${day} (events or ongoing tasks keep the load).`],
+      warnings: [`No movable tasks start or are due on ${day} (events or ongoing tasks keep the load).`],
     };
   }
 
@@ -720,6 +734,7 @@ export function planSplitDay(
   const moveOrder = [...candidateIds].reverse();
 
   const afterDays = ctx.days.filter((d) => d > day);
+  let unfitted = 0;
   for (const candidateId of moveOrder) {
     const currentSource = loads.find((load) => load.day === day);
     if (!currentSource || currentSource.score <= capacity) break;
@@ -729,7 +744,7 @@ export function planSplitDay(
     if (!workingCandidate) continue;
     const candidateStart = localDayOf(workingCandidate.startIso);
     const candidateDue = localDayOf(workingCandidate.dueIso);
-    const onSource = candidateStart === day || (!candidateStart && candidateDue === day);
+    const onSource = candidateStart === day || candidateDue === day;
     if (!onSource) continue;
 
     let accepted: { nextState: PlanningState; nextLoads: DayLoad[] } | null = null;
@@ -750,7 +765,7 @@ export function planSplitDay(
       break;
     }
     if (!accepted) {
-      state.warnings.push(`Could not split “${workingCandidate.input.title}” — no later day has room within capacity ${capacity}.`);
+      unfitted++;
       continue;
     }
     state.working = accepted.nextState.working;
@@ -759,11 +774,22 @@ export function planSplitDay(
     loads = accepted.nextLoads;
   }
 
+  if (unfitted > 0) {
+    state.warnings.push(
+      `${unfitted} movable task(s) could not fit within the ${ctx.days.length}-day horizon (capacity ${capacity} per day) — try a longer horizon or later calm days.`,
+    );
+  }
   const finalSource = loads.find((load) => load.day === day);
   if (finalSource && finalSource.score > capacity) {
-    state.warnings.push(
-      `${day} still has load ${finalSource.score} (capacity ${capacity}); events/ongoing tasks or the horizon limit remain.`,
-    );
+    const inProcessDue = finalSource.tasks.filter(
+      (entry) => entry.dueToday && isOngoingLoadTask(entry.task),
+    ).length;
+    const parts: string[] = [];
+    if (finalSource.counts.events > 0) parts.push(`${finalSource.counts.events} event(s)`);
+    if (finalSource.counts.ongoing > 0) parts.push(`${finalSource.counts.ongoing} ongoing task(s)`);
+    if (inProcessDue > 0) parts.push(`${inProcessDue} in-process task(s) due that day`);
+    if (parts.length === 0) parts.push('the remaining tasks are not movable');
+    state.warnings.push(`${day} still has load ${finalSource.score} (capacity ${capacity}): ${parts.join(', ')}.`);
   }
   addPostMoveWarnings(state, ctx);
   return {

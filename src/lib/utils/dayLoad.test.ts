@@ -60,7 +60,13 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
 {
   const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];
   const tasks: LoadTask[] = [
-    task({ id: 'a', title: 'Start then due', dtstart_at: iso(2027, 1, 1, 9), due_at: iso(2027, 1, 3, 17) }),
+    task({
+      id: 'a',
+      title: 'Start then due',
+      dtstart_at: iso(2027, 1, 1, 9),
+      due_at: iso(2027, 1, 3, 17),
+      status: 'IN-PROCESS',
+    }),
     task({ id: 'b', title: 'Start only', dtstart_at: iso(2027, 1, 1, 10) }),
     task({ id: 'c', title: 'Due only', due_at: iso(2027, 1, 2, 23, 59) }),
     task({ id: 'd', title: 'Done', due_at: iso(2027, 1, 1, 12), status: 'COMPLETED' }),
@@ -69,6 +75,7 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   ];
   const events: LoadEvent[] = [
     event({ id: 'ev1', title: 'Appointment', start: iso(2027, 1, 1, 14) }),
+    event({ id: 'evlog', title: 'Timeline log', start: iso(2027, 1, 1, 15), eventKind: 'log' }),
     event({
       id: 'ev2',
       title: 'Offsite',
@@ -83,7 +90,7 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.equal(jan1.counts.starting, 2);
   assert.equal(jan1.counts.ongoing, 0);
   assert.equal(jan1.counts.due, 0);
-  assert.equal(jan1.counts.events, 1);
+  assert.equal(jan1.counts.events, 1); // timeline log excluded
   assert.equal(jan1.score, 3); // 2 tasks + event
   assert.equal(jan1.level, 'busy');
 
@@ -111,6 +118,26 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.equal(strict[2].level, 'busy');
   assert.equal(DEFAULT_LOAD_THRESHOLDS.busy, 3);
   assert.equal(DEFAULT_LOAD_THRESHOLDS.cluttered, 5);
+}
+
+// ---- Pending multi-day windows only occupy start/due days; only IN-PROCESS spans count as ongoing ----
+{
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
+  const tasks = [
+    task({ id: 'pending', title: 'Pending span', dtstart_at: iso(2027, 1, 1, 9), due_at: iso(2027, 1, 3, 17) }),
+    task({
+      id: 'active',
+      title: 'Active span',
+      dtstart_at: iso(2027, 1, 1, 9),
+      due_at: iso(2027, 1, 3, 17),
+      status: 'IN-PROCESS',
+    }),
+  ];
+  const loads = computeDayLoads({ days, tasks });
+  assert.equal(loads[1].counts.ongoing, 1);
+  assert.deepEqual(loads[1].tasks.map((entry) => entry.task.id), ['active']);
+  assert.equal(loads[0].counts.starting, 2);
+  assert.equal(loads[2].counts.due, 2);
 }
 
 // ---- Blocked/ready dependency synergy in loads ----
@@ -240,11 +267,17 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.equal(dMove.toDay, '2027-01-02');
 }
 
-// ---- Push leaves ongoing spanning tasks and events in place, warning if the day stays loaded ----
+// ---- Push leaves ongoing spans and events in place, warning if the day stays loaded ----
 {
   const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
   const tasks = [
-    task({ id: 'span', title: 'Ongoing', dtstart_at: iso(2026, 12, 31, 9), due_at: iso(2027, 1, 2, 17) }),
+    task({
+      id: 'span',
+      title: 'Ongoing',
+      dtstart_at: iso(2026, 12, 31, 9),
+      due_at: iso(2027, 1, 3, 17),
+      status: 'IN-PROCESS',
+    }),
     task({ id: 'anchored', title: 'Anchored', due_at: iso(2027, 1, 2, 12) }),
   ];
   const events = [
@@ -253,7 +286,7 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   ];
   const plan = planPushDays({ tasks, events, dependencies: [], days }, ['2027-01-02'], 1);
   assert.deepEqual(plan.moves.map((m) => m.taskId), ['anchored']);
-  // Moving `anchored` still leaves span + 2 events on Jan 2 (score 3 = busy).
+  // Moving `anchored` still leaves ongoing span + 2 events on Jan 2 (score 3 = busy).
   assert.ok(plan.warnings.some((w) => w.includes('still has load')));
 }
 
@@ -321,6 +354,26 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.equal(loads[0].level, 'busy');
 }
 
+// ---- Split can spread due tasks that have an earlier start date (pending multi-day windows) ----
+{
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];
+  const tasks: LoadTask[] = Array.from({ length: 5 }, (_, i) =>
+    task({
+      id: `span${i}`,
+      title: `Pending span ${i}`,
+      dtstart_at: iso(2026, 12, 19, 0),
+      due_at: iso(2027, 1, 1, 23, 59),
+    }),
+  );
+  const plan = planSplitDay({ tasks, dependencies: [], days }, '2027-01-01');
+  assert.equal(plan.moves.length, 2);
+  assert.ok(plan.moves.every((m) => m.reason === 'split'));
+  const afterTasks = applyMovesToTasks(tasks, plan.moves);
+  const loads = computeDayLoads({ days, tasks: afterTasks });
+  assert.equal(loads[0].score, 3);
+  assert.equal(loads[1].score, 2);
+}
+
 // ---- Split respects dependencies: prerequisite kept or dependent cascaded ----
 {
   const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];
@@ -347,7 +400,13 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
 {
   const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
   const tasks: LoadTask[] = [
-    task({ id: 'span', title: 'Ongoing', dtstart_at: iso(2026, 12, 31, 9), due_at: iso(2027, 1, 3, 17) }),
+    task({
+      id: 'span',
+      title: 'Ongoing',
+      dtstart_at: iso(2026, 12, 31, 9),
+      due_at: iso(2027, 1, 3, 17),
+      status: 'IN-PROCESS',
+    }),
     task({ id: 'one', title: 'One', due_at: iso(2027, 1, 1, 12) }),
   ];
   const events: LoadEvent[] = [

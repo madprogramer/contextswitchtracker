@@ -214,7 +214,9 @@ export function LoadView() {
         <div>
           <h1 className="text-2xl font-semibold">Day load &amp; clutter</h1>
           <p className="text-sm text-gray-500">
-            Upcoming days by load: tasks starting, ongoing tasks spanning the day, tasks due, and calendar events.
+            Upcoming days by load: tasks starting, in-process tasks spanning the day (ongoing), tasks due, and calendar
+            appointments / key dates (timeline logs do not count). Pending tasks with a wide start→due window count on
+            their start and due days, not every day in between.{' '}
             Calm 0–{DEFAULT_LOAD_THRESHOLDS.busy - 1} · Busy {DEFAULT_LOAD_THRESHOLDS.busy}–{DEFAULT_LOAD_THRESHOLDS.cluttered - 1} · Cluttered {DEFAULT_LOAD_THRESHOLDS.cluttered}+.
             Clusters are contiguous busy/cluttered days. Push or split tasks explicitly — a preview shows every move,
             and hard dependencies cascade so a prerequisite never lands after its dependent.
@@ -516,10 +518,11 @@ export function LoadView() {
       </section>
 
       <p className="text-xs text-gray-500">
-        Load counts each active task once per day it occupies: tasks that start that day, span it (ongoing), or are due
-        that day (a task starting and due the same day counts as starting). Calendar entries count as events; converted
-        task ↔ event pairs are coalesced so they count once. Push and split move tasks only — events and ongoing spanning
-        tasks stay put unless their own start/due is moved. Hard dependencies are never violated: when a prerequisite
+        Load counts each active task once per day it occupies: tasks that start that day, are due that day, or are
+        IN-PROCESS and span it (ongoing; a task starting and due the same day counts as starting). Pending tasks with a
+        start→due window only count on their start and due days. Calendar appointments and key dates count as events;
+        timeline logs do not, and converted task ↔ event pairs are coalesced so they count once. Push and split move
+        anchored tasks (start or due that day) only — events and ongoing in-process spans stay put. Hard dependencies are never violated: when a prerequisite
         moves later, its open hard dependents cascade to start/finish after it (shown in the preview); soft dependencies
         only warn. Dates are not changed until you click <strong>Apply</strong>.{' '}
         <Link href="/guide#task-load" className="underline">Guide</Link> ·{' '}

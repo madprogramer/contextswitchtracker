@@ -136,9 +136,12 @@ export default function GuidePage() {
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>
               Pick a 14, 21 or 30 day horizon. Each day counts open, non-archived tasks that <strong>start</strong> that
-              day, are <strong>due</strong> that day, or are <strong>ongoing</strong> (started earlier and due later),
-              plus calendar <strong>events</strong>. A task that starts and is due the same day counts once as starting.
-              Linked task ↔ event pairs are coalesced so a converted item does not count twice.
+              day, are <strong>due</strong> that day, or are <strong>ongoing</strong> (status <code>IN-PROCESS</code>{' '}
+              with the day between start and due), plus calendar <strong>appointments</strong> and{' '}
+              <strong>key dates</strong>. Pending tasks with a wide start→due window count only on their start and due
+              days — not every day in between — and timeline logs are not counted. A task that starts and is due the same
+              day counts once as starting. Linked task ↔ event pairs are coalesced so a converted item does not count
+              twice.
             </li>
             <li>
               Score = active tasks occupying that day + events. Default levels: <strong>calm 0–2</strong>,{' '}
@@ -163,9 +166,11 @@ export default function GuidePage() {
               On a cluster use <strong>Push cluster +1d</strong> or <strong>Split peak day</strong>.
             </li>
             <li>
-              Only whole open tasks whose start or due anchors them to the selected day move. Calendar events and
-              spanning ongoing tasks are not moved by push/split; split warns if events or unmovable items keep the day
-              overloaded, and if there is no room within the horizon.
+              Only whole open tasks whose start or due anchors them to the selected day move (including a pending task
+              due that day whose start was earlier — moving it shifts both dates later). Calendar events and ongoing
+              in-process spans are not moved by push/split. Split warnings break down what remains (events, ongoing
+              tasks, in-process tasks due that day) and when movable tasks did not fit within the horizon — pick a
+              longer horizon to spread further.
             </li>
             <li>
               A preview lists every move with old → new day and reason (push, split, or dependency cascade), shows each

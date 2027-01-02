@@ -29,6 +29,7 @@ export function useLoadEvents(fromIso: string, toIso: string) {
         supabase
           .from('events')
           .select(EVENT_COLUMNS)
+          .in('kind', ['appointment', 'key_date'])
           .lte('occurred_at', toIso)
           .or(`ends_at.gte.${fromIso},occurred_at.gte.${fromIso}`)
           .order('occurred_at', { ascending: true })
@@ -36,6 +37,7 @@ export function useLoadEvents(fromIso: string, toIso: string) {
         supabase
           .from('events')
           .select(EVENT_COLUMNS)
+          .in('kind', ['appointment', 'key_date'])
           .not('recurrence', 'is', null)
           .lte('occurred_at', toIso)
           .order('occurred_at', { ascending: true })
@@ -52,7 +54,7 @@ export function useLoadEvents(fromIso: string, toIso: string) {
       const expanded = expandRecurringEvents(base, fromIso, toIso, tz)
         .filter((item): item is ScheduleEvent => item.kind === 'event');
       const derived = deriveEventEnds(expanded, tz)
-        .filter((item): item is ScheduleEvent => item.kind === 'event');
+        .filter((item): item is ScheduleEvent => item.kind === 'event' && item.eventKind !== 'log');
       setEvents(
         derived.map((event) => ({
           id: event.id,
