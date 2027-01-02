@@ -6,11 +6,14 @@ import { Button } from '@/components/ui/Button';
 import { usePageView } from '@/features/telemetry/usePageView';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import type { Task } from '@/features/tasks/types';
+import { updateCalendarEvent } from '@/features/calendar/api';
+import { createClient } from '@/lib/supabase/client';
 import { today } from '@/lib/utils/date';
 import { track } from '@/lib/telemetry/client';
 import {
   DEFAULT_LOAD_THRESHOLDS,
   addDaysToDay,
+  applyEventMovesToEvents,
   applyMovesToTasks,
   computeDayLoads,
   dayDiff,
@@ -19,6 +22,7 @@ import {
   planPushDays,
   planPushToNextCalmDay,
   planSplitDay,
+  planWithOverrides,
   taskDueDay,
   taskStartDay,
   type DayLoad,
@@ -28,8 +32,8 @@ import {
 } from '@/lib/utils/dayLoad';
 import { useLoadEvents } from '../hooks/useLoadEvents';
 
-const HORIZONS = [14, 21, 30] as const;
-type Horizon = (typeof HORIZONS)[number];
+const HORIZONS = [14, 30, 60, 90, 180, 365] as const;
+const MAX_HORIZON = 730;
 
 const LEVEL_CLASS: Record<LoadLevel, string> = {
   calm: 'border-gray-200 bg-white',
@@ -66,13 +70,21 @@ function dayTitle(day: string) {
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-type ActivePlan = { plan: LoadPlan; label: string };
+type ActivePlan = {
+  base: LoadPlan;
+  plan: LoadPlan;
+  label: string;
+  taskTargets: Record<string, string | null>;
+  eventTargets: Record<string, string | null>;
+};
 
 export function LoadView() {
   usePageView('page.load');
+  const supabase = createClient();
   const { tasks, dependencies, updateTask, loading: tasksLoading } = useTasks();
   const todayStr = today();
-  const [horizon, setHorizon] = useState<Horizon>(14);
+  const [horizon, setHorizon] = useState<number>(30);
+  const [customHorizon, setCustomHorizon] = useState('');
   const days = useMemo(
     () => Array.from({ length: horizon }, (_, i) => addDaysToDay(todayStr, i)),
     [todayStr, horizon],
@@ -82,13 +94,19 @@ export function LoadView() {
     () => new Date(`${days[days.length - 1]}T23:59:59.999`).toISOString(),
     [days],
   );
-  const { events, loading: eventsLoading, error: eventsError } = useLoadEvents(fromIso, toIso);
+  const {
+    events,
+    loading: eventsLoading,
+    error: eventsError,
+    reload: reloadEvents,
+  } = useLoadEvents(fromIso, toIso);
 
   const [plan, setPlan] = useState<ActivePlan | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const previewRef = useRef<HTMLElement | null>(null);
+  const lastDay = days[days.length - 1];
 
   // Coalesce linked task ↔ event pairs so a converted pair counts once.
   const loadEvents = useMemo(() => {
@@ -118,15 +136,17 @@ export function LoadView() {
     [tasks, dependencies, days, loadEvents],
   );
 
+  const planBase = plan?.base ?? null;
   useEffect(() => {
-    if (!plan) return;
+    if (!planBase) return;
     previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [plan]);
+  }, [planBase]);
 
   const preview = useMemo(() => {
-    if (!plan || plan.plan.moves.length === 0) return null;
+    if (!plan || (plan.plan.moves.length === 0 && plan.plan.eventMoves.length === 0)) return null;
     const afterTasks = applyMovesToTasks(tasks, plan.plan.moves);
-    const afterLoads = computeDayLoads({ days, tasks: afterTasks, events: loadEvents, dependencies });
+    const afterEvents = applyEventMovesToEvents(loadEvents, plan.plan.eventMoves);
+    const afterLoads = computeDayLoads({ days, tasks: afterTasks, events: afterEvents, dependencies });
     const beforeByDay = new Map(loads.map((load) => [load.day, load]));
     const changed = afterLoads.filter((load) => {
       const before = beforeByDay.get(load.day);
@@ -138,7 +158,47 @@ export function LoadView() {
   function showPlan(nextPlan: LoadPlan, label: string) {
     setNotice(null);
     setApplyError(null);
-    setPlan({ plan: nextPlan, label });
+    setPlan({
+      base: nextPlan,
+      plan: nextPlan,
+      label,
+      taskTargets: {},
+      eventTargets: {},
+    });
+  }
+
+  function changeHorizon(next: number) {
+    const clamped = Math.min(MAX_HORIZON, Math.max(1, Math.round(next)));
+    setHorizon(clamped);
+    setPlan(null);
+  }
+
+  function updateTaskTarget(taskId: string, targetDay: string | null) {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const taskTargets = { ...prev.taskTargets, [taskId]: targetDay };
+      const nextPlan = planWithOverrides(planCtx, prev.base, {
+        taskTargets,
+        eventTargets: prev.eventTargets,
+      });
+      return { ...prev, plan: nextPlan, taskTargets };
+    });
+  }
+
+  function updateEventTarget(eventId: string, targetDay: string | null) {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const eventTargets = { ...prev.eventTargets, [eventId]: targetDay };
+      const nextPlan = planWithOverrides(planCtx, prev.base, {
+        taskTargets: prev.taskTargets,
+        eventTargets,
+      });
+      return { ...prev, plan: nextPlan, eventTargets };
+    });
+  }
+
+  function resetOverrides() {
+    setPlan((prev) => (prev ? { ...prev, plan: prev.base, taskTargets: {}, eventTargets: {} } : prev));
   }
 
   function openPushDay(load: DayLoad) {
@@ -174,12 +234,15 @@ export function LoadView() {
   }
 
   async function applyPlan() {
-    if (!plan || busy || plan.plan.moves.length === 0) return;
+    if (!plan || busy) return;
+    const totalMoves = plan.plan.moves.length + plan.plan.eventMoves.length;
+    if (totalMoves === 0) return;
     const current = plan;
     setBusy(true);
     setApplyError(null);
     setNotice(null);
-    let updated = 0;
+    let updatedTasks = 0;
+    let updatedEvents = 0;
     const failed: string[] = [];
     for (const move of current.plan.moves) {
       const patch: Partial<Task> = {};
@@ -187,18 +250,30 @@ export function LoadView() {
       if (move.fromDue !== move.toDue) patch.due_at = move.toDue;
       if (Object.keys(patch).length === 0) continue;
       const row = await updateTask(move.taskId, patch);
-      if (row) updated++;
+      if (row) updatedTasks++;
+      else failed.push(move.title);
+    }
+    for (const move of current.plan.eventMoves) {
+      if (move.fromStart === move.toStart && move.fromEnd === move.toEnd) continue;
+      const { error } = await updateCalendarEvent(supabase, move.eventId, {
+        occurred_at: move.toStart,
+        ends_at: move.toEnd,
+      });
+      if (!error) updatedEvents++;
       else failed.push(move.title);
     }
     setBusy(false);
     setPlan(null);
+    const updated = updatedTasks + updatedEvents;
     if (updated > 0) track(current.plan.action === 'split' ? 'task.load.split' : 'task.load.push');
+    if (updatedEvents > 0) reloadEvents();
     if (failed.length > 0) {
-      setApplyError(`Could not move ${failed.length} task(s): ${failed.join(', ')}. Re-open the action to retry.`);
+      setApplyError(`Could not move ${failed.length} item(s): ${failed.join(', ')}. Re-open the action to retry.`);
     }
     if (updated > 0) {
+      const breakdown = `${updatedTasks} task(s)${updatedEvents > 0 ? ` and ${updatedEvents} event(s)` : ''}`;
       setNotice(
-        `Applied the ${current.plan.action} plan: moved ${updated} task(s)${failed.length > 0 ? ` (${failed.length} failed)` : ''}.`,
+        `Applied the ${current.plan.action} plan: moved ${breakdown}${failed.length > 0 ? ` (${failed.length} failed)` : ''}.`,
       );
     }
   }
@@ -218,8 +293,9 @@ export function LoadView() {
             appointments / key dates (timeline logs do not count). Pending tasks with a wide start→due window count on
             their start and due days, not every day in between.{' '}
             Calm 0–{DEFAULT_LOAD_THRESHOLDS.busy - 1} · Busy {DEFAULT_LOAD_THRESHOLDS.busy}–{DEFAULT_LOAD_THRESHOLDS.cluttered - 1} · Cluttered {DEFAULT_LOAD_THRESHOLDS.cluttered}+.
-            Clusters are contiguous busy/cluttered days. Push or split tasks explicitly — a preview shows every move,
-            and hard dependencies cascade so a prerequisite never lands after its dependent.
+            Clusters are contiguous busy/cluttered days. Push or split tasks and calendar events explicitly — a preview
+            shows every move and lets you override each target day (earlier or later), and hard dependencies cascade so
+            a prerequisite never lands after its dependent.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs">
@@ -228,12 +304,44 @@ export function LoadView() {
             <button
               key={h}
               type="button"
-              onClick={() => { setHorizon(h); setPlan(null); }}
+              onClick={() => changeHorizon(h)}
               className={`rounded border px-2 py-1 ${horizon === h ? 'bg-black text-white' : 'bg-white'}`}
             >
               {h}d
             </button>
           ))}
+          <input
+            type="number"
+            min={1}
+            max={MAX_HORIZON}
+            value={customHorizon}
+            onChange={(event) => setCustomHorizon(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                const next = Number(customHorizon);
+                if (Number.isFinite(next) && next >= 1) {
+                  changeHorizon(next);
+                  setCustomHorizon('');
+                }
+              }
+            }}
+            placeholder="days"
+            aria-label="Custom horizon in days"
+            className="w-16 rounded border px-2 py-1"
+          />
+          <button
+            type="button"
+            className="rounded border bg-white px-2 py-1"
+            onClick={() => {
+              const next = Number(customHorizon);
+              if (Number.isFinite(next) && next >= 1) {
+                changeHorizon(next);
+                setCustomHorizon('');
+              }
+            }}
+          >
+            Set
+          </button>
         </div>
       </div>
 
@@ -265,7 +373,10 @@ export function LoadView() {
         </span>
       </section>
 
-      {plan && (
+      {plan && (() => {
+        const totalMoves = plan.plan.moves.length + plan.plan.eventMoves.length;
+        const overrideCount = Object.keys(plan.taskTargets).length + Object.keys(plan.eventTargets).length;
+        return (
         <section
           ref={previewRef}
           id="load-preview"
@@ -275,26 +386,31 @@ export function LoadView() {
             <div>
               <h2 className="font-medium">Preview: {plan.label}</h2>
               <p className="text-xs text-gray-500">
-                Nothing has moved yet. Review the dates, warnings and resulting day intensity, then apply.
+                Nothing has moved yet. Change any target day (earlier or later), keep an item on its original day, or
+                reset edits to the suggestion — then apply.
               </p>
             </div>
-            <Button type="button" variant="ghost" onClick={() => setPlan(null)} disabled={busy}>
-              Discard
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              {overrideCount > 0 && (
+                <Button type="button" variant="ghost" onClick={resetOverrides} disabled={busy}>
+                  Reset edits
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={() => setPlan(null)} disabled={busy}>
+                Discard
+              </Button>
+            </div>
           </div>
 
-          {plan.plan.moves.length > 0 ? (
+          {totalMoves > 0 ? (
             <>
               <ul className="space-y-1 text-sm">
                 {plan.plan.moves.map((move) => (
-                  <li key={move.taskId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-gray-200 px-2 py-1">
+                  <li key={`task-${move.taskId}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-gray-200 px-2 py-1">
+                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-700">task</span>
                     <Link href={`/tasks#task-${move.taskId}`} className="font-medium underline decoration-dotted">
                       {move.title}
                     </Link>
-                    <span className="text-xs text-gray-600">
-                      {move.fromDay} → {move.toDay}
-                      {move.shiftDays !== 0 ? ` (${move.shiftDays > 0 ? '+' : ''}${move.shiftDays}d)` : ''}
-                    </span>
                     {move.reason === 'dependency' ? (
                       <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[11px] text-violet-800" title="Moved automatically so this dependent starts and finishes after its prerequisite">
                         dependency · after “{move.causedByTitle}”
@@ -304,6 +420,68 @@ export function LoadView() {
                         {move.reason}
                       </span>
                     )}
+                    <label className="flex items-center gap-1 text-xs text-gray-600">
+                      from {move.fromDay} to
+                      <input
+                        type="date"
+                        value={move.toDay}
+                        min={todayStr}
+                        max={lastDay}
+                        onChange={(event) => { if (event.target.value) updateTaskTarget(move.taskId, event.target.value); }}
+                        aria-label={`Target day for task ${move.title}`}
+                        className="rounded border px-1 py-0.5 text-xs"
+                      />
+                    </label>
+                    {move.shiftDays !== 0 && (
+                      <span className="text-xs text-gray-500">
+                        {move.shiftDays > 0 ? '+' : ''}{move.shiftDays}d
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="ml-auto text-xs underline"
+                      onClick={() => updateTaskTarget(move.taskId, null)}
+                    >
+                      Keep original
+                    </button>
+                  </li>
+                ))}
+                {plan.plan.eventMoves.map((move) => (
+                  <li key={`event-${move.eventId}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-sky-200 bg-sky-50/40 px-2 py-1">
+                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-800">event</span>
+                    <span className="font-medium">{move.title}</span>
+                    {move.recurring && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900" title="Moving one occurrence reschedules the whole repeating series">
+                        repeats
+                      </span>
+                    )}
+                    <span className={`rounded px-1.5 py-0.5 text-[11px] ${move.reason === 'split' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
+                      {move.reason}
+                    </span>
+                    <label className="flex items-center gap-1 text-xs text-gray-600">
+                      from {move.fromDay} to
+                      <input
+                        type="date"
+                        value={move.toDay}
+                        min={todayStr}
+                        max={lastDay}
+                        onChange={(event) => { if (event.target.value) updateEventTarget(move.eventId, event.target.value); }}
+                        aria-label={`Target day for event ${move.title}`}
+                        className="rounded border px-1 py-0.5 text-xs"
+                      />
+                    </label>
+                    {move.shiftDays !== 0 && (
+                      <span className="text-xs text-gray-500">
+                        {move.shiftDays > 0 ? '+' : ''}{move.shiftDays}d
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="ml-auto text-xs underline"
+                      onClick={() => updateEventTarget(move.eventId, null)}
+                    >
+                      Keep original
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -332,7 +510,7 @@ export function LoadView() {
 
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={() => void applyPlan()} disabled={busy}>
-                  {busy ? 'Applying…' : `Apply ${plan.plan.moves.length} move(s)`}
+                  {busy ? 'Applying…' : `Apply ${totalMoves} move(s)`}
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setPlan(null)} disabled={busy}>
                   Cancel
@@ -346,11 +524,19 @@ export function LoadView() {
                   {plan.plan.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
                 </ul>
               )}
-              <Button type="button" variant="ghost" onClick={() => setPlan(null)}>Close</Button>
+              <div className="flex flex-wrap gap-2">
+                {overrideCount > 0 && (
+                  <Button type="button" variant="ghost" onClick={resetOverrides} disabled={busy}>
+                    Reset edits
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" onClick={() => setPlan(null)}>Close</Button>
+              </div>
             </>
           )}
         </section>
-      )}
+        );
+      })()}
 
       {clusters.length > 0 && (
         <section className="space-y-2">
@@ -483,7 +669,7 @@ export function LoadView() {
 
               {load.score === 0 && <p className="text-xs text-gray-400">— nothing scheduled</p>}
 
-              {anchoredTasks.length > 0 && (
+              {(anchoredTasks.length > 0 || load.events.length > 0) && (
                 <div className="flex flex-wrap gap-1 pt-1 text-xs">
                   <button
                     type="button"
@@ -497,7 +683,7 @@ export function LoadView() {
                     className="rounded border bg-white px-2 py-1 hover:bg-gray-50"
                     onClick={() => openPushNextCalm(load)}
                     disabled={!nextCalm}
-                    title={nextCalm ? `Shift tasks to ${nextCalm}` : 'No calmer day later in the horizon'}
+                    title={nextCalm ? `Shift tasks and events to ${nextCalm}` : 'No calmer day later in the horizon'}
                   >
                     Next calm day
                   </button>
@@ -506,7 +692,7 @@ export function LoadView() {
                     className="rounded border bg-white px-2 py-1 hover:bg-gray-50"
                     onClick={() => openSplitDay(load)}
                     disabled={load.score <= DEFAULT_LOAD_THRESHOLDS.busy}
-                    title="Spread movable tasks across later days up to the busy threshold"
+                    title="Spread movable tasks and events across later days up to the busy threshold"
                   >
                     Split
                   </button>
@@ -522,9 +708,11 @@ export function LoadView() {
         IN-PROCESS and span it (ongoing; a task starting and due the same day counts as starting). Pending tasks with a
         start→due window only count on their start and due days. Calendar appointments and key dates count as events;
         timeline logs do not, and converted task ↔ event pairs are coalesced so they count once. Push and split move
-        anchored tasks (start or due that day) only — events and ongoing in-process spans stay put. Hard dependencies are never violated: when a prerequisite
-        moves later, its open hard dependents cascade to start/finish after it (shown in the preview); soft dependencies
-        only warn. Dates are not changed until you click <strong>Apply</strong>.{' '}
+        anchored tasks (start or due that day) and calendar events on that day; ongoing in-process spans stay put.
+        Preview target dates can be edited earlier or later (including keeping an item on its original day). Recurring
+        events reschedule the whole series. Hard dependencies are never violated: when a prerequisite moves later, its
+        open hard dependents cascade to start/finish after it (shown in the preview); soft dependencies only warn. Dates
+        are not changed until you click <strong>Apply</strong>.{' '}
         <Link href="/guide#task-load" className="underline">Guide</Link> ·{' '}
         <Link href="/guide#task-dependencies" className="underline">Dependencies guide</Link>
       </p>

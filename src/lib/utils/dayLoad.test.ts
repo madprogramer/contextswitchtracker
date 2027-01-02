@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   addDaysToDay,
+  applyEventMovesToEvents,
   applyMovesToTasks,
   computeDayLoads,
   dayDiff,
@@ -11,6 +12,7 @@ import {
   planPushDays,
   planPushToNextCalmDay,
   planSplitDay,
+  planWithOverrides,
   shiftIsoDays,
   type LoadEvent,
   type LoadTask,
@@ -267,7 +269,7 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.equal(dMove.toDay, '2027-01-02');
 }
 
-// ---- Push leaves ongoing spans and events in place, warning if the day stays loaded ----
+// ---- Push moves events too; ongoing spans stay put and warn if the day stays loaded ----
 {
   const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
   const tasks = [
@@ -281,13 +283,32 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
     task({ id: 'anchored', title: 'Anchored', due_at: iso(2027, 1, 2, 12) }),
   ];
   const events = [
-    event({ id: 'e1', title: 'Event 1', start: iso(2027, 1, 2, 9) }),
-    event({ id: 'e2', title: 'Event 2', start: iso(2027, 1, 2, 10) }),
+    event({ id: 'e1', title: 'Event 1', start: iso(2027, 1, 2, 9), end: iso(2027, 1, 2, 10) }),
+    event({ id: 'e2', title: 'Event 2', start: iso(2027, 1, 2, 11), end: iso(2027, 1, 2, 12) }),
   ];
   const plan = planPushDays({ tasks, events, dependencies: [], days }, ['2027-01-02'], 1);
   assert.deepEqual(plan.moves.map((m) => m.taskId), ['anchored']);
-  // Moving `anchored` still leaves ongoing span + 2 events on Jan 2 (score 3 = busy).
-  assert.ok(plan.warnings.some((w) => w.includes('still has load')));
+  assert.deepEqual(plan.eventMoves.map((m) => m.eventId), ['e1', 'e2']);
+  assert.ok(plan.eventMoves.every((m) => m.toDay === '2027-01-03'));
+  assert.equal(plan.eventMoves[0].toStart, iso(2027, 1, 3, 9));
+  assert.equal(plan.eventMoves[0].toEnd, iso(2027, 1, 3, 10));
+  assert.equal(plan.warnings.some((w) => w.includes('still has load')), false);
+
+  // With four ongoing spans left behind, the day still warns after tasks/events move.
+  const heavyTasks = [
+    ...Array.from({ length: 4 }, (_, i) =>
+      task({
+        id: `span${i}`,
+        title: `Ongoing ${i}`,
+        dtstart_at: iso(2026, 12, 31, 9),
+        due_at: iso(2027, 1, 3, 17),
+        status: 'IN-PROCESS',
+      }),
+    ),
+    task({ id: 'anchored', title: 'Anchored', due_at: iso(2027, 1, 2, 12) }),
+  ];
+  const heavy = planPushDays({ tasks: heavyTasks, events, dependencies: [], days }, ['2027-01-02'], 1);
+  assert.ok(heavy.warnings.some((w) => w.includes('still has load 4')));
 }
 
 // ---- Push ignores waived edges and handles non-conflicting dependents ----
@@ -396,28 +417,140 @@ const event = (over: Partial<LoadEvent> & Pick<LoadEvent, 'id' | 'title' | 'star
   assert.ok(Date.parse(d1After.due_at!) > Date.parse(pAfter.due_at!));
 }
 
-// ---- Split does not move events or spanning ongoing tasks; warns if still cluttered ----
+// ---- Split moves events too; ongoing spans stay and warn when still over capacity ----
 {
-  const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05'];
   const tasks: LoadTask[] = [
-    task({
-      id: 'span',
-      title: 'Ongoing',
-      dtstart_at: iso(2026, 12, 31, 9),
-      due_at: iso(2027, 1, 3, 17),
-      status: 'IN-PROCESS',
-    }),
+    ...Array.from({ length: 4 }, (_, i) =>
+      task({
+        id: `span${i}`,
+        title: `Ongoing ${i}`,
+        dtstart_at: iso(2026, 12, 31, 9),
+        due_at: iso(2027, 1, 2, 17),
+        status: 'IN-PROCESS',
+      }),
+    ),
     task({ id: 'one', title: 'One', due_at: iso(2027, 1, 1, 12) }),
   ];
   const events: LoadEvent[] = [
-    ...Array.from({ length: 4 }, (_, i) =>
+    ...Array.from({ length: 3 }, (_, i) =>
       event({ id: `e${i}`, title: `Event ${i}`, start: iso(2027, 1, 1, 9 + i) }),
     ),
   ];
   const plan = planSplitDay({ tasks, events, dependencies: [], days }, '2027-01-01');
-  // Only `one` is movable; events + ongoing remain.
   assert.deepEqual(plan.moves.map((m) => m.taskId), ['one']);
-  assert.ok(plan.warnings.some((w) => w.includes('still has load')));
+  assert.equal(plan.eventMoves.length, 3);
+  assert.ok(plan.eventMoves.every((m) => m.toDay > '2027-01-01'));
+  // Four ongoing spans remain on Jan 1 (load 4 > capacity 3).
+  assert.ok(plan.warnings.some((w) => w.includes('still has load 4')));
+}
+
+// ---- Split can clear an events-only cluttered day ----
+{
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
+  const events: LoadEvent[] = Array.from({ length: 5 }, (_, i) =>
+    event({ id: `e${i}`, title: `Event ${i}`, start: iso(2027, 1, 1, 9 + i) }),
+  );
+  const plan = planSplitDay({ tasks: [], events, dependencies: [], days }, '2027-01-01');
+  assert.equal(plan.moves.length, 0);
+  assert.equal(plan.eventMoves.length, 2);
+  assert.ok(plan.eventMoves.every((m) => m.toDay === '2027-01-02'));
+  const afterEvents = applyEventMovesToEvents(events, plan.eventMoves);
+  const loads = computeDayLoads({ days, tasks: [], events: afterEvents });
+  assert.equal(loads[0].score, 3);
+  assert.equal(loads[1].score, 2);
+}
+
+// ---- Recurring event moves shift every expanded occurrence and warn about the series ----
+{
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03'];
+  const events: LoadEvent[] = [
+    event({
+      id: 'ser~1',
+      title: 'Daily standup',
+      start: iso(2027, 1, 1, 9),
+      end: iso(2027, 1, 1, 9, 30),
+      seriesId: 'ser',
+      seriesStart: iso(2027, 1, 1, 9),
+      seriesEnd: iso(2027, 1, 1, 9, 30),
+      recurrence: 'daily',
+    }),
+    event({
+      id: 'ser~2',
+      title: 'Daily standup',
+      start: iso(2027, 1, 2, 9),
+      end: iso(2027, 1, 2, 9, 30),
+      seriesId: 'ser',
+      seriesStart: iso(2027, 1, 1, 9),
+      seriesEnd: iso(2027, 1, 1, 9, 30),
+      recurrence: 'daily',
+    }),
+  ];
+  const plan = planPushDays({ tasks: [], events, dependencies: [], days }, ['2027-01-01'], 1);
+  assert.equal(plan.eventMoves.length, 1);
+  assert.equal(plan.eventMoves[0].eventId, 'ser');
+  assert.equal(plan.eventMoves[0].recurring, true);
+  assert.equal(plan.eventMoves[0].fromStart, iso(2027, 1, 1, 9));
+  assert.equal(plan.eventMoves[0].toStart, iso(2027, 1, 2, 9));
+  assert.ok(plan.warnings.some((w) => w.includes('whole series')));
+  const afterEvents = applyEventMovesToEvents(events, plan.eventMoves);
+  const loads = computeDayLoads({ days, tasks: [], events: afterEvents });
+  assert.equal(loads[0].score, 0);
+  assert.equal(loads[1].score, 1);
+  assert.equal(loads[2].score, 1);
+}
+
+// ---- Preview overrides: move earlier, keep original, and re-cascade hard dependencies ----
+{
+  const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];
+  const tasks: LoadTask[] = [
+    task({ id: 'p', title: 'Prereq', due_at: iso(2027, 1, 1, 12) }),
+    task({ id: 'd', title: 'Dependent', dtstart_at: iso(2027, 1, 1, 13), due_at: iso(2027, 1, 1, 15) }),
+    task({ id: 'late', title: 'Later', due_at: iso(2027, 1, 3, 12) }),
+  ];
+  const dependencies = [edge({ task_id: 'd', depends_on_task_id: 'p', kind: 'hard' })];
+  const events = [event({ id: 'ev', title: 'Appointment', start: iso(2027, 1, 3, 10), end: iso(2027, 1, 3, 11) })];
+  const ctx = { tasks, events, dependencies, days };
+  const base = planPushDays(ctx, ['2027-01-03'], 1);
+  assert.equal(base.eventMoves[0].toDay, '2027-01-04');
+  assert.equal(base.moves.find((m) => m.taskId === 'late')!.toDay, '2027-01-04');
+
+  // Override the event and task to move earlier (Jan 2) instead.
+  const earlier = planWithOverrides(ctx, base, {
+    taskTargets: { late: '2027-01-02' },
+    eventTargets: { ev: '2027-01-02' },
+  });
+  assert.equal(earlier.eventMoves.find((m) => m.eventId === 'ev')!.toDay, '2027-01-02');
+  assert.equal(earlier.eventMoves.find((m) => m.eventId === 'ev')!.shiftDays, -1);
+  assert.equal(earlier.moves.find((m) => m.taskId === 'late')!.toDay, '2027-01-02');
+
+  // Keeping the event on its original day removes that move.
+  const kept = planWithOverrides(ctx, base, { eventTargets: { ev: null } });
+  assert.equal(kept.eventMoves.length, 0);
+
+  // Pushing a dependent earlier than its prerequisite cascades it after the prerequisite.
+  const basePush = planPushDays(ctx, ['2027-01-01'], 1);
+  const depEarlier = planWithOverrides(ctx, basePush, { taskTargets: { d: '2027-01-01' } });
+  const pAfter = applyMovesToTasks(tasks, depEarlier.moves).find((t) => t.id === 'p')!;
+  const dAfter = applyMovesToTasks(tasks, depEarlier.moves).find((t) => t.id === 'd')!;
+  assert.ok(Date.parse(dAfter.dtstart_at!) >= Date.parse(pAfter.due_at!));
+  assert.ok(Date.parse(dAfter.due_at!) > Date.parse(pAfter.due_at!));
+  assert.equal(depEarlier.moves.find((m) => m.taskId === 'd')!.reason, 'dependency');
+}
+
+// ---- Longer horizons let split spread a large backlog without horizon warnings ----
+{
+  const days = Array.from({ length: 90 }, (_, i) => addDaysToDay('2027-01-01', i));
+  const tasks: LoadTask[] = Array.from({ length: 40 }, (_, i) =>
+    task({ id: `t${i}`, title: `Task ${i}`, due_at: iso(2027, 1, 1, 12) }),
+  );
+  const plan = planSplitDay({ tasks, dependencies: [], days }, '2027-01-01');
+  assert.equal(plan.moves.length, 37);
+  assert.equal(plan.warnings.some((w) => w.includes('horizon')), false);
+  const afterTasks = applyMovesToTasks(tasks, plan.moves);
+  const loads = computeDayLoads({ days, tasks: afterTasks });
+  assert.equal(loads[0].score, 3);
+  assert.ok(loads.every((load) => load.score <= 3));
 }
 
 // ---- Split leaves already-calm day untouched ----

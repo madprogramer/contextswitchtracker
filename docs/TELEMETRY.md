@@ -88,7 +88,7 @@ Coarse events only; no payloads. `page.*` are view counters, others are meaningf
 | `task.carryover`, `task.fail`, `task.reset` | Goal-style task lifecycle actions (carry overdue to today, mark failed = VTODO CANCELLED, reset) |
 | `task.link`, `task.unlink`, `task.convert_to_goal`, `task.convert_to_event`, `event.convert_to_task` | Linking/unlinking a task to a goal; task→goal; task→linked calendar entry (archived) and event→linked task (evidence kept) conversions |
 | `task.dependency.add`, `task.dependency.update`, `task.dependency.waive`, `task.dependency.remove` | Precedence dependency edge added, hard/soft or note changed, waived/restored, unlinked (counts only — never task titles, notes or ids) |
-| `task.load.push`, `task.load.split` | Day load planner applied a push or split plan to tasks (counts only — never task titles, dates or ids) |
+| `task.load.push`, `task.load.split` | Day load planner applied a push or split plan to tasks and/or calendar events, including manually overridden target days (counts only — never titles, dates or ids) |
 | `task.outcome.note`, `task.outcome.record_evidence`, `task.outcome.restore`, `task.outcome.hard_delete` | Outcome/learning note saved; outcome explicitly recorded as Timeline evidence; archived task restored; archived task hard-deleted with outcome history |
 | `task.execution.start`, `task.execution.log`, `task.execution.stop`, `task.execution.edit`, `task.execution.delete` | Manual execution ledger actions on tasks (counts only — never labels, notes, task titles or times) |
 | `automation.token.create`, `automation.token.rotate`, `automation.token.delete` | Automation API token lifecycle on Tasks (never token values) |

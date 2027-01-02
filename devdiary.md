@@ -1,3 +1,14 @@
+2027-01-02 10:24 +03
+
+Ahmet: "Uh? Why can't I move events around? Like I can see some can be done earlier than others but I cannot override your sugestion?"
+Ahmet: "Also 30-day horizon is still too short"
+
+[DeepSeek V4.1 Flash 1214 Free]: Made calendar events first-class movable items, added preview overrides, and extended horizons.
+- **Planner (`src/lib/utils/dayLoad.ts` + tests):** added `LoadEventMove` / `plan.eventMoves`; push and split now move appointment/key-date events (including all-day/multi-day spans and event-only days) alongside anchored tasks. Events preserve stored `occurred_at`/`ends_at`; recurring occurrences shift the whole series and add a preview warning. On apply `applyEventMovesToEvents` shifts expanded preview occurrences. Added `planWithOverrides(ctx, base, {taskTargets,eventTargets})`: recomputes the plan for manual target days (earlier or later), skips moves set back to their original day or `null`, re-cascades moved hard dependencies via `enforceMovedTaskPrecedence`, and regenerates still-loaded/overloaded-target/horizon/soft warnings. Split now reports unfitted movable items (tasks + events) and remaining load.
+- **UI (`LoadView.tsx`, `useLoadEvents.ts`):** preview rows for tasks and events have editable date inputs (min today), **Keep original**, and **Reset edits** (target date can be earlier or later than suggested); dependency rows re-cascade if needed. Event rows apply via `updateCalendarEvent` (`occurred_at`/`ends_at`) and reload events via `useLoadEvents.reload()`; task apply still uses `useTasks.updateTask`. Event-only days get Push/Next calm/Split controls. Horizons are now presets **14/30/60/90/180/365** plus custom **1–730** days (default 30). Header/footer explain movable events, recurring series and preview overrides.
+- **Docs/telemetry:** README, `docs/USER_GUIDES.md`, `docs/ARCHITECTURE.md`, `/guide#task-load`, and `task.load.push` labels in the catalogue + `docs/TELEMETRY.md` updated (no new telemetry event names, no schema migration).
+- **Verification:** all jiti test files pass under `TZ=Europe/Copenhagen` and `TZ=America/New_York`; `npm run lint`, `npm run typecheck`, and `npm run build` clean. Manual browser check of event moves/overrides and long horizons pending from Ahmet.
+
 2027-01-02 10:04 +03
 
 Ahmet: "Could not split 2027-01-04 still has load 66 (capacity 3); events/ongoing tasks or the horizon limit remain."

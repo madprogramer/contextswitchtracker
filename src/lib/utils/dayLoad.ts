@@ -53,6 +53,12 @@ export type LoadEvent = {
   sourceTaskId?: string | null;
   /** Master row id for expanded recurring occurrences. */
   seriesId?: string | null;
+  /** Original recurring master start/end (ISO), before expansion. */
+  seriesStart?: string | null;
+  seriesEnd?: string | null;
+  /** Stored ends_at for a non-recurring row (before derived display ends). */
+  storedEnd?: string | null;
+  recurrence?: string | null;
 };
 
 export type LoadTaskRole = 'starting' | 'due' | 'ongoing';
@@ -330,10 +336,31 @@ export type LoadMove = {
   causedByTitle?: string;
 };
 
+export type LoadEventMove = {
+  /** Row id to update: recurring occurrence master id, or the event's own id. */
+  eventId: string;
+  /** Expanded occurrence this move was anchored to. */
+  occurrenceId: string;
+  title: string;
+  /** Stored master start/end before the move. */
+  fromStart: string;
+  fromEnd: string | null;
+  toStart: string;
+  toEnd: string | null;
+  shiftDays: number;
+  fromDay: string;
+  toDay: string;
+  allDay: boolean;
+  /** True when the row is a recurring series (all occurrences shift together). */
+  recurring: boolean;
+  reason: 'push' | 'split' | 'manual';
+};
+
 export type LoadPlan = {
   action: 'push' | 'split';
   fromDays: string[];
   moves: LoadMove[];
+  eventMoves: LoadEventMove[];
   warnings: string[];
 };
 
@@ -356,10 +383,19 @@ type MoveMeta = {
   causedByTaskId?: string;
 };
 
+type EventShiftMeta = {
+  delta: number;
+  reason: LoadEventMove['reason'];
+  anchorOccurrenceId: string;
+  fromDay: string;
+};
+
 type PlanningState = {
   original: Map<string, WorkingTask>;
   working: Map<string, WorkingTask>;
   meta: Map<string, MoveMeta>;
+  eventOriginal: LoadEvent[];
+  eventShifts: Map<string, EventShiftMeta>;
   warnings: string[];
 };
 
@@ -387,6 +423,8 @@ function cloneState(state: PlanningState): PlanningState {
     original: state.original,
     working: cloneWorking(state.working),
     meta: new Map(Array.from(state.meta.entries()).map(([id, meta]) => [id, { ...meta }])),
+    eventOriginal: state.eventOriginal,
+    eventShifts: new Map(Array.from(state.eventShifts.entries()).map(([id, meta]) => [id, { ...meta }])),
     warnings: [...state.warnings],
   };
 }
@@ -397,6 +435,120 @@ function workingTasksArray(working: Map<string, WorkingTask>): LoadTask[] {
     dtstart_at: w.startIso,
     due_at: w.dueIso,
   }));
+}
+
+function newPlanningState(tasks: LoadTask[], events: LoadEvent[] = []): PlanningState {
+  return {
+    original: workingFromTasks(tasks),
+    working: workingFromTasks(tasks),
+    meta: new Map(),
+    eventOriginal: events,
+    eventShifts: new Map(),
+    warnings: [],
+  };
+}
+
+export function eventMasterId(event: Pick<LoadEvent, 'id' | 'seriesId'>): string {
+  return event.seriesId ?? event.id;
+}
+
+function eventMasterStart(event: LoadEvent): string {
+  return event.seriesStart ?? event.start;
+}
+
+function eventMasterEnd(event: LoadEvent): string | null {
+  if (event.seriesId) return event.seriesEnd ?? null;
+  if (event.storedEnd !== undefined) return event.storedEnd ?? null;
+  return event.end ?? null;
+}
+
+function eventsWithShifts(original: LoadEvent[], shifts: Map<string, EventShiftMeta>): LoadEvent[] {
+  if (shifts.size === 0) return original;
+  return original.map((event) => {
+    const shift = shifts.get(eventMasterId(event));
+    if (!shift || shift.delta === 0) return event;
+    return {
+      ...event,
+      start: shiftIsoDays(event.start, shift.delta),
+      end: event.end ? shiftIsoDays(event.end, shift.delta) : event.end,
+    };
+  });
+}
+
+/** Events (appointment/key dates) that occupy `day`, including multi-day all-day spans. */
+function eventOccursOnDay(event: LoadEvent, day: string): boolean {
+  if (event.eventKind === 'log') return false;
+  const startDay = localDayOf(event.start);
+  if (!startDay) return false;
+  if (event.allDay) {
+    const endDay = event.end ? localDayOf(event.end) ?? startDay : startDay;
+    const lastDay = endDay >= startDay ? endDay : startDay;
+    return day >= startDay && day <= lastDay;
+  }
+  return startDay === day;
+}
+
+function uniqueEventsForDays(events: LoadEvent[], daySet: Set<string>): LoadEvent[] {
+  const seen = new Set<string>();
+  const out: LoadEvent[] = [];
+  for (const event of events) {
+    if (event.eventKind === 'log') continue;
+    if (seen.has(eventMasterId(event))) continue;
+    if (Array.from(daySet).some((day) => eventOccursOnDay(event, day))) {
+      seen.add(eventMasterId(event));
+      out.push(event);
+    }
+  }
+  return out;
+}
+
+function shiftEventSeries(
+  state: PlanningState,
+  event: LoadEvent,
+  delta: number,
+  reason: LoadEventMove['reason'],
+): void {
+  if (!Number.isFinite(delta) || delta === 0) {
+    state.eventShifts.delete(eventMasterId(event));
+    return;
+  }
+  const fromDay = localDayOf(event.start);
+  if (!fromDay) return;
+  state.eventShifts.set(eventMasterId(event), {
+    delta,
+    reason,
+    anchorOccurrenceId: event.id,
+    fromDay,
+  });
+}
+
+function finalizeEventMoves(state: PlanningState): LoadEventMove[] {
+  const moves: LoadEventMove[] = [];
+  for (const [eventId, meta] of state.eventShifts) {
+    if (meta.delta === 0) continue;
+    const rep = state.eventOriginal.find((event) => eventMasterId(event) === eventId);
+    if (!rep) continue;
+    const fromStart = eventMasterStart(rep);
+    const fromEnd = eventMasterEnd(rep);
+    moves.push({
+      eventId,
+      occurrenceId: meta.anchorOccurrenceId,
+      title: rep.title,
+      fromStart,
+      fromEnd,
+      toStart: shiftIsoDays(fromStart, meta.delta),
+      toEnd: fromEnd ? shiftIsoDays(fromEnd, meta.delta) : null,
+      shiftDays: meta.delta,
+      fromDay: meta.fromDay,
+      toDay: addDaysToDay(meta.fromDay, meta.delta),
+      allDay: rep.allDay ?? false,
+      recurring: Boolean(rep.seriesId || rep.recurrence),
+      reason: meta.reason,
+    });
+  }
+  return moves.sort((a, b) =>
+    a.fromDay.localeCompare(b.fromDay) || a.title.localeCompare(b.title) || a.eventId.localeCompare(b.eventId),
+  );
 }
 
 function isoMs(value: string | null | undefined): number | null {
@@ -421,7 +573,7 @@ function minimalForwardShift(
   dependent: Pick<WorkingTask, 'startIso' | 'dueIso'>,
   prerequisiteFinishIso: string,
 ): number {
-  for (let delta = 1; delta <= 370; delta++) {
+  for (let delta = 1; delta <= 1000; delta++) {
     const shifted = {
       startIso: dependent.startIso ? shiftIsoDays(dependent.startIso, delta) : null,
       dueIso: dependent.dueIso ? shiftIsoDays(dependent.dueIso, delta) : null,
@@ -535,6 +687,14 @@ function addPostMoveWarnings(state: PlanningState, ctx: LoadPlanContext): void {
       state.warnings.push(`“${move.title}” moves beyond the horizon (to ${move.toDay}).`);
     }
   }
+  for (const move of finalizeEventMoves(state)) {
+    if (move.toDay && !horizon.has(move.toDay)) {
+      state.warnings.push(`“${move.title}” moves beyond the horizon (to ${move.toDay}).`);
+    }
+    if (move.recurring) {
+      state.warnings.push(`“${move.title}” repeats — rescheduling it shifts the whole series.`);
+    }
+  }
   for (const edge of ctx.dependencies) {
     if (!edge || edge.waived_at || edge.kind !== 'soft') continue;
     if (!movedIds.has(edge.task_id) && !movedIds.has(edge.depends_on_task_id)) continue;
@@ -556,6 +716,51 @@ function dedupeWarnings(warnings: string[]): string[] {
   return Array.from(new Set(warnings));
 }
 
+function remainingLoadBreakdown(load: DayLoad): string {
+  const inProcessDue = load.tasks.filter((entry) => entry.dueToday && isOngoingLoadTask(entry.task)).length;
+  const parts: string[] = [];
+  if (load.counts.events > 0) parts.push(`${load.counts.events} event(s)`);
+  if (load.counts.ongoing > 0) parts.push(`${load.counts.ongoing} ongoing task(s)`);
+  if (inProcessDue > 0) parts.push(`${inProcessDue} in-process task(s) due that day`);
+  if (parts.length === 0) parts.push('remaining tasks could not be moved');
+  return parts.join(', ');
+}
+
+/**
+ * Ensure moved tasks still satisfy hard prerequisites after manual overrides
+ * (for example when a dependent is dragged earlier than its prerequisite).
+ */
+function enforceMovedTaskPrecedence(state: PlanningState, dependencies: TaskDependency[]): void {
+  let changed = true;
+  let guard = 0;
+  const maxSteps = Math.max(40, dependencies.length * 4 + 20);
+  while (changed) {
+    changed = false;
+    if (guard++ > maxSteps) {
+      state.warnings.push('Dependency cascade stopped early (possible cycle in dependency data).');
+      break;
+    }
+    for (const edge of dependencies) {
+      if (!edge || edge.waived_at || edge.kind !== 'hard') continue;
+      if (!state.meta.has(edge.task_id) && !state.meta.has(edge.depends_on_task_id)) continue;
+      const prerequisite = state.working.get(edge.depends_on_task_id);
+      const dependent = state.working.get(edge.task_id);
+      if (!prerequisite || !dependent) continue;
+      if (!isOpenLoadTask(prerequisite.input) || !isOpenLoadTask(dependent.input)) continue;
+      const finish = prerequisite.dueIso ?? prerequisite.startIso;
+      if (!finish || !hasPrecedenceConflict(dependent, finish)) continue;
+      const delta = minimalForwardShift(dependent, finish);
+      if (delta <= 0) {
+        state.warnings.push(`Could not schedule dependent “${dependent.input.title}” after “${prerequisite.input.title}”.`);
+        continue;
+      }
+      applyDateShift(state.working, edge.task_id, delta);
+      state.meta.set(edge.task_id, { reason: 'dependency', causedByTaskId: edge.depends_on_task_id });
+      changed = true;
+    }
+  }
+}
+
 /**
  * Push open tasks that start or are due on `fromDays` later by `shiftDays`.
  * Hard dependents are cascaded automatically; nothing is applied to storage.
@@ -565,12 +770,10 @@ export function planPushDays(
   fromDays: string[],
   shiftDays: number,
 ): LoadPlan {
-  const warnings: string[] = [];
   if (!Number.isFinite(shiftDays) || shiftDays <= 0) {
-    return { action: 'push', fromDays, moves: [], warnings: ['Choose a positive number of days to push.'] };
+    return { action: 'push', fromDays, moves: [], eventMoves: [], warnings: ['Choose a positive number of days to push.'] };
   }
-  const original = workingFromTasks(ctx.tasks);
-  const state: PlanningState = { original, working: cloneWorking(original), meta: new Map(), warnings };
+  const state = newPlanningState(ctx.tasks, ctx.events ?? []);
   const fromSet = new Set(fromDays);
   const directIds: string[] = [];
   for (const [taskId, w] of state.working) {
@@ -588,28 +791,33 @@ export function planPushDays(
     if (state.meta.has(taskId)) continue;
     shiftWithCascade(state, taskId, shiftDays, { reason: 'push' }, ctx.dependencies);
   }
-  if (directIds.length === 0) {
-    state.warnings.push('No movable open tasks start or are due on the selected day(s) (events and ongoing tasks stay put).');
+  const eventCandidates = uniqueEventsForDays(state.eventOriginal, fromSet);
+  for (const event of eventCandidates) {
+    shiftEventSeries(state, event, shiftDays, 'push');
+  }
+  if (directIds.length === 0 && eventCandidates.length === 0) {
+    state.warnings.push('No movable open tasks or calendar events start or are due on the selected day(s) (ongoing tasks stay put).');
   }
   addPostMoveWarnings(state, ctx);
   const thresholds = ctx.thresholds ?? DEFAULT_LOAD_THRESHOLDS;
   const afterLoads = computeDayLoads({
     days: ctx.days,
     tasks: workingTasksArray(state.working),
-    events: ctx.events,
+    events: eventsWithShifts(state.eventOriginal, state.eventShifts),
     dependencies: ctx.dependencies,
     thresholds,
   });
   for (const day of fromDays) {
     const after = afterLoads.find((load) => load.day === day);
     if (after && after.score >= thresholds.busy) {
-      state.warnings.push(`${day} still has load ${after.score} (busy threshold ${thresholds.busy}) — events, ongoing tasks or dependencies remain.`);
+      state.warnings.push(`${day} still has load ${after.score} (busy threshold ${thresholds.busy}) — ongoing tasks, dependencies or horizon limits remain.`);
     }
   }
   return {
     action: 'push',
     fromDays,
     moves: finalizeMoves(state),
+    eventMoves: finalizeEventMoves(state),
     warnings: dedupeWarnings(state.warnings),
   };
 }
@@ -630,6 +838,7 @@ export function planPushToNextCalmDay(ctx: LoadPlanContext, day: string): LoadPl
       action: 'push',
       fromDays: [day],
       moves: [],
+      eventMoves: [],
       warnings: ['No calmer day was found later within the horizon.'],
     };
   }
@@ -664,10 +873,10 @@ function candidateKeepOrder(
 }
 
 /**
- * Split a cluttered day by moving tasks that start on that day (or are due
- * that day without an earlier start) to later days until the source day is at
- * or below `capacity` (default: busy threshold). Hard dependents cascade;
- * events and spanning ongoing tasks are not moved.
+ * Split a cluttered day by moving anchored open tasks and calendar events
+ * (appointments / key dates) to later days until the source day is at or
+ * below `capacity` (default: busy threshold). Hard dependents cascade;
+ * ongoing in-process spans stay put.
  */
 export function planSplitDay(
   ctx: LoadPlanContext,
@@ -676,28 +885,28 @@ export function planSplitDay(
 ): LoadPlan {
   const thresholds = ctx.thresholds ?? DEFAULT_LOAD_THRESHOLDS;
   const capacity = Math.max(1, opts.capacity ?? thresholds.busy);
-  const original = workingFromTasks(ctx.tasks);
-  const state: PlanningState = { original, working: cloneWorking(original), meta: new Map(), warnings: [] };
+  const state = newPlanningState(ctx.tasks, ctx.events ?? []);
 
-  const loadsFor = (working: Map<string, WorkingTask>) =>
+  const loadsFor = (planning: PlanningState) =>
     computeDayLoads({
       days: ctx.days,
-      tasks: workingTasksArray(working),
-      events: ctx.events,
+      tasks: workingTasksArray(planning.working),
+      events: eventsWithShifts(planning.eventOriginal, planning.eventShifts),
       dependencies: ctx.dependencies,
       thresholds,
     });
 
-  let loads = loadsFor(state.working);
+  let loads = loadsFor(state);
   const source = loads.find((load) => load.day === day);
   if (!source) {
-    return { action: 'split', fromDays: [day], moves: [], warnings: [`${day} is outside the horizon.`] };
+    return { action: 'split', fromDays: [day], moves: [], eventMoves: [], warnings: [`${day} is outside the horizon.`] };
   }
   if (source.score <= capacity) {
     return {
       action: 'split',
       fromDays: [day],
       moves: [],
+      eventMoves: [],
       warnings: [`${day} is already within capacity (score ${source.score} ≤ ${capacity}).`],
     };
   }
@@ -717,12 +926,14 @@ export function planSplitDay(
       return false;
     })
     .map(([id]) => id);
-  if (candidateIds.length === 0) {
+  const eventCandidates = uniqueEventsForDays(state.eventOriginal, new Set([day]));
+  if (candidateIds.length === 0 && eventCandidates.length === 0) {
     return {
       action: 'split',
       fromDays: [day],
       moves: [],
-      warnings: [`No movable tasks start or are due on ${day} (events or ongoing tasks keep the load).`],
+      eventMoves: [],
+      warnings: [`No movable tasks start or are due on ${day} and no calendar events are on ${day} (ongoing tasks keep the load).`],
     };
   }
 
@@ -755,7 +966,7 @@ export function planSplitDay(
       if (delta <= 0) continue;
       const trial = cloneState(state);
       shiftWithCascade(trial, candidateId, delta, { reason: 'split' }, ctx.dependencies);
-      const trialLoads = loadsFor(trial.working);
+      const trialLoads = loadsFor(trial);
       const trialSource = trialLoads.find((load) => load.day === day);
       const trialTarget = trialLoads.find((load) => load.day === targetDay);
       if (!trialSource || !trialTarget) continue;
@@ -770,34 +981,164 @@ export function planSplitDay(
     }
     state.working = accepted.nextState.working;
     state.meta = accepted.nextState.meta;
+    state.eventShifts = accepted.nextState.eventShifts;
+    state.warnings = accepted.nextState.warnings;
+    loads = accepted.nextLoads;
+  }
+
+  for (const event of eventCandidates) {
+    const currentSource = loads.find((load) => load.day === day);
+    if (!currentSource || currentSource.score <= capacity) break;
+    if (state.eventShifts.has(eventMasterId(event))) continue;
+    let accepted: { nextState: PlanningState; nextLoads: DayLoad[] } | null = null;
+    for (const targetDay of afterDays) {
+      const targetBefore = loads.find((load) => load.day === targetDay);
+      if (!targetBefore || targetBefore.score >= capacity) continue;
+      const delta = dayDiff(day, targetDay);
+      if (delta <= 0) continue;
+      const trial = cloneState(state);
+      shiftEventSeries(trial, event, delta, 'split');
+      const trialLoads = loadsFor(trial);
+      const trialSource = trialLoads.find((load) => load.day === day);
+      const trialTarget = trialLoads.find((load) => load.day === targetDay);
+      if (!trialSource || !trialTarget) continue;
+      if (trialSource.score >= currentSource.score) continue;
+      if (trialTarget.score > capacity) continue;
+      accepted = { nextState: trial, nextLoads: trialLoads };
+      break;
+    }
+    if (!accepted) {
+      unfitted++;
+      continue;
+    }
+    state.working = accepted.nextState.working;
+    state.meta = accepted.nextState.meta;
+    state.eventShifts = accepted.nextState.eventShifts;
     state.warnings = accepted.nextState.warnings;
     loads = accepted.nextLoads;
   }
 
   if (unfitted > 0) {
     state.warnings.push(
-      `${unfitted} movable task(s) could not fit within the ${ctx.days.length}-day horizon (capacity ${capacity} per day) — try a longer horizon or later calm days.`,
+      `${unfitted} movable item(s) could not fit within the ${ctx.days.length}-day horizon (capacity ${capacity} per day) — try a longer horizon or later calm days.`,
     );
   }
   const finalSource = loads.find((load) => load.day === day);
   if (finalSource && finalSource.score > capacity) {
-    const inProcessDue = finalSource.tasks.filter(
-      (entry) => entry.dueToday && isOngoingLoadTask(entry.task),
-    ).length;
-    const parts: string[] = [];
-    if (finalSource.counts.events > 0) parts.push(`${finalSource.counts.events} event(s)`);
-    if (finalSource.counts.ongoing > 0) parts.push(`${finalSource.counts.ongoing} ongoing task(s)`);
-    if (inProcessDue > 0) parts.push(`${inProcessDue} in-process task(s) due that day`);
-    if (parts.length === 0) parts.push('the remaining tasks are not movable');
-    state.warnings.push(`${day} still has load ${finalSource.score} (capacity ${capacity}): ${parts.join(', ')}.`);
+    state.warnings.push(
+      `${day} still has load ${finalSource.score} (capacity ${capacity}): ${remainingLoadBreakdown(finalSource)}.`,
+    );
   }
   addPostMoveWarnings(state, ctx);
   return {
     action: 'split',
     fromDays: [day],
     moves: finalizeMoves(state),
+    eventMoves: finalizeEventMoves(state),
     warnings: dedupeWarnings(state.warnings),
   };
+}
+
+/**
+ * Recompute a plan with manual target-day overrides. A `null` target removes
+ * that suggested move; setting a move back to its original day also skips it.
+ * Dependencies are re-cascaded after task overrides, and events can be moved
+ * earlier or later. Preview warnings are regenerated for the edited plan.
+ */
+export function planWithOverrides(
+  ctx: LoadPlanContext,
+  base: LoadPlan,
+  overrides: {
+    taskTargets?: Record<string, string | null>;
+    eventTargets?: Record<string, string | null>;
+  } = {},
+): LoadPlan {
+  const thresholds = ctx.thresholds ?? DEFAULT_LOAD_THRESHOLDS;
+  const capacity = thresholds.busy;
+  const state = newPlanningState(ctx.tasks, ctx.events ?? []);
+  const taskTargets = overrides.taskTargets ?? {};
+  const eventTargets = overrides.eventTargets ?? {};
+
+  for (const move of base.moves) {
+    const hasOverride = Object.prototype.hasOwnProperty.call(taskTargets, move.taskId);
+    if (move.reason === 'dependency' && !hasOverride) continue;
+    const targetDay = hasOverride ? taskTargets[move.taskId] : move.toDay;
+    if (!targetDay || targetDay === move.fromDay) continue;
+    const delta = dayDiff(move.fromDay, targetDay);
+    if (delta === 0) continue;
+    if (!applyDateShift(state.working, move.taskId, delta)) continue;
+    state.meta.set(move.taskId, { reason: move.reason === 'split' ? 'split' : 'push' });
+  }
+  enforceMovedTaskPrecedence(state, ctx.dependencies);
+
+  for (const move of base.eventMoves) {
+    const hasOverride = Object.prototype.hasOwnProperty.call(eventTargets, move.eventId);
+    const targetDay = hasOverride ? eventTargets[move.eventId] : move.toDay;
+    if (!targetDay || targetDay === move.fromDay) continue;
+    const delta = dayDiff(move.fromDay, targetDay);
+    if (delta === 0) continue;
+    const event = state.eventOriginal.find((entry) => entry.id === move.occurrenceId)
+      ?? state.eventOriginal.find((entry) => eventMasterId(entry) === move.eventId);
+    if (!event) continue;
+    shiftEventSeries(state, event, delta, move.reason === 'manual' ? 'manual' : move.reason);
+  }
+
+  const finalMoves = finalizeMoves(state);
+  const finalEventMoves = finalizeEventMoves(state);
+  const finalLoads = computeDayLoads({
+    days: ctx.days,
+    tasks: workingTasksArray(state.working),
+    events: eventsWithShifts(state.eventOriginal, state.eventShifts),
+    dependencies: ctx.dependencies,
+    thresholds,
+  });
+  addPostMoveWarnings(state, ctx);
+  for (const day of base.fromDays) {
+    const load = finalLoads.find((entry) => entry.day === day);
+    if (!load) continue;
+    const over = base.action === 'split' ? load.score > capacity : load.score >= thresholds.busy;
+    if (over) {
+      state.warnings.push(
+        `${day} still has load ${load.score} (capacity ${capacity}): ${remainingLoadBreakdown(load)}.`,
+      );
+    }
+  }
+  const targetDays = new Set([
+    ...finalMoves.map((move) => move.toDay),
+    ...finalEventMoves.map((move) => move.toDay),
+  ]);
+  for (const targetDay of targetDays) {
+    if (base.fromDays.includes(targetDay)) continue;
+    const load = finalLoads.find((entry) => entry.day === targetDay);
+    if (load && load.score > capacity) {
+      state.warnings.push(`${targetDay} has load ${load.score} after the override (capacity ${capacity}).`);
+    }
+  }
+  if (finalMoves.length === 0 && finalEventMoves.length === 0) {
+    state.warnings.push('No moves remain — nothing will change until a target day is set.');
+  }
+  return {
+    action: base.action,
+    fromDays: base.fromDays,
+    moves: finalMoves,
+    eventMoves: finalEventMoves,
+    warnings: dedupeWarnings(state.warnings),
+  };
+}
+
+/** Apply plan event date patches to an expanded event list for preview/local state. */
+export function applyEventMovesToEvents<T extends LoadEvent>(events: T[], moves: LoadEventMove[]): T[] {
+  if (moves.length === 0) return events;
+  const byId = new Map(moves.map((move) => [move.eventId, move]));
+  return events.map((event) => {
+    const move = byId.get(eventMasterId(event));
+    if (!move) return event;
+    return {
+      ...event,
+      start: shiftIsoDays(event.start, move.shiftDays),
+      end: event.end ? shiftIsoDays(event.end, move.shiftDays) : event.end,
+    };
+  });
 }
 
 /** Apply plan date patches to a task list for preview or local state (no storage writes). */

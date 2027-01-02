@@ -135,13 +135,13 @@ export default function GuidePage() {
           <h3 className="font-medium">Read day intensity and clusters</h3>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>
-              Pick a 14, 21 or 30 day horizon. Each day counts open, non-archived tasks that <strong>start</strong> that
-              day, are <strong>due</strong> that day, or are <strong>ongoing</strong> (status <code>IN-PROCESS</code>{' '}
-              with the day between start and due), plus calendar <strong>appointments</strong> and{' '}
-              <strong>key dates</strong>. Pending tasks with a wide start→due window count only on their start and due
-              days — not every day in between — and timeline logs are not counted. A task that starts and is due the same
-              day counts once as starting. Linked task ↔ event pairs are coalesced so a converted item does not count
-              twice.
+              Pick a horizon preset (14, 30, 60, 90, 180 or 365 days) or enter a custom 1–730 day horizon and click{' '}
+              <strong>Set</strong>. Each day counts open, non-archived tasks that <strong>start</strong> that day, are{' '}
+              <strong>due</strong> that day, or are <strong>ongoing</strong> (status <code>IN-PROCESS</code> with the
+              day between start and due), plus calendar <strong>appointments</strong> and <strong>key dates</strong>.
+              Pending tasks with a wide start→due window count only on their start and due days — not every day in
+              between — and timeline logs are not counted. A task that starts and is due the same day counts once as
+              starting. Linked task ↔ event pairs are coalesced so a converted item does not count twice.
             </li>
             <li>
               Score = active tasks occupying that day + events. Default levels: <strong>calm 0–2</strong>,{' '}
@@ -160,23 +160,28 @@ export default function GuidePage() {
           <h3 className="font-medium">Push or split a day or cluster</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             <li>
-              On a day with tasks: <strong>Push +1d</strong> shifts that day&apos;s tasks one day later;{' '}
-              <strong>Next calm day</strong> shifts them to the next day below the busy threshold; <strong>Split</strong>{' '}
-              spreads movable tasks onto later days with room until the source day is at or below the busy threshold.
-              On a cluster use <strong>Push cluster +1d</strong> or <strong>Split peak day</strong>.
+              On a day with tasks or events: <strong>Push +1d</strong> shifts that day&apos;s anchored tasks and events
+              one day later; <strong>Next calm day</strong> shifts them to the next day below the busy threshold;{' '}
+              <strong>Split</strong> spreads movable tasks and events onto later days with room until the source day is
+              at or below the busy threshold. On a cluster use <strong>Push cluster +1d</strong> or{' '}
+              <strong>Split peak day</strong>.
             </li>
             <li>
               Only whole open tasks whose start or due anchors them to the selected day move (including a pending task
-              due that day whose start was earlier — moving it shifts both dates later). Calendar events and ongoing
-              in-process spans are not moved by push/split. Split warnings break down what remains (events, ongoing
-              tasks, in-process tasks due that day) and when movable tasks did not fit within the horizon — pick a
-              longer horizon to spread further.
+              due that day whose start was earlier — moving it shifts both dates later), and calendar appointments/key
+              dates on that day move as whole events. A repeated event shifts its whole series (the preview warns).
+              Ongoing in-process spans stay put because moving them cannot reduce that day. Split warnings break down
+              what remains (events, ongoing tasks, in-process tasks due that day) and when movable items did not fit
+              within the horizon — pick a longer horizon to spread further.
             </li>
             <li>
               A preview lists every move with old → new day and reason (push, split, or dependency cascade), shows each
-              affected day&apos;s before → after intensity, and lists warnings. Click <strong>Discard</strong>/
-              <strong>Cancel</strong> to leave everything untouched, or <strong>Apply N move(s)</strong> to update the
-              tasks&apos; start/due dates (and bump VTODO <code>SEQUENCE</code>).
+              affected day&apos;s before → after intensity, and lists warnings. Override any move before applying: edit
+              its target date to move it <strong>earlier or later</strong> (hard dependencies still cascade so
+              precedence holds), click <strong>Keep original</strong> to skip it, or <strong>Reset edits</strong> to
+              return to the suggestion. Click <strong>Discard</strong>/<strong>Cancel</strong> to leave everything
+              untouched, or <strong>Apply N move(s)</strong> to update task start/due dates (and bump VTODO{' '}
+              <code>SEQUENCE</code>) and event start/end dates.
             </li>
           </ol>
         </section>
@@ -191,14 +196,14 @@ export default function GuidePage() {
               they produce a warning instead of being moved.
             </li>
             <li>
-              Push/split changes only start/due dates on tasks. Events, statuses, outcomes, notes, links and history are
-              untouched; dates are never rewritten silently. This builds on{' '}
+              Push/split changes only scheduled dates: task start/due and event start/end. Statuses, outcomes, notes,
+              links and history are untouched; dates are never rewritten silently. This builds on{' '}
               <Link href="/guide#task-dependencies" className="underline">task dependencies</Link> and the same
               display rules as Calendar.
             </li>
             <li>
               <strong>Next calm day</strong> is always computed later than the selected day within the horizon. Moving a
-              task beyond the horizon still applies but is flagged in the preview.
+              task or event beyond the horizon still applies but is flagged in the preview.
             </li>
           </ul>
         </section>

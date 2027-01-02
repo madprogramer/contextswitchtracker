@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   EVENT_COLUMNS,
@@ -20,6 +20,8 @@ export function useLoadEvents(fromIso: string, toIso: string) {
   const [events, setEvents] = useState<LoadEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +52,7 @@ export function useLoadEvents(fromIso: string, toIso: string) {
         for (const row of list as Row[]) rows.set(String(row.id), row);
       }
       const base = Array.from(rows.values()).map((row) => eventFromRow(row, 'event'));
+      const storedEndById = new Map(base.map((event) => [event.id, event.end ?? null]));
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       const expanded = expandRecurringEvents(base, fromIso, toIso, tz)
         .filter((item): item is ScheduleEvent => item.kind === 'event');
@@ -65,13 +68,21 @@ export function useLoadEvents(fromIso: string, toIso: string) {
           eventKind: event.eventKind ?? 'log',
           sourceTaskId: event.sourceTaskId ?? null,
           seriesId: event.seriesId ?? null,
+          seriesStart: event.seriesStart ?? event.start,
+          seriesEnd: event.seriesId
+            ? event.seriesEnd ?? null
+            : storedEndById.get(event.id) ?? event.end ?? null,
+          storedEnd: event.seriesId
+            ? event.seriesEnd ?? null
+            : storedEndById.get(event.id) ?? null,
+          recurrence: event.seriesRecurrence ?? event.recurrence ?? null,
         })),
       );
       setError(errors.length > 0 ? errors.join('; ') : null);
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [supabase, fromIso, toIso]);
+  }, [supabase, fromIso, toIso, refreshKey]);
 
-  return { events, loading, error };
+  return { events, loading, error, reload };
 }

@@ -56,7 +56,7 @@ export const FEATURE_CATALOGUE = [
   { name: 'task.dependency.update', label: 'Task dependency hard/soft changed', category: 'Tasks', kind: 'action' },
   { name: 'task.dependency.waive', label: 'Task dependency waived or restored', category: 'Tasks', kind: 'action' },
   { name: 'task.dependency.remove', label: 'Task dependency unlinked', category: 'Tasks', kind: 'action' },
-  { name: 'task.load.push', label: 'Day load: tasks pushed to later days', category: 'Tasks', kind: 'action' },
+  { name: 'task.load.push', label: 'Day load: tasks/events rescheduled later', category: 'Tasks', kind: 'action' },
   { name: 'task.load.split', label: 'Day load: cluttered day split across later days', category: 'Tasks', kind: 'action' },
   { name: 'task.convert_to_goal', label: 'Task converted to a goal', category: 'Tasks', kind: 'action' },
   { name: 'task.convert_to_event', label: 'Task converted to linked calendar event (archived)', category: 'Tasks', kind: 'action' },
